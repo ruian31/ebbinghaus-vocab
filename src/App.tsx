@@ -107,6 +107,7 @@ export function App() {
             <BookSelectorModal
               catalog={dict.catalog}
               activeBookId={settings.activeBookId}
+              accent={settings.accent}
               installedSet={dict.installedSet}
               loadingBookId={dict.loadingBookId}
               error={dict.error}

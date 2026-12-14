@@ -1,13 +1,25 @@
 import { useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { BookMarked, Check, Download, Layers, Loader2, Search, Trash2, X } from 'lucide-react';
-import type { DictBookMeta } from '../../types/vocab';
+import {
+  BookMarked,
+  Check,
+  ChevronRight,
+  Download,
+  Layers,
+  Loader2,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { AccentType, DictBookMeta } from '../../types/vocab';
 import { STARTER_BOOK_ID } from '../../lib/dictLoader';
 import { SPRING_MODAL, SPRING_SNAPPY } from '../../lib/motion';
+import { BookPreviewView } from './BookPreviewView';
 
 interface BookSelectorModalProps {
   catalog: DictBookMeta[];
   activeBookId: string;
+  accent: AccentType;
   installedSet: Set<string>;
   loadingBookId: string | null;
   error: string | null;
@@ -19,6 +31,7 @@ interface BookSelectorModalProps {
 export function BookSelectorModal({
   catalog,
   activeBookId,
+  accent,
   installedSet,
   loadingBookId,
   error,
@@ -28,6 +41,7 @@ export function BookSelectorModal({
 }: BookSelectorModalProps) {
   const [category, setCategory] = useState<string>('全部');
   const [query, setQuery] = useState('');
+  const [previewBook, setPreviewBook] = useState<DictBookMeta | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
 
   const categories = useMemo(() => {
@@ -77,17 +91,30 @@ export function BookSelectorModal({
         onClick={(e) => e.stopPropagation()}
         className="flex h-[min(680px,86vh)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl"
       >
-        {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
-          <div>
-            <h3 className="flex items-center gap-2 text-[16.5px] font-semibold">
-              <BookMarked className="h-4.5 w-4.5 text-[var(--accent)]" />
-              选择词书（共 {catalog.length} 本分级词库）
-            </h3>
-            <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-              按需下载并缓存至本地离线可用 · 不同词书间重复单词自动共享记忆进度
-            </p>
-          </div>
+        {previewBook ? (
+          <BookPreviewView
+            book={previewBook}
+            accent={accent}
+            isActive={activeBookId === previewBook.id}
+            isInstalled={installedSet.has(previewBook.id)}
+            isLoadingAction={loadingBookId === previewBook.id}
+            onBack={() => setPreviewBook(null)}
+            onChoose={handleChoose}
+            onClose={onClose}
+          />
+        ) : (
+          <>
+            {/* Header */}
+            <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+              <div>
+                <h3 className="flex items-center gap-2 text-[16.5px] font-semibold">
+                  <BookMarked className="h-4.5 w-4.5 text-[var(--accent)]" />
+                  选择词书（共 {catalog.length} 本分级词库）
+                </h3>
+                <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                  点击任意词书卡片可预览词表 · 不同词书间重复单词自动共享记忆进度
+                </p>
+              </div>
           <motion.button
             type="button"
             whileTap={{ scale: 0.9 }}
@@ -187,10 +214,19 @@ export function BookSelectorModal({
               return (
                 <div
                   key={book.id}
-                  className={`flex flex-col justify-between rounded-xl border p-3.5 transition-colors ${
+                  onClick={() => setPreviewBook(book)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setPreviewBook(book);
+                    }
+                  }}
+                  className={`group flex flex-col justify-between rounded-xl border p-3.5 transition-colors cursor-pointer ${
                     isActive
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)]/60'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/45 hover:border-[var(--border-strong)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/45 hover:border-[var(--border-strong)] hover:bg-[var(--bg-canvas)]/80'
                   }`}
                 >
                   <div>
@@ -199,8 +235,9 @@ export function BookSelectorModal({
                         <span className="inline-block rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--text-muted)]">
                           {book.category}
                         </span>
-                        <h4 className="mt-1 text-[14.5px] font-semibold text-[var(--text-primary)]">
-                          {book.name}
+                        <h4 className="mt-1 flex items-center gap-1 text-[14.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors">
+                          <span>{book.name}</span>
+                          <ChevronRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-75 group-hover:translate-x-0 transition-all" />
                         </h4>
                       </div>
                       <span className="shrink-0 text-[12px] font-medium text-[var(--text-secondary)]">
@@ -217,15 +254,18 @@ export function BookSelectorModal({
                       <button
                         type="button"
                         disabled={isLoading}
-                        onClick={() => void onRemove(book.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void onRemove(book.id);
+                        }}
                         className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)] hover:text-rose-500 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         移除未学词
                       </button>
                     ) : (
-                      <span className="text-[11.5px] text-[var(--text-muted)]">
-                        {isInstalled ? '已离线缓存' : '按需静态加载'}
+                      <span className="text-[11.5px] text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors">
+                        {isInstalled ? '已离线 · 点击预览词表' : '点击预览词表'}
                       </span>
                     )}
 
@@ -233,7 +273,10 @@ export function BookSelectorModal({
                       type="button"
                       whileTap={{ scale: 0.96 }}
                       disabled={isLoading}
-                      onClick={() => void handleChoose(book)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleChoose(book);
+                      }}
                       className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
                         isActive
                           ? 'bg-[var(--accent)] text-white'
@@ -267,6 +310,8 @@ export function BookSelectorModal({
             })
           )}
         </div>
+          </>
+        )}
       </motion.div>
     </motion.div>
   );

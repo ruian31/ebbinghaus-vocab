@@ -1,7 +1,15 @@
 import type { DictBookMeta, WordItem } from '../types/vocab';
 import { db } from './db';
+import { createSeedData } from '../data/seedWords';
 
 export const STARTER_BOOK_ID = 'starter-core';
+
+export interface PreviewWordEntry {
+  word: string;
+  phonetic: string;
+  pos: string;
+  meaning: string;
+}
 
 export const STARTER_BOOK: DictBookMeta = {
   id: STARTER_BOOK_ID,
@@ -23,6 +31,45 @@ interface CompactDictEntry {
 }
 
 let catalogCache: DictBookMeta[] | null = null;
+const previewCache = new Map<string, PreviewWordEntry[]>();
+
+/**
+ * 仅在内存中按需拉取词书词表用于预览，不写入 IndexedDB（不污染用户本地词库）
+ */
+export async function fetchBookPreviewWords(
+  book: DictBookMeta
+): Promise<PreviewWordEntry[]> {
+  const cached = previewCache.get(book.id);
+  if (cached) return cached;
+
+  if (book.builtIn || !book.file) {
+    const { words } = createSeedData();
+    const list: PreviewWordEntry[] = words.map((w) => ({
+      word: w.word,
+      phonetic: w.phonetic,
+      pos: w.pos,
+      meaning: w.meaning,
+    }));
+    previewCache.set(book.id, list);
+    return list;
+  }
+
+  const res = await fetch(book.file);
+  if (!res.ok) {
+    throw new Error(`加载词书预览失败 (HTTP ${res.status})`);
+  }
+  const raw = (await res.json()) as CompactDictEntry[];
+  const list: PreviewWordEntry[] = raw
+    .filter((item) => item.w && item.m)
+    .map((item) => ({
+      word: item.w,
+      phonetic: item.p || '',
+      pos: item.s || '',
+      meaning: item.m,
+    }));
+  previewCache.set(book.id, list);
+  return list;
+}
 
 /**
  * 读取静态词书目录（public/dicts/index.json），体积极小，毫秒级加载
