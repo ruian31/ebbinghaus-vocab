@@ -4,6 +4,7 @@ import type {
   UserSettings,
   WordItem,
 } from '../types/vocab';
+import { DEFAULT_SHORTCUTS } from './shortcuts';
 
 export const HOUR_MS = 3600 * 1000;
 export const DAY_MS = 24 * HOUR_MS;
@@ -43,6 +44,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   intervalsHours: [...INTERVAL_PRESETS.standard.hours],
   activeBookId: 'starter-core',
   installedBookIds: ['starter-core'],
+  shortcuts: { ...DEFAULT_SHORTCUTS },
   syncProvider: 'none',
   supabaseUrl: '',
   supabaseAnonKey: '',

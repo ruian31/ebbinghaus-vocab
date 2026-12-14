@@ -12,6 +12,17 @@ export type IntervalPresetId = 'standard' | 'relaxed' | 'intensive' | 'custom';
 
 export type TabKey = 'study' | 'vocab' | 'stats' | 'settings';
 
+export type ShortcutAction = 'reveal' | 'speak' | 'rate1' | 'rate2' | 'rate3' | 'rate4';
+
+export interface ShortcutMap {
+  reveal: string;
+  speak: string;
+  rate1: string;
+  rate2: string;
+  rate3: string;
+  rate4: string;
+}
+
 export interface DictBookMeta {
   id: string;
   name: string;
@@ -76,6 +87,8 @@ export interface UserSettings {
   activeBookId: string;
   /** 已下载/加入本地 IndexedDB 的词书 ID 列表 */
   installedBookIds: string[];
+  /** 桌面端自定义快捷键映射（使用 KeyboardEvent.code） */
+  shortcuts: ShortcutMap;
   syncProvider: SyncProvider;
   supabaseUrl: string;
   supabaseAnonKey: string;

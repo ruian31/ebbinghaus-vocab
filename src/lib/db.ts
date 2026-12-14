@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { ReviewLog, UserSettings, WordItem } from '../types/vocab';
 import { DEFAULT_SETTINGS } from './ebbinghaus';
+import { DEFAULT_SHORTCUTS } from './shortcuts';
 import { createSeedData } from '../data/seedWords';
 
 interface MetaRecord {
@@ -55,11 +56,16 @@ export function ensureInitialized(): Promise<void> {
 export async function loadSettings(): Promise<UserSettings> {
   const row = await db.meta.get(SETTINGS_KEY);
   if (!row || !row.value || typeof row.value !== 'object') {
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, shortcuts: { ...DEFAULT_SHORTCUTS } };
   }
+  const saved = row.value as Partial<UserSettings>;
   return {
     ...DEFAULT_SETTINGS,
-    ...(row.value as Partial<UserSettings>),
+    ...saved,
+    shortcuts: {
+      ...DEFAULT_SHORTCUTS,
+      ...(saved.shortcuts || {}),
+    },
   };
 }
 
