@@ -7,6 +7,7 @@ import { db } from '../lib/db';
 import { isWordInBook } from '../lib/dictLoader';
 import { estimateRetention } from '../lib/ebbinghaus';
 import { speakWord } from '../lib/speech';
+import { SPRING_SNAPPY } from '../lib/motion';
 import { WordFormModal } from '../components/vocab/WordFormModal';
 import { ImportModal } from '../components/vocab/ImportModal';
 
@@ -166,21 +167,31 @@ export function VocabPage({
             className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-[13.5px] outline-none focus:border-[var(--accent)]"
           />
         </div>
-        <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 self-start">
-          {STATUS_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setFilter(tab.id)}
-              className={`rounded-lg px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
-                filter === tab.id
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 self-start select-none">
+          {STATUS_TABS.map((tab) => {
+            const active = filter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={`relative rounded-lg px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                  active
+                    ? 'text-[var(--accent)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="vocab-status-pill"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-0 rounded-lg bg-[var(--accent-soft)]"
+                  />
+                )}
+                <span className="relative z-10">{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 

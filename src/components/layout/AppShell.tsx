@@ -176,7 +176,7 @@ export function AppShell({
       </header>
 
       {/* Main Content Area */}
-      <main className="relative flex-1 flex flex-col min-w-0 overflow-y-auto">
+      <main className="scroll-stable relative flex-1 flex flex-col min-w-0 overflow-y-auto">
         {children}
       </main>
 

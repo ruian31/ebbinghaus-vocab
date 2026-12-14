@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import type { TabKey } from './types/vocab';
 import { ensureInitialized } from './lib/db';
-import { PAGE_VARIANTS } from './lib/motion';
 import { useSettings } from './hooks/useSettings';
 import { useTheme } from './hooks/useTheme';
 import { useSync } from './hooks/useSync';
@@ -64,48 +63,44 @@ export function App() {
         theme={settings.theme}
         onToggleTheme={handleToggleTheme}
       >
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={activeTab}
-            variants={PAGE_VARIANTS}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="min-h-full"
-          >
-            {activeTab === 'study' && (
-              <StudyPage
-                settings={settings}
-                onUpdateSettings={updateSettings}
-                session={session}
-                activeBookName={dict.activeBook.name}
-                onOpenBookSelector={() => setShowBookModal(true)}
-                isActive={activeTab === 'study' && !showBookModal}
-              />
-            )}
-            {activeTab === 'vocab' && (
-              <VocabPage
-                accent={settings.accent}
-                activeBookId={settings.activeBookId}
-                activeBookName={dict.activeBook.name}
-                onOpenBookSelector={() => setShowBookModal(true)}
-              />
-            )}
-            {activeTab === 'stats' && <StatsPage settings={settings} />}
-            {activeTab === 'settings' && (
-              <SettingsPage
-                settings={settings}
-                syncStatus={sync.status}
-                syncError={sync.errorMessage}
-                onUpdateSettings={updateSettings}
-                onTriggerSync={sync.triggerSync}
-                onPostponeOverdue={session.handlePostponeOverdue}
-                onRefreshQueue={session.refreshQueue}
-              />
-            )}
-          </motion.div>
-        </AnimatePresence>
+        <motion.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+          className="min-h-full"
+        >
+          {activeTab === 'study' && (
+            <StudyPage
+              settings={settings}
+              onUpdateSettings={updateSettings}
+              session={session}
+              activeBookName={dict.activeBook.name}
+              onOpenBookSelector={() => setShowBookModal(true)}
+              isActive={activeTab === 'study' && !showBookModal}
+            />
+          )}
+          {activeTab === 'vocab' && (
+            <VocabPage
+              accent={settings.accent}
+              activeBookId={settings.activeBookId}
+              activeBookName={dict.activeBook.name}
+              onOpenBookSelector={() => setShowBookModal(true)}
+            />
+          )}
+          {activeTab === 'stats' && <StatsPage settings={settings} />}
+          {activeTab === 'settings' && (
+            <SettingsPage
+              settings={settings}
+              syncStatus={sync.status}
+              syncError={sync.errorMessage}
+              onUpdateSettings={updateSettings}
+              onTriggerSync={sync.triggerSync}
+              onPostponeOverdue={session.handlePostponeOverdue}
+              onRefreshQueue={session.refreshQueue}
+            />
+          )}
+        </motion.div>
 
         <AnimatePresence>
           {showBookModal && (
