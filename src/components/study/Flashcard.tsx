@@ -1,0 +1,157 @@
+import { AnimatePresence, motion } from 'motion/react';
+import { Volume2 } from 'lucide-react';
+import type { AccentType, WordItem } from '../../types/vocab';
+import { SPRING_FLUID, SPRING_SNAPPY } from '../../lib/motion';
+
+interface FlashcardProps {
+  word: WordItem;
+  completedCount: number;
+  totalCount: number;
+  revealed: boolean;
+  accent: AccentType;
+  exitDirection: -1 | 1;
+  onReveal: () => void;
+  onSpeak: () => void;
+  onToggleAccent: () => void;
+}
+
+export function Flashcard({
+  word,
+  completedCount,
+  totalCount,
+  revealed,
+  accent,
+  exitDirection,
+  onReveal,
+  onSpeak,
+  onToggleAccent,
+}: FlashcardProps) {
+  const stageBadge = word.inSessionRetry
+    ? '本轮巩固'
+    : word.stage === 0
+    ? '新词学习'
+    : `第 ${word.stage} 阶段`;
+
+  const displayProgress = `${Math.min(completedCount + 1, Math.max(1, totalCount))} / ${Math.max(1, totalCount)}`;
+
+  return (
+    <motion.div
+      key={word.id}
+      initial={{ opacity: 0, y: 14, scale: 0.985 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{
+        opacity: 0,
+        x: exitDirection * 32,
+        scale: 0.975,
+        transition: { duration: 0.18, ease: 'easeIn' },
+      }}
+      transition={SPRING_FLUID}
+      onClick={!revealed ? onReveal : undefined}
+      className={`w-full rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-6 md:px-9 md:py-8 shadow-[var(--card-shadow)] ${
+        !revealed ? 'cursor-pointer select-none' : ''
+      }`}
+    >
+      {/* Card Top Meta */}
+      <div className="mb-3 flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
+        <span>
+          {stageBadge} · {displayProgress}
+        </span>
+        {word.inSessionRetry && (
+          <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+            短期重现
+          </span>
+        )}
+      </div>
+
+      {/* Main Word */}
+      <h1 className="text-[31px] md:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--text-primary)] break-words">
+        {word.word}
+      </h1>
+
+      {/* Phonetic + POS + US/UK Audio Pill */}
+      <div className="mt-2.5 flex flex-wrap items-center gap-2.5 text-[14px] text-[var(--text-secondary)]">
+        {word.phonetic && <span className="font-mono text-[13.5px]">{word.phonetic}</span>}
+        {word.phonetic && word.pos && <span className="text-[var(--text-muted)]">·</span>}
+        {word.pos && <span>[{word.pos}]</span>}
+
+        <div className="inline-flex items-center overflow-hidden rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[12px]">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.93 }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleAccent();
+            }}
+            title="点击切换美音/英音"
+            className="px-2 py-0.5 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+          >
+            {accent === 'en-US' ? '美/英' : '英/美'}
+          </motion.button>
+          <span className="h-3.5 w-[1px] bg-[var(--border-strong)]" />
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.88 }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSpeak();
+            }}
+            aria-label="朗读单词"
+            title="朗读发音 (R)"
+            className="flex items-center justify-center px-2 py-1 text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+          >
+            <Volume2 className="h-3.5 w-3.5" />
+          </motion.button>
+        </div>
+      </div>
+
+      {/* Hairline Divider */}
+      <div className="my-5 h-[1px] w-full bg-[var(--border-subtle)]" />
+
+      {/* Meaning & Example Area (Smooth Reveal) */}
+      <AnimatePresence mode="wait" initial={false}>
+        {revealed ? (
+          <motion.div
+            key="revealed"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={SPRING_SNAPPY}
+            className="space-y-2.5"
+          >
+            <p className="text-[16px] md:text-[17px] font-medium leading-relaxed text-[var(--text-primary)]">
+              {word.meaning}
+            </p>
+            {word.example && (
+              <div className="space-y-1 pt-0.5">
+                <p className="text-[14px] md:text-[14.5px] italic leading-relaxed text-[var(--text-secondary)]">
+                  {word.example}
+                </p>
+                {word.exampleCn && (
+                  <p className="text-[13px] md:text-[13.5px] text-[var(--text-muted)]">
+                    （{word.exampleCn}）
+                  </p>
+                )}
+              </div>
+            )}
+          </motion.div>
+        ) : (
+          <motion.div
+            key="hidden"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.14 }}
+            className="flex min-h-[82px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]/60 py-4 text-center"
+          >
+            <span className="text-[14px] font-medium text-[var(--text-secondary)]">
+              先回想词义，点击卡片或按 Space 翻开
+            </span>
+            <span className="mt-1 text-[12px] text-[var(--text-muted)]">
+              按 R 可听发音辅助回忆
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+}

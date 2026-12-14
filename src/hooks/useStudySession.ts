@@ -1,0 +1,212 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import type { ReviewLog, ReviewRating, UserSettings, WordItem } from '../types/vocab';
+import { db } from '../lib/db';
+import {
+  buildTodayQueue,
+  getDateKey,
+  insertBackIntoQueue,
+  postponeOverdueWords,
+  scheduleNextReview,
+} from '../lib/ebbinghaus';
+import { speakWord } from '../lib/speech';
+
+export interface StudyToast {
+  id: number;
+  text: string;
+  tone: 'neutral' | 'warn' | 'success';
+}
+
+export function useStudySession(settings: UserSettings) {
+  const words = useLiveQuery(() => db.words.toArray(), [], [] as WordItem[]);
+  const todayKey = getDateKey();
+  const todayLogs = useLiveQuery(
+    () => db.reviewLogs.where('dateKey').equals(todayKey).toArray(),
+    [todayKey],
+    [] as ReviewLog[]
+  );
+
+  const [queue, setQueue] = useState<WordItem[]>([]);
+  const [initialized, setInitialized] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  const [exitDirection, setExitDirection] = useState<-1 | 1>(1);
+  const [toast, setToast] = useState<StudyToast | null>(null);
+  const [extraNewCount, setExtraNewCount] = useState(0);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((text: string, tone: StudyToast['tone'] = 'neutral') => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ id: Date.now(), text, tone });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+    }, 2000);
+  }, []);
+
+  const todayStats = useMemo(() => {
+    const uniqueWordIds = new Set(todayLogs.map((l) => l.wordId));
+    const newCompleted = new Set(
+      todayLogs.filter((l) => l.prevStage === 0).map((l) => l.wordId)
+    ).size;
+    const reviewCompleted = new Set(
+      todayLogs.filter((l) => l.prevStage > 0).map((l) => l.wordId)
+    ).size;
+    return {
+      completedUnique: uniqueWordIds.size,
+      totalActions: todayLogs.length,
+      newCompleted,
+      reviewCompleted,
+    };
+  }, [todayLogs]);
+
+  const queueMeta = useMemo(() => {
+    const effectiveSettings: UserSettings = {
+      ...settings,
+      dailyNewLimit: settings.dailyNewLimit + extraNewCount,
+    };
+    return buildTodayQueue(
+      words,
+      effectiveSettings,
+      todayStats.newCompleted,
+      todayStats.reviewCompleted
+    );
+  }, [words, settings, extraNewCount, todayStats.newCompleted, todayStats.reviewCompleted]);
+
+  // 初次加载或词库变动后，当队列尚未初始化时填充队列
+  useEffect(() => {
+    if (!initialized && words.length > 0) {
+      setQueue(queueMeta.queue);
+      setInitialized(true);
+    }
+  }, [initialized, words.length, queueMeta.queue]);
+
+  // 同步外部词库编辑（如在词库页修改/删除了某词）到当前队列
+  useEffect(() => {
+    if (!initialized) return;
+    const map = new Map(words.map((w) => [w.id, w]));
+    setQueue((prev) =>
+      prev
+        .map((item) => map.get(item.id))
+        .filter((w): w is WordItem => Boolean(w && !w.deleted))
+    );
+  }, [words, initialized]);
+
+  const currentWord = queue[0] ?? null;
+
+  // 自动朗读支持
+  useEffect(() => {
+    if (settings.autoSpeak && currentWord) {
+      speakWord(currentWord.word, settings.accent);
+    }
+  }, [currentWord?.id, settings.autoSpeak, settings.accent]);
+
+  const handleReveal = useCallback(() => {
+    setRevealed(true);
+  }, []);
+
+  const handleRate = useCallback(
+    async (rating: ReviewRating) => {
+      if (!currentWord) return;
+      const now = Date.now();
+      const result = scheduleNextReview(
+        currentWord,
+        rating,
+        settings.intervalsHours,
+        now
+      );
+
+      setExitDirection(rating <= 2 ? -1 : 1);
+
+      const log: ReviewLog = {
+        id: `log-${now}-${Math.random().toString(36).slice(2, 7)}`,
+        wordId: currentWord.id,
+        rating,
+        prevStage: currentWord.stage,
+        nextStage: result.updatedWord.stage,
+        reviewedAt: now,
+        dateKey: getDateKey(now),
+      };
+
+      await db.transaction('rw', db.words, db.reviewLogs, async () => {
+        await db.words.put(result.updatedWord);
+        await db.reviewLogs.put(log);
+      });
+
+      setQueue((prev) => {
+        if (result.requeueOffset !== null) {
+          return insertBackIntoQueue(prev, result.updatedWord, result.requeueOffset);
+        }
+        return prev.filter((w) => w.id !== currentWord.id);
+      });
+
+      setRevealed(false);
+      showToast(
+        result.nextIntervalLabel,
+        rating === 1 ? 'warn' : rating >= 3 ? 'success' : 'neutral'
+      );
+    },
+    [currentWord, settings.intervalsHours, showToast]
+  );
+
+  const loadMoreNewWords = useCallback(
+    (count: number = 10) => {
+      const nextExtra = extraNewCount + count;
+      setExtraNewCount(nextExtra);
+      const effectiveSettings: UserSettings = {
+        ...settings,
+        dailyNewLimit: settings.dailyNewLimit + nextExtra,
+      };
+      const rebuilt = buildTodayQueue(
+        words,
+        effectiveSettings,
+        todayStats.newCompleted,
+        todayStats.reviewCompleted
+      );
+      setQueue(rebuilt.queue);
+      setRevealed(false);
+    },
+    [extraNewCount, settings, words, todayStats.newCompleted, todayStats.reviewCompleted]
+  );
+
+  const refreshQueue = useCallback(() => {
+    setQueue(queueMeta.queue);
+    setRevealed(false);
+  }, [queueMeta.queue]);
+
+  const handlePostponeOverdue = useCallback(async () => {
+    const postponed = postponeOverdueWords(words, settings.dailyReviewLimit);
+    if (postponed.length === 0) {
+      showToast('当前没有超出上限的积压词', 'neutral');
+      return 0;
+    }
+    await db.words.bulkPut(postponed);
+    showToast(`已将 ${postponed.length} 个积压词平滑顺延至未来几天`, 'success');
+    return postponed.length;
+  }, [words, settings.dailyReviewLimit, showToast]);
+
+  const totalSessionPlanned = todayStats.completedUnique + queue.length;
+  const completedCount = todayStats.completedUnique;
+  const progressPercent =
+    totalSessionPlanned > 0
+      ? Math.min(100, Math.round((completedCount / totalSessionPlanned) * 100))
+      : 100;
+
+  return {
+    currentWord,
+    queueLength: queue.length,
+    revealed,
+    exitDirection,
+    toast,
+    completedCount,
+    totalSessionPlanned,
+    progressPercent,
+    overdueCount: queueMeta.overdueCount,
+    remainingNewAvailable: words.filter((w) => !w.deleted && w.status === 'new').length,
+    handleReveal,
+    handleRate,
+    loadMoreNewWords,
+    refreshQueue,
+    handlePostponeOverdue,
+  };
+}

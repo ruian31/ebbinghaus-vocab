@@ -1,0 +1,153 @@
+import { AnimatePresence, motion } from 'motion/react';
+import type { UserSettings } from '../types/vocab';
+import { estimateRetention, previewNextInterval } from '../lib/ebbinghaus';
+import { speakWord } from '../lib/speech';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import type { useStudySession } from '../hooks/useStudySession';
+import { Flashcard } from '../components/study/Flashcard';
+import { RatingBar } from '../components/study/RatingBar';
+import { SessionComplete } from '../components/study/SessionComplete';
+import { SPRING_SNAPPY } from '../lib/motion';
+
+interface StudyPageProps {
+  settings: UserSettings;
+  onUpdateSettings: (partial: Partial<UserSettings>) => Promise<UserSettings>;
+  session: ReturnType<typeof useStudySession>;
+  isActive: boolean;
+}
+
+export function StudyPage({
+  settings,
+  onUpdateSettings,
+  session,
+  isActive,
+}: StudyPageProps) {
+  const {
+    currentWord,
+    revealed,
+    exitDirection,
+    toast,
+    completedCount,
+    totalSessionPlanned,
+    overdueCount,
+    remainingNewAvailable,
+    handleReveal,
+    handleRate,
+    loadMoreNewWords,
+    handlePostponeOverdue,
+  } = session;
+
+  const handleSpeak = () => {
+    if (currentWord) {
+      speakWord(currentWord.word, settings.accent);
+    }
+  };
+
+  const handleToggleAccent = async () => {
+    const nextAccent = settings.accent === 'en-US' ? 'en-GB' : 'en-US';
+    await onUpdateSettings({ accent: nextAccent });
+    if (currentWord) {
+      speakWord(currentWord.word, nextAccent);
+    }
+  };
+
+  useKeyboardShortcuts({
+    enabled: isActive && Boolean(currentWord),
+    revealed,
+    onReveal: handleReveal,
+    onSpeak: handleSpeak,
+    onRate: handleRate,
+  });
+
+  const retention = currentWord ? estimateRetention(currentWord) : 100;
+  const headerStageTitle = currentWord
+    ? currentWord.inSessionRetry
+      ? '本轮短期巩固 · 防止遗忘'
+      : currentWord.stage === 0
+      ? previewNextInterval(currentWord, settings.intervalsHours)
+      : `第 ${currentWord.stage} 阶段 · ${previewNextInterval(currentWord, settings.intervalsHours)}`
+    : '今日计划已完成';
+
+  return (
+    <div className="flex min-h-full flex-col">
+      {/* Desktop Top Status Header (matches reference image) */}
+      <header className="hidden md:flex h-[58px] shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-md px-7">
+        <div className="text-[14.5px] font-semibold text-[var(--text-primary)]">
+          {headerStageTitle}
+        </div>
+        <div className="flex items-center gap-2.5 text-[12.5px]">
+          <span className="rounded-lg bg-[var(--bg-subtle)] px-3 py-1 font-medium text-[var(--text-secondary)]">
+            今日复习 <strong className="text-[var(--text-primary)]">{completedCount} / {totalSessionPlanned}</strong>
+          </span>
+          {currentWord && currentWord.status !== 'new' && (
+            <span className="rounded-lg bg-[var(--bg-subtle)] px-3 py-1 font-medium text-[var(--text-secondary)]">
+              估算保持率 <strong className="text-[var(--text-primary)]">{retention}%</strong>
+            </span>
+          )}
+        </div>
+      </header>
+
+      {/* Main Centered Study Stage */}
+      <div className="relative flex flex-1 flex-col items-center justify-center px-4 py-6 md:px-8 md:py-10">
+        {/* Subtle Floating Feedback Toast */}
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              key={toast.id}
+              initial={{ opacity: 0, y: -10, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.96 }}
+              transition={SPRING_SNAPPY}
+              className={`pointer-events-none absolute top-4 z-10 rounded-full border px-3.5 py-1 text-[12.5px] font-medium shadow-sm ${
+                toast.tone === 'warn'
+                  ? 'border-amber-500/30 bg-amber-50 text-amber-700 dark:bg-amber-950/80 dark:text-amber-300'
+                  : toast.tone === 'success'
+                  ? 'border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {toast.text}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <div className="w-full max-w-[580px] space-y-5 md:space-y-6">
+          {currentWord ? (
+            <>
+              <div className="relative">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <Flashcard
+                    key={currentWord.id}
+                    word={currentWord}
+                    completedCount={completedCount}
+                    totalCount={totalSessionPlanned}
+                    revealed={revealed}
+                    accent={settings.accent}
+                    exitDirection={exitDirection}
+                    onReveal={handleReveal}
+                    onSpeak={handleSpeak}
+                    onToggleAccent={handleToggleAccent}
+                  />
+                </AnimatePresence>
+              </div>
+
+              <RatingBar
+                revealed={revealed}
+                onReveal={handleReveal}
+                onRate={handleRate}
+              />
+            </>
+          ) : (
+            <SessionComplete
+              completedCount={completedCount}
+              remainingNewAvailable={remainingNewAvailable}
+              overdueCount={overdueCount}
+              onLoadMoreNew={() => loadMoreNewWords(10)}
+              onPostponeOverdue={() => void handlePostponeOverdue()}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
