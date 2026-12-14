@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { AnimatePresence } from 'motion/react';
 import type { SyncPayload, UserSettings } from '../types/vocab';
 import type { SyncStatus } from '../hooks/useSync';
 import { db, replaceAllData, resetLearningProgress } from '../lib/db';
 import { mergeSyncData } from '../lib/sync';
 import { SyncSettingsCard } from '../components/settings/SyncSettingsCard';
 import { PlanSettingsCard } from '../components/settings/PlanSettingsCard';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 
 interface SettingsPageProps {
   settings: UserSettings;
@@ -26,6 +28,7 @@ export function SettingsPage({
   onRefreshQueue,
 }: SettingsPageProps) {
   const [notice, setNotice] = useState<string | null>(null);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
 
   const flashNotice = (msg: string) => {
     setNotice(msg);
@@ -79,11 +82,13 @@ export function SettingsPage({
 
   const handlePostpone = async () => {
     const moved = await onPostponeOverdue();
-    flashNotice(moved > 0 ? `已将 ${moved} 个超限积压词顺延至未来几天` : '目前没有超出每日上限的积压词');
+    flashNotice(
+      moved > 0 ? `已将 ${moved} 个超限积压词顺延至未来几天` : '目前没有超出每日上限的积压词'
+    );
   };
 
-  const handleReset = async () => {
-    if (!window.confirm('确定要清空所有复习进度，将全部单词恢复为“未学习”吗？')) return;
+  const handleConfirmReset = async () => {
+    setShowResetConfirm(false);
     await resetLearningProgress();
     onRefreshQueue();
     flashNotice('已重置全部学习进度');
@@ -118,8 +123,21 @@ export function SettingsPage({
         settings={settings}
         onUpdate={onUpdateSettings}
         onPostponeOverdue={handlePostpone}
-        onResetProgress={handleReset}
+        onResetProgress={() => setShowResetConfirm(true)}
       />
+
+      <AnimatePresence>
+        {showResetConfirm && (
+          <ConfirmDialog
+            title="重置全部学习进度？"
+            description="该操作会清空所有打卡与复习记录，并将词库内全部单词恢复为“未学习”状态，不会删除你导入的单词。"
+            confirmLabel="确认重置"
+            danger
+            onCancel={() => setShowResetConfirm(false)}
+            onConfirm={() => void handleConfirmReset()}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

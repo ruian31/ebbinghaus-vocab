@@ -4,6 +4,7 @@ import { Check, Cloud, Copy, Download, RefreshCw, Upload } from 'lucide-react';
 import type { SyncProvider, UserSettings } from '../../types/vocab';
 import type { SyncStatus } from '../../hooks/useSync';
 import { SUPABASE_SETUP_SQL } from '../../lib/sync';
+import { SecretInput } from '../ui/Controls';
 
 interface SyncSettingsCardProps {
   settings: UserSettings;
@@ -101,12 +102,10 @@ export function SyncSettingsCard({
           </label>
           <label className="block">
             <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Anon Public Key</span>
-            <input
-              type="password"
+            <SecretInput
               value={settings.supabaseAnonKey}
-              onChange={(e) => onUpdate({ supabaseAnonKey: e.target.value })}
+              onChange={(val) => void onUpdate({ supabaseAnonKey: val })}
               placeholder="eyJhbGciOiJIUzI1NiIs..."
-              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 outline-none focus:border-[var(--accent)]"
             />
           </label>
           <div className="grid grid-cols-2 gap-3">
@@ -150,12 +149,10 @@ export function SyncSettingsCard({
             <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">
               GitHub Personal Access Token（需勾选 gist 权限）
             </span>
-            <input
-              type="password"
+            <SecretInput
               value={settings.gistToken}
-              onChange={(e) => onUpdate({ gistToken: e.target.value })}
+              onChange={(val) => void onUpdate({ gistToken: val })}
               placeholder="ghp_xxxxxxxxxxxx"
-              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 outline-none focus:border-[var(--accent)]"
             />
           </label>
           <label className="block">

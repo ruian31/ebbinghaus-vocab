@@ -3,12 +3,14 @@ import { motion } from 'motion/react';
 import { CalendarClock, RotateCcw, Sliders } from 'lucide-react';
 import type { IntervalPresetId, ThemeMode, UserSettings } from '../../types/vocab';
 import { INTERVAL_PRESETS, formatIntervalHours } from '../../lib/ebbinghaus';
+import { SPRING_SNAPPY } from '../../lib/motion';
+import { NumberStepper, Switch } from '../ui/Controls';
 
 interface PlanSettingsCardProps {
   settings: UserSettings;
   onUpdate: (partial: Partial<UserSettings>) => Promise<UserSettings>;
   onPostponeOverdue: () => Promise<void>;
-  onResetProgress: () => Promise<void>;
+  onResetProgress: () => void;
 }
 
 export function PlanSettingsCard({
@@ -18,7 +20,9 @@ export function PlanSettingsCard({
   onResetProgress,
 }: PlanSettingsCardProps) {
   const [customInput, setCustomInput] = useState(
-    settings.intervalsHours.map((h) => (h < 24 ? `${h}h` : `${Math.round((h / 24) * 10) / 10}d`)).join(', ')
+    settings.intervalsHours
+      .map((h) => (h < 24 ? `${h}h` : `${Math.round((h / 24) * 10) / 10}d`))
+      .join(', ')
   );
   const [intervalSaved, setIntervalSaved] = useState(false);
 
@@ -60,75 +64,77 @@ export function PlanSettingsCard({
         学习计划与自适应间隔
       </h3>
 
-      {/* Daily Limits & Speech */}
+      {/* Daily Limits with Custom NumberSteppers */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[13.5px]">
-        <label className="block">
-          <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">每日新词上限</span>
-          <input
-            type="number"
+        <div>
+          <span className="mb-1.5 block text-[12px] text-[var(--text-secondary)]">每日新词上限</span>
+          <NumberStepper
+            value={settings.dailyNewLimit}
             min={5}
             max={200}
-            value={settings.dailyNewLimit}
-            onChange={(e) =>
-              onUpdate({ dailyNewLimit: Math.max(5, Number(e.target.value) || 20) })
-            }
-            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--accent)]"
+            step={5}
+            unit="词/天"
+            onChange={(val) => void onUpdate({ dailyNewLimit: val })}
           />
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">
+        </div>
+        <div>
+          <span className="mb-1.5 block text-[12px] text-[var(--text-secondary)]">
             每日最大复习上限（防雪崩）
           </span>
-          <input
-            type="number"
+          <NumberStepper
+            value={settings.dailyReviewLimit}
             min={10}
             max={500}
-            value={settings.dailyReviewLimit}
-            onChange={(e) =>
-              onUpdate({ dailyReviewLimit: Math.max(10, Number(e.target.value) || 80) })
-            }
-            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--accent)]"
+            step={10}
+            unit="词/天"
+            onChange={(val) => void onUpdate({ dailyReviewLimit: val })}
           />
-        </label>
+        </div>
       </div>
 
-      {/* Theme + Auto Speak */}
+      {/* Theme Segmented Control + Custom Apple-Style Switch */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border-subtle)] pt-4">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <span className="text-[13px] text-[var(--text-secondary)]">界面主题：</span>
-          <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5">
-            {themes.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onUpdate({ theme: t.id })}
-                className={`rounded-lg px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
-                  settings.theme === t.id
-                    ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs'
-                    : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+          <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 select-none">
+            {themes.map((t) => {
+              const active = settings.theme === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => void onUpdate({ theme: t.id })}
+                  className={`relative rounded-lg px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                    active ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="theme-segmented-pill"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-lg bg-[var(--bg-surface)] shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{t.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <label className="inline-flex items-center gap-2 text-[13px] text-[var(--text-secondary)] cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={settings.autoSpeak}
-            onChange={(e) => onUpdate({ autoSpeak: e.target.checked })}
-            className="h-4 w-4 accent-[var(--accent)] rounded"
-          />
-          切词时自动朗读发音
-        </label>
+        <Switch
+          checked={settings.autoSpeak}
+          onChange={(checked) => void onUpdate({ autoSpeak: checked })}
+          label="切词时自动朗读发音"
+        />
       </div>
 
       {/* Adaptive Ebbinghaus Interval Presets & Custom */}
       <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
         <div>
-          <div className="text-[13.5px] font-medium">跨天艾宾浩斯间隔（短期巩固由本轮微循环自动处理）</div>
+          <div className="text-[13.5px] font-medium">
+            跨天艾宾浩斯间隔（短期巩固由本轮微循环自动处理）
+          </div>
           <p className="text-[12px] text-[var(--text-muted)]">
             当前节点：{settings.intervalsHours.map(formatIntervalHours).join(' → ')}（实际会按单词熟练度微调）
           </p>
@@ -140,10 +146,11 @@ export function PlanSettingsCard({
               const preset = INTERVAL_PRESETS[key];
               const active = settings.intervalPreset === key;
               return (
-                <button
+                <motion.button
                   key={key}
                   type="button"
-                  onClick={() => handlePreset(key)}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() => void handlePreset(key)}
                   className={`rounded-xl border p-2.5 text-left transition-colors cursor-pointer ${
                     active
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
@@ -154,7 +161,7 @@ export function PlanSettingsCard({
                   <div className="mt-0.5 text-[11px] text-[var(--text-muted)] line-clamp-1">
                     {preset.desc}
                   </div>
-                </button>
+                </motion.button>
               );
             }
           )}
@@ -165,12 +172,12 @@ export function PlanSettingsCard({
             value={customInput}
             onChange={(e) => setCustomInput(e.target.value)}
             placeholder="例如：12h, 1d, 2d, 4d, 7d, 15d, 30d"
-            className="flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] font-mono outline-none focus:border-[var(--accent)]"
+            className="flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] font-mono outline-none focus:border-[var(--accent)] transition-colors"
           />
           <motion.button
             type="button"
             whileTap={{ scale: 0.96 }}
-            onClick={handleSaveCustomIntervals}
+            onClick={() => void handleSaveCustomIntervals()}
             className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-primary)] hover:opacity-90 cursor-pointer"
           >
             {intervalSaved ? '已应用' : '自定义应用'}
@@ -180,23 +187,25 @@ export function PlanSettingsCard({
 
       {/* Maintenance Actions */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
-        <button
+        <motion.button
           type="button"
-          onClick={onPostponeOverdue}
+          whileTap={{ scale: 0.97 }}
+          onClick={() => void onPostponeOverdue()}
           className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
         >
           <CalendarClock className="h-4 w-4" />
           一键顺延超限积压词
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.97 }}
           onClick={onResetProgress}
           className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/8 px-3.5 py-2 text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 cursor-pointer"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           重置全部学习进度
-        </button>
+        </motion.button>
       </div>
     </section>
   );

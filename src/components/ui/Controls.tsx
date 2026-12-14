@@ -1,0 +1,131 @@
+import { useState } from 'react';
+import { motion } from 'motion/react';
+import { Eye, EyeOff, Minus, Plus } from 'lucide-react';
+import { SPRING_SNAPPY } from '../../lib/motion';
+
+interface SwitchProps {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label?: string;
+}
+
+/** Apple-style spring toggle switch replacing native checkbox */
+export function Switch({ checked, onChange, label }: SwitchProps) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="inline-flex items-center gap-2.5 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer select-none"
+    >
+      <span
+        className={`relative inline-flex h-[22px] w-[40px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-200 ${
+          checked ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
+        }`}
+      >
+        <motion.span
+          layout
+          transition={SPRING_SNAPPY}
+          className={`h-[18px] w-[18px] rounded-full bg-white shadow-xs ${
+            checked ? 'ml-auto' : 'ml-0'
+          }`}
+        />
+      </span>
+      {label && <span>{label}</span>}
+    </button>
+  );
+}
+
+interface NumberStepperProps {
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  unit?: string;
+  onChange: (value: number) => void;
+}
+
+/** Clean custom numeric stepper replacing ugly native number spinners */
+export function NumberStepper({
+  value,
+  min,
+  max,
+  step = 5,
+  unit = '词',
+  onChange,
+}: NumberStepperProps) {
+  const clampVal = (v: number) => Math.max(min, Math.min(max, v));
+
+  return (
+    <div className="flex items-center overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] focus-within:border-[var(--accent)] transition-colors">
+      <motion.button
+        type="button"
+        whileTap={{ scale: 0.9 }}
+        disabled={value <= min}
+        onClick={() => onChange(clampVal(value - step))}
+        aria-label="减少"
+        className="flex h-9 w-9 shrink-0 items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:opacity-35 transition-colors cursor-pointer"
+      >
+        <Minus className="h-3.5 w-3.5" />
+      </motion.button>
+
+      <div className="flex flex-1 items-center justify-center gap-1 px-2">
+        <input
+          type="number"
+          min={min}
+          max={max}
+          value={value}
+          onChange={(e) => {
+            const parsed = parseInt(e.target.value, 10);
+            if (Number.isFinite(parsed)) onChange(clampVal(parsed));
+          }}
+          className="w-14 bg-transparent text-center text-[14px] font-semibold text-[var(--text-primary)] outline-none"
+        />
+        {unit && <span className="text-[12px] text-[var(--text-muted)]">{unit}</span>}
+      </div>
+
+      <motion.button
+        type="button"
+        whileTap={{ scale: 0.9 }}
+        disabled={value >= max}
+        onClick={() => onChange(clampVal(value + step))}
+        aria-label="增加"
+        className="flex h-9 w-9 shrink-0 items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:opacity-35 transition-colors cursor-pointer"
+      >
+        <Plus className="h-3.5 w-3.5" />
+      </motion.button>
+    </div>
+  );
+}
+
+interface SecretInputProps {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+}
+
+/** Password/Token input with sleek visibility toggle */
+export function SecretInput({ value, onChange, placeholder }: SecretInputProps) {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <div className="relative flex items-center">
+      <input
+        type={visible ? 'text' : 'password'}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-3 pr-9 text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors"
+      />
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? '隐藏密钥' : '显示密钥'}
+        className="absolute right-2 rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+      >
+        {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+      </button>
+    </div>
+  );
+}
