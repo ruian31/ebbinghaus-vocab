@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'motion/react';
-import { Edit2, Plus, Search, Trash2, Upload, Volume2 } from 'lucide-react';
+import { BookMarked, Edit2, Plus, Search, Trash2, Upload, Volume2 } from 'lucide-react';
 import type { AccentType, WordItem, WordStatus } from '../types/vocab';
 import { db } from '../lib/db';
+import { isWordInBook } from '../lib/dictLoader';
 import { estimateRetention } from '../lib/ebbinghaus';
 import { speakWord } from '../lib/speech';
 import { WordFormModal } from '../components/vocab/WordFormModal';
@@ -11,7 +12,12 @@ import { ImportModal } from '../components/vocab/ImportModal';
 
 interface VocabPageProps {
   accent: AccentType;
+  activeBookId: string;
+  activeBookName: string;
+  onOpenBookSelector: () => void;
 }
+
+const PAGE_SIZE = 60;
 
 const STATUS_TABS: Array<{ id: 'all' | WordStatus; label: string }> = [
   { id: 'all', label: '全部' },
@@ -20,17 +26,30 @@ const STATUS_TABS: Array<{ id: 'all' | WordStatus; label: string }> = [
   { id: 'mastered', label: '已掌握' },
 ];
 
-export function VocabPage({ accent }: VocabPageProps) {
+export function VocabPage({
+  accent,
+  activeBookId,
+  activeBookName,
+  onOpenBookSelector,
+}: VocabPageProps) {
   const words = useLiveQuery(() => db.words.toArray(), [], [] as WordItem[]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | WordStatus>('all');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [editingWord, setEditingWord] = useState<WordItem | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
 
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [activeBookId, filter, query]);
+
   const activeWords = useMemo(
-    () => words.filter((w) => !w.deleted).sort((a, b) => b.updatedAt - a.updatedAt),
-    [words]
+    () =>
+      words
+        .filter((w) => !w.deleted && isWordInBook(w, activeBookId))
+        .sort((a, b) => b.updatedAt - a.updatedAt),
+    [words, activeBookId]
   );
 
   const filtered = useMemo(() => {
@@ -41,6 +60,8 @@ export function VocabPage({ accent }: VocabPageProps) {
       return w.word.toLowerCase().includes(q) || w.meaning.toLowerCase().includes(q);
     });
   }, [activeWords, filter, query]);
+
+  const visibleItems = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
 
   const handleSaveWord = async (data: {
     word: string;
@@ -57,9 +78,11 @@ export function VocabPage({ accent }: VocabPageProps) {
       return;
     }
     const id = `custom-${data.word.toLowerCase().replace(/[^a-z0-9-]/g, '')}-${now}`;
+    const targetBooks = activeBookId === 'all' ? ['custom'] : [activeBookId, 'custom'];
     await db.words.put({
       id,
       ...data,
+      bookIds: Array.from(new Set(targetBooks)),
       stage: 0,
       ease: 1.0,
       stabilityHours: 12,
@@ -79,20 +102,35 @@ export function VocabPage({ accent }: VocabPageProps) {
   };
 
   const handleBatchImport = async (items: WordItem[]) => {
-    await db.words.bulkPut(items);
+    const targetBooks = activeBookId === 'all' ? ['custom'] : [activeBookId, 'custom'];
+    const tagged = items.map((item) => ({
+      ...item,
+      bookIds: Array.from(new Set(targetBooks)),
+    }));
+    await db.words.bulkPut(tagged);
   };
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-5 md:px-8 md:py-7 space-y-5">
-      {/* Header & Actions */}
+      {/* Header & Book Selector Trigger */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-[20px] font-semibold tracking-tight">词库管理</h2>
           <p className="text-[12.5px] text-[var(--text-muted)]">
-            共 {activeWords.length} 个单词 · 支持搜索、编辑与 CSV/TXT 批量导入
+            当前词书：<strong className="text-[var(--text-primary)]">{activeBookName}</strong> · 共{' '}
+            {activeWords.length.toLocaleString()} 词
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={onOpenBookSelector}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3.5 py-2 text-[13px] font-medium text-[var(--accent)] hover:opacity-90 cursor-pointer"
+          >
+            <BookMarked className="h-3.5 w-3.5" />
+            切换词书
+          </motion.button>
           <motion.button
             type="button"
             whileTap={{ scale: 0.96 }}
@@ -124,7 +162,7 @@ export function VocabPage({ accent }: VocabPageProps) {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索英文单词或中文释义..."
+            placeholder="搜索当前词书中的英文单词或中文释义..."
             className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-[13.5px] outline-none focus:border-[var(--accent)]"
           />
         </div>
@@ -146,14 +184,14 @@ export function VocabPage({ accent }: VocabPageProps) {
         </div>
       </div>
 
-      {/* Word List */}
+      {/* Paginated Word List */}
       <div className="overflow-hidden rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--card-shadow)] divide-y divide-[var(--border-subtle)]">
-        {filtered.length === 0 ? (
+        {visibleItems.length === 0 ? (
           <div className="py-14 text-center text-[13.5px] text-[var(--text-muted)]">
             没有找到匹配的单词
           </div>
         ) : (
-          filtered.map((item) => (
+          visibleItems.map((item) => (
             <div
               key={item.id}
               className="flex items-center justify-between gap-3 px-4 py-3.5 md:px-5 hover:bg-[var(--bg-canvas)]/55 transition-colors"
@@ -223,6 +261,18 @@ export function VocabPage({ accent }: VocabPageProps) {
           ))
         )}
       </div>
+
+      {filtered.length > visibleCount && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
+            className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            加载更多（已显示 {visibleCount} / {filtered.length} 词）
+          </button>
+        </div>
+      )}
 
       <AnimatePresence>
         {showAddModal && (

@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
+import { BookMarked, ChevronDown } from 'lucide-react';
 import type { UserSettings } from '../types/vocab';
 import { estimateRetention, previewNextInterval } from '../lib/ebbinghaus';
 import { speakWord } from '../lib/speech';
@@ -13,6 +14,8 @@ interface StudyPageProps {
   settings: UserSettings;
   onUpdateSettings: (partial: Partial<UserSettings>) => Promise<UserSettings>;
   session: ReturnType<typeof useStudySession>;
+  activeBookName: string;
+  onOpenBookSelector: () => void;
   isActive: boolean;
 }
 
@@ -20,6 +23,8 @@ export function StudyPage({
   settings,
   onUpdateSettings,
   session,
+  activeBookName,
+  onOpenBookSelector,
   isActive,
 }: StudyPageProps) {
   const {
@@ -72,8 +77,20 @@ export function StudyPage({
     <div className="flex min-h-full flex-col">
       {/* Desktop Top Status Header (matches reference image) */}
       <header className="hidden md:flex h-[58px] shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-md px-7">
-        <div className="text-[14.5px] font-semibold text-[var(--text-primary)]">
-          {headerStageTitle}
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="truncate text-[14.5px] font-semibold text-[var(--text-primary)]">
+            {headerStageTitle}
+          </span>
+          <button
+            type="button"
+            onClick={onOpenBookSelector}
+            title="点击切换学习词书"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[12px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+          >
+            <BookMarked className="h-3.5 w-3.5" />
+            <span className="max-w-[140px] truncate">{activeBookName}</span>
+            <ChevronDown className="h-3 w-3 opacity-70" />
+          </button>
         </div>
         <div className="flex items-center gap-2.5 text-[12.5px]">
           <span className="rounded-lg bg-[var(--bg-subtle)] px-3 py-1 font-medium text-[var(--text-secondary)]">
@@ -88,7 +105,17 @@ export function StudyPage({
       </header>
 
       {/* Main Centered Study Stage */}
-      <div className="relative flex flex-1 flex-col items-center justify-center overflow-x-clip px-4 py-6 md:px-8 md:py-10">
+      <div className="relative flex flex-1 flex-col items-center justify-center overflow-x-clip px-4 py-5 md:px-8 md:py-10">
+        {/* Mobile Active Book Quick Switch Pill */}
+        <button
+          type="button"
+          onClick={onOpenBookSelector}
+          className="md:hidden mb-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[12px] font-medium text-[var(--text-secondary)] shadow-xs"
+        >
+          <BookMarked className="h-3.5 w-3.5 text-[var(--accent)]" />
+          <span className="max-w-[200px] truncate">{activeBookName}</span>
+          <ChevronDown className="h-3 w-3 opacity-65" />
+        </button>
         {/* Subtle Floating Feedback Toast */}
         <AnimatePresence>
           {toast && (

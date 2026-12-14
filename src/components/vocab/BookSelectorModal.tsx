@@ -1,0 +1,244 @@
+import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
+import { BookMarked, Check, Download, Layers, Loader2, Search, Trash2, X } from 'lucide-react';
+import type { DictBookMeta } from '../../types/vocab';
+import { STARTER_BOOK_ID } from '../../lib/dictLoader';
+import { SPRING_MODAL } from '../../lib/motion';
+
+interface BookSelectorModalProps {
+  catalog: DictBookMeta[];
+  activeBookId: string;
+  installedSet: Set<string>;
+  loadingBookId: string | null;
+  error: string | null;
+  onSelect: (book: DictBookMeta) => Promise<void>;
+  onRemove: (bookId: string) => Promise<void>;
+  onClose: () => void;
+}
+
+export function BookSelectorModal({
+  catalog,
+  activeBookId,
+  installedSet,
+  loadingBookId,
+  error,
+  onSelect,
+  onRemove,
+  onClose,
+}: BookSelectorModalProps) {
+  const [category, setCategory] = useState<string>('全部');
+  const [query, setQuery] = useState('');
+
+  const categories = useMemo(() => {
+    const uniq = Array.from(new Set(catalog.map((b) => b.category)));
+    return ['全部', ...uniq];
+  }, [catalog]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return catalog.filter((book) => {
+      if (category !== '全部' && book.category !== category) return false;
+      if (!q) return true;
+      return (
+        book.name.toLowerCase().includes(q) ||
+        book.category.toLowerCase().includes(q) ||
+        book.description.toLowerCase().includes(q)
+      );
+    });
+  }, [catalog, category, query]);
+
+  const handleChoose = async (book: DictBookMeta) => {
+    await onSelect(book);
+    onClose();
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.16 }}
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-3 md:p-5"
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 8 }}
+        transition={SPRING_MODAL}
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[86vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+          <div>
+            <h3 className="flex items-center gap-2 text-[16.5px] font-semibold">
+              <BookMarked className="h-4.5 w-4.5 text-[var(--accent)]" />
+              选择词书（共 {catalog.length} 本分级词库）
+            </h3>
+            <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+              按需下载并缓存至本地离线可用 · 不同词书间重复单词自动共享记忆进度
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Search & All-Books Switch */}
+        <div className="space-y-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 px-5 py-3.5">
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="搜索年级或考试：一年级、初二、高一、四级、雅思、编程..."
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-[13.5px] outline-none focus:border-[var(--accent)]"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                void handleChoose({
+                  id: 'all',
+                  name: '全部已选词书',
+                  category: '混合学习',
+                  description: '',
+                  count: 0,
+                  file: '',
+                })
+              }
+              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13px] font-medium transition-colors cursor-pointer ${
+                activeBookId === 'all'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              混合学习全部已选词书
+            </button>
+          </div>
+
+          {/* Category Pills */}
+          <div className="flex gap-1.5 overflow-x-auto sm:flex-wrap pb-0.5">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategory(cat)}
+                className={`shrink-0 rounded-lg px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                  category === cat
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {error && (
+          <div className="mx-5 mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-[12.5px] text-rose-600 dark:text-rose-400">
+            {error}
+          </div>
+        )}
+
+        {/* Books Grid */}
+        <div className="grid flex-1 grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto p-5">
+          {filtered.map((book) => {
+            const isActive = activeBookId === book.id;
+            const isInstalled = installedSet.has(book.id);
+            const isLoading = loadingBookId === book.id;
+
+            return (
+              <div
+                key={book.id}
+                className={`flex flex-col justify-between rounded-xl border p-3.5 transition-colors ${
+                  isActive
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/60'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/45 hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="inline-block rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--text-muted)]">
+                        {book.category}
+                      </span>
+                      <h4 className="mt-1 text-[14.5px] font-semibold text-[var(--text-primary)]">
+                        {book.name}
+                      </h4>
+                    </div>
+                    <span className="shrink-0 text-[12px] font-medium text-[var(--text-secondary)]">
+                      {book.count.toLocaleString()} 词
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[12px] text-[var(--text-muted)] line-clamp-2">
+                    {book.description}
+                  </p>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]/70">
+                  {isInstalled && book.id !== STARTER_BOOK_ID ? (
+                    <button
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => void onRemove(book.id)}
+                      className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)] hover:text-rose-500 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      移除未学词
+                    </button>
+                  ) : (
+                    <span className="text-[11.5px] text-[var(--text-muted)]">
+                      {isInstalled ? '已离线缓存' : '按需静态加载'}
+                    </span>
+                  )}
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    disabled={isLoading}
+                    onClick={() => void handleChoose(book)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[var(--accent)] text-white'
+                        : isInstalled
+                        ? 'bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent)]'
+                        : 'bg-[var(--accent)] text-white hover:opacity-92'
+                    }`}
+                  >
+                    {isLoading ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        导入中...
+                      </>
+                    ) : isActive ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        当前学习中
+                      </>
+                    ) : isInstalled ? (
+                      '切换此书'
+                    ) : (
+                      <>
+                        <Download className="h-3.5 w-3.5" />
+                        选用此书
+                      </>
+                    )}
+                  </motion.button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
