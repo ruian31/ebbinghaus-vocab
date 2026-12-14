@@ -34,7 +34,7 @@ const NAV_ITEMS: Array<{
   { key: 'study', desktopLabel: '学习复习', mobileLabel: '复习', icon: RotateCw },
   { key: 'vocab', desktopLabel: '词库管理', mobileLabel: '词库', icon: BookOpen },
   { key: 'stats', desktopLabel: '数据统计', mobileLabel: '统计', icon: PieChart },
-  { key: 'settings', desktopLabel: '同步设置', mobileLabel: '设置', icon: Settings },
+  { key: 'settings', desktopLabel: '设置', mobileLabel: '设置', icon: Settings },
 ];
 
 export function AppShell({

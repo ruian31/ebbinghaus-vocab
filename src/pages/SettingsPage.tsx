@@ -1,16 +1,22 @@
 import { useState } from 'react';
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Cloud, Keyboard, RotateCcw, Sliders } from 'lucide-react';
 import type { SyncPayload, UserSettings } from '../types/vocab';
 import type { SyncStatus } from '../hooks/useSync';
 import { db, replaceAllData, resetLearningProgress } from '../lib/db';
 import { mergeSyncData } from '../lib/sync';
+import { SPRING_SNAPPY } from '../lib/motion';
 import { SyncSettingsCard } from '../components/settings/SyncSettingsCard';
 import { PlanSettingsCard } from '../components/settings/PlanSettingsCard';
 import { ShortcutSettingsCard } from '../components/settings/ShortcutSettingsCard';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 
+export type SettingsSection = 'plan' | 'shortcuts' | 'sync';
+
 interface SettingsPageProps {
   settings: UserSettings;
+  section: SettingsSection;
+  onSectionChange: (section: SettingsSection) => void;
   syncStatus: SyncStatus;
   syncError: string | null;
   onUpdateSettings: (partial: Partial<UserSettings>) => Promise<UserSettings>;
@@ -19,8 +25,20 @@ interface SettingsPageProps {
   onRefreshQueue: () => void;
 }
 
+const SECTION_TABS: Array<{
+  id: SettingsSection;
+  label: string;
+  icon: typeof Sliders;
+}> = [
+  { id: 'plan', label: '学习与外观', icon: Sliders },
+  { id: 'shortcuts', label: '快捷键', icon: Keyboard },
+  { id: 'sync', label: '同步与数据', icon: Cloud },
+];
+
 export function SettingsPage({
   settings,
+  section,
+  onSectionChange,
   syncStatus,
   syncError,
   onUpdateSettings,
@@ -97,11 +115,42 @@ export function SettingsPage({
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-5 md:px-8 md:py-7 space-y-5">
-      <div>
-        <h2 className="text-[20px] font-semibold tracking-tight">同步与设置</h2>
-        <p className="text-[12.5px] text-[var(--text-muted)]">
-          配置跨端同步、自定义艾宾浩斯间隔节点与防雪崩上限
-        </p>
+      {/* Header + 3-Section Segmented Control */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 className="text-[20px] font-semibold tracking-tight">设置</h2>
+          <p className="text-[12.5px] text-[var(--text-muted)]">
+            自定义学习计划、快捷键偏好与跨端数据同步
+          </p>
+        </div>
+
+        <div className="inline-flex self-start rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-2xs select-none">
+          {SECTION_TABS.map(({ id, label, icon: Icon }) => {
+            const active = section === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSectionChange(id)}
+                className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors cursor-pointer ${
+                  active
+                    ? 'text-[var(--accent)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="settings-section-pill"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-0 rounded-lg bg-[var(--accent-soft)]"
+                  />
+                )}
+                <Icon className="relative z-10 h-3.5 w-3.5" />
+                <span className="relative z-10">{label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {notice && (
@@ -110,29 +159,65 @@ export function SettingsPage({
         </div>
       )}
 
-      <SyncSettingsCard
-        settings={settings}
-        syncStatus={syncStatus}
-        errorMessage={syncError}
-        onUpdate={onUpdateSettings}
-        onTriggerSync={onTriggerSync}
-        onExportJson={handleExportJson}
-        onImportJson={handleImportJson}
-      />
+      {/* Active Section Content (Instant Zero-Delay Switch) */}
+      <motion.div
+        key={section}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+        className="space-y-4"
+      >
+        {section === 'plan' && (
+          <PlanSettingsCard
+            settings={settings}
+            onUpdate={onUpdateSettings}
+            onPostponeOverdue={handlePostpone}
+          />
+        )}
 
-      <PlanSettingsCard
-        settings={settings}
-        onUpdate={onUpdateSettings}
-        onPostponeOverdue={handlePostpone}
-        onResetProgress={() => setShowResetConfirm(true)}
-      />
+        {section === 'shortcuts' && (
+          <ShortcutSettingsCard
+            shortcuts={settings.shortcuts}
+            onChange={async (shortcuts) => {
+              await onUpdateSettings({ shortcuts });
+            }}
+          />
+        )}
 
-      <ShortcutSettingsCard
-        shortcuts={settings.shortcuts}
-        onChange={async (shortcuts) => {
-          await onUpdateSettings({ shortcuts });
-        }}
-      />
+        {section === 'sync' && (
+          <>
+            <SyncSettingsCard
+              settings={settings}
+              syncStatus={syncStatus}
+              errorMessage={syncError}
+              onUpdate={onUpdateSettings}
+              onTriggerSync={onTriggerSync}
+              onExportJson={handleExportJson}
+              onImportJson={handleImportJson}
+            />
+
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-rose-500/20 bg-[var(--bg-surface)] px-5 py-4 shadow-[var(--card-shadow)]">
+              <div>
+                <h4 className="text-[14px] font-semibold text-[var(--text-primary)]">
+                  重置全部学习进度
+                </h4>
+                <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                  清空所有复习与打卡记录，并将单词恢复为「未学习」，不删除已导入词库
+                </p>
+              </div>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => setShowResetConfirm(true)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/16 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                重置进度
+              </motion.button>
+            </section>
+          </>
+        )}
+      </motion.div>
 
       <AnimatePresence>
         {showResetConfirm && (

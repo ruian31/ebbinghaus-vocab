@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { CalendarClock, RotateCcw, Sliders } from 'lucide-react';
+import { CalendarClock, Sliders } from 'lucide-react';
 import type { IntervalPresetId, ThemeMode, UserSettings } from '../../types/vocab';
 import { INTERVAL_PRESETS, formatIntervalHours } from '../../lib/ebbinghaus';
 import { SPRING_SNAPPY } from '../../lib/motion';
@@ -10,14 +10,12 @@ interface PlanSettingsCardProps {
   settings: UserSettings;
   onUpdate: (partial: Partial<UserSettings>) => Promise<UserSettings>;
   onPostponeOverdue: () => Promise<void>;
-  onResetProgress: () => void;
 }
 
 export function PlanSettingsCard({
   settings,
   onUpdate,
   onPostponeOverdue,
-  onResetProgress,
 }: PlanSettingsCardProps) {
   const [customInput, setCustomInput] = useState(
     settings.intervalsHours
@@ -185,8 +183,11 @@ export function PlanSettingsCard({
         </div>
       </div>
 
-      {/* Maintenance Actions */}
+      {/* Anti-Avalanche Action */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
+        <span className="text-[12.5px] text-[var(--text-muted)]">
+          如果断背几天造成复习堆积，可一键将超限词平滑分散到未来几天
+        </span>
         <motion.button
           type="button"
           whileTap={{ scale: 0.97 }}
@@ -195,16 +196,6 @@ export function PlanSettingsCard({
         >
           <CalendarClock className="h-4 w-4" />
           一键顺延超限积压词
-        </motion.button>
-
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.97 }}
-          onClick={onResetProgress}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/8 px-3.5 py-2 text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 cursor-pointer"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          重置全部学习进度
         </motion.button>
       </div>
     </section>

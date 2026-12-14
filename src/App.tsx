@@ -12,11 +12,12 @@ import { BookSelectorModal } from './components/vocab/BookSelectorModal';
 import { StudyPage } from './pages/StudyPage';
 import { VocabPage } from './pages/VocabPage';
 import { StatsPage } from './pages/StatsPage';
-import { SettingsPage } from './pages/SettingsPage';
+import { SettingsPage, type SettingsSection } from './pages/SettingsPage';
 
 export function App() {
   const [ready, setReady] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>('study');
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('plan');
   const [showBookModal, setShowBookModal] = useState(false);
   const { settings, updateSettings } = useSettings();
 
@@ -37,6 +38,7 @@ export function App() {
 
   const handleSyncClick = () => {
     if (settings.syncProvider === 'none') {
+      setSettingsSection('sync');
       setActiveTab('settings');
       return;
     }
@@ -92,6 +94,8 @@ export function App() {
           {activeTab === 'settings' && (
             <SettingsPage
               settings={settings}
+              section={settingsSection}
+              onSectionChange={setSettingsSection}
               syncStatus={sync.status}
               syncError={sync.errorMessage}
               onUpdateSettings={updateSettings}
