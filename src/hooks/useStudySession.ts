@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { ReviewLog, ReviewRating, UserSettings, WordItem } from '../types/vocab';
 import { db } from '../lib/db';
+import { isWordInBook } from '../lib/dictLoader';
 import {
   buildTodayQueue,
   getDateKey,
@@ -32,6 +33,7 @@ export function useStudySession(settings: UserSettings) {
   const [exitDirection, setExitDirection] = useState<-1 | 1>(1);
   const [toast, setToast] = useState<StudyToast | null>(null);
   const [extraNewCount, setExtraNewCount] = useState(0);
+  const prevBookIdRef = useRef<string>(settings.activeBookId);
   const toastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((text: string, tone: StudyToast['tone'] = 'neutral') => {
@@ -73,13 +75,21 @@ export function useStudySession(settings: UserSettings) {
     );
   }, [words, settings, extraNewCount, todayStats.newCompleted, todayStats.reviewCompleted]);
 
-  // 初次加载或词库变动后，当队列尚未初始化时填充队列
+  // 初次加载或切换词书后，自动重建当前学习队列
   useEffect(() => {
     if (!initialized && words.length > 0) {
       setQueue(queueMeta.queue);
       setInitialized(true);
+      prevBookIdRef.current = settings.activeBookId;
+      return;
     }
-  }, [initialized, words.length, queueMeta.queue]);
+    if (initialized && prevBookIdRef.current !== settings.activeBookId) {
+      prevBookIdRef.current = settings.activeBookId;
+      setExtraNewCount(0);
+      setQueue(queueMeta.queue);
+      setRevealed(false);
+    }
+  }, [initialized, words.length, settings.activeBookId, queueMeta.queue]);
 
   // 同步外部词库编辑（如在词库页修改/删除了某词）到当前队列
   useEffect(() => {
@@ -202,7 +212,9 @@ export function useStudySession(settings: UserSettings) {
     totalSessionPlanned,
     progressPercent,
     overdueCount: queueMeta.overdueCount,
-    remainingNewAvailable: words.filter((w) => !w.deleted && w.status === 'new').length,
+    remainingNewAvailable: words.filter(
+      (w) => !w.deleted && w.status === 'new' && isWordInBook(w, settings.activeBookId)
+    ).length,
     handleReveal,
     handleRate,
     loadMoreNewWords,

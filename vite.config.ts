@@ -10,6 +10,23 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
+      workbox: {
+        // 仅预缓存应用壳层，不把几十本词书一次性打包进首屏预缓存
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/dicts/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'ebbinghaus-dicts-cache',
+              expiration: {
+                maxEntries: 60,
+                maxAgeSeconds: 60 * 60 * 24 * 90,
+              },
+            },
+          },
+        ],
+      },
       manifest: {
         name: '艾宾浩斯背单词',
         short_name: '艾宾浩斯',

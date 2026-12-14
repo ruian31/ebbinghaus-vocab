@@ -12,6 +12,16 @@ export type IntervalPresetId = 'standard' | 'relaxed' | 'intensive' | 'custom';
 
 export type TabKey = 'study' | 'vocab' | 'stats' | 'settings';
 
+export interface DictBookMeta {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  count: number;
+  file: string;
+  builtIn?: boolean;
+}
+
 export interface WordItem {
   id: string;
   word: string;
@@ -20,6 +30,8 @@ export interface WordItem {
   meaning: string;
   example: string;
   exampleCn: string;
+  /** 所属词书 ID 列表，同一单词跨词书自动共享记忆进度 */
+  bookIds?: string[];
   /** 0 = 未学习, 1..N = 当前艾宾浩斯阶段 */
   stage: number;
   /** 难度调节系数 (0.7 ~ 1.5), 默认 1.0 */
@@ -60,6 +72,10 @@ export interface UserSettings {
   intervalPreset: IntervalPresetId;
   /** 跨天基准艾宾浩斯间隔序列 (单位: 小时) */
   intervalsHours: number[];
+  /** 当前学习的词书 ID，'all' 表示全部已选词书混合 */
+  activeBookId: string;
+  /** 已下载/加入本地 IndexedDB 的词书 ID 列表 */
+  installedBookIds: string[];
   syncProvider: SyncProvider;
   supabaseUrl: string;
   supabaseAnonKey: string;
@@ -75,5 +91,7 @@ export interface SyncPayload {
   exportedAt: number;
   words: WordItem[];
   reviewLogs: ReviewLog[];
+  installedBookIds?: string[];
+  activeBookId?: string;
   settings?: Partial<UserSettings>;
 }

@@ -41,6 +41,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   theme: 'light',
   intervalPreset: 'standard',
   intervalsHours: [...INTERVAL_PRESETS.standard.hours],
+  activeBookId: 'starter-core',
+  installedBookIds: ['starter-core'],
   syncProvider: 'none',
   supabaseUrl: '',
   supabaseAnonKey: '',
@@ -223,11 +225,21 @@ export interface TodayQueueResult {
   newCount: number;
 }
 
+function belongsToActiveBook(word: WordItem, activeBookId: string): boolean {
+  if (!activeBookId || activeBookId === 'all') return true;
+  const ids =
+    word.bookIds && word.bookIds.length > 0
+      ? word.bookIds
+      : [word.id.startsWith('seed-') ? 'starter-core' : 'custom'];
+  return ids.includes(activeBookId);
+}
+
 /**
  * 构建今日待学队列：
- * 1) 上次中途退出残留的 inSessionRetry 词优先排最前
- * 2) 已到期的复习词（按记忆保持率从低到高排序，最快要忘的先复习）
- * 3) 当日新词（受 dailyNewLimit 限制）
+ * 1) 按当前选中的词书 activeBookId 过滤（'all' 表示全部已选词书）
+ * 2) 上次中途退出残留的 inSessionRetry 词优先排最前
+ * 3) 已到期的复习词（按记忆保持率从低到高排序，最快要忘的先复习）
+ * 4) 当日新词（受 dailyNewLimit 限制）
  */
 export function buildTodayQueue(
   allWords: WordItem[],
@@ -236,7 +248,9 @@ export function buildTodayQueue(
   todayReviewCompletedCount: number,
   now: number = Date.now()
 ): TodayQueueResult {
-  const active = allWords.filter((w) => !w.deleted);
+  const active = allWords.filter(
+    (w) => !w.deleted && belongsToActiveBook(w, settings.activeBookId)
+  );
 
   const retryWords = active
     .filter((w) => w.inSessionRetry)

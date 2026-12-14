@@ -3,8 +3,24 @@ import type { ReviewLog, SyncPayload, UserSettings, WordItem } from '../types/vo
 const GIST_FILENAME = 'ebbinghaus-vocab-sync.json';
 
 /**
+ * 瘦身过滤：云同步只上传「已学过/复习过的单词 + 用户自定义单词 + 删除墓碑」，
+ * 不把静态大词书里尚未碰过的数千个新词反复上传到云端，极大降低同步体积。
+ */
+export function extractSyncableWords(words: WordItem[]): WordItem[] {
+  return words.filter(
+    (w) =>
+      w.deleted ||
+      w.status !== 'new' ||
+      w.reviewCount > 0 ||
+      w.inSessionRetry ||
+      !w.id.startsWith('dict-')
+  );
+}
+
+/**
  * 单词级 Last-Write-Wins 合并：
  * - 按 id 合并，保留 updatedAt 较新的记录（含 deleted 墓碑标记，防误恢复）
+ * - 合并双方的 bookIds，确保不同设备上添加的词书归属不丢失
  * - reviewLogs 按 id 去重并按 reviewedAt 排序
  */
 export function mergeSyncData(
@@ -18,8 +34,17 @@ export function mergeSyncData(
   }
   for (const r of remote.words) {
     const existing = wordMap.get(r.id);
-    if (!existing || r.updatedAt > existing.updatedAt) {
+    if (!existing) {
       wordMap.set(r.id, r);
+    } else {
+      const winner = r.updatedAt > existing.updatedAt ? r : existing;
+      const mergedBooks = Array.from(
+        new Set([...(existing.bookIds || []), ...(r.bookIds || [])])
+      );
+      wordMap.set(r.id, {
+        ...winner,
+        bookIds: mergedBooks.length > 0 ? mergedBooks : winner.bookIds,
+      });
     }
   }
 
@@ -104,13 +129,15 @@ export async function syncWithSupabase(
       })
     : localData;
 
-  // 2. 写回合并后的最新快照 (upsert)
+  // 2. 写回合并后的最新快照 (upsert，仅上传瘦身后的学习进度与自定义词)
   const now = Date.now();
   const nextPayload: SyncPayload = {
     version: 1,
     exportedAt: now,
-    words: merged.words,
+    words: extractSyncableWords(merged.words),
     reviewLogs: merged.reviewLogs,
+    installedBookIds: settings.installedBookIds,
+    activeBookId: settings.activeBookId,
   };
 
   const upsertRes = await fetch(`${baseUrl}/rest/v1/${encodeURIComponent(table)}`, {
@@ -186,8 +213,10 @@ export async function syncWithGist(
   const payload: SyncPayload = {
     version: 1,
     exportedAt: now,
-    words: merged.words,
+    words: extractSyncableWords(merged.words),
     reviewLogs: merged.reviewLogs,
+    installedBookIds: settings.installedBookIds,
+    activeBookId: settings.activeBookId,
   };
 
   // 2. 更新或自动新建私有 Gist
