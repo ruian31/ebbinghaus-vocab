@@ -115,7 +115,7 @@ export function StudyPage({
           {currentWord ? (
             <>
               <div className="grid w-full min-h-[296px] md:min-h-[312px]">
-                <AnimatePresence custom={exitDirection} initial={false}>
+                <AnimatePresence mode="wait" custom={exitDirection} initial={false}>
                   <Flashcard
                     key={currentWord.id}
                     word={currentWord}

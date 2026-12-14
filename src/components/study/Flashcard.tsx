@@ -16,36 +16,28 @@ interface FlashcardProps {
 }
 
 const CARD_VARIANTS: Variants = {
-  initial: {
+  initial: (dir: -1 | 1) => ({
     opacity: 0,
-    scale: 0.965,
-    y: 8,
-    x: 0,
-    rotate: 0,
-  },
+    x: -dir * 22,
+    scale: 0.985,
+  }),
   animate: {
     opacity: 1,
-    scale: 1,
-    y: 0,
     x: 0,
-    rotate: 0,
+    scale: 1,
     transition: {
       type: 'spring',
       bounce: 0,
-      duration: 0.28,
+      duration: 0.24,
     },
   },
   exit: (dir: -1 | 1) => ({
     opacity: 0,
-    x: dir * 68,
-    y: -4,
-    rotate: dir * 1.5,
-    scale: 0.98,
-    zIndex: 20,
-    pointerEvents: 'none',
+    x: dir * 32,
+    scale: 0.985,
     transition: {
-      duration: 0.19,
-      ease: [0.32, 0, 0.67, 0],
+      duration: 0.11,
+      ease: [0.4, 0, 1, 1],
     },
   }),
 };
