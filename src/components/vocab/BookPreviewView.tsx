@@ -75,10 +75,16 @@ export function BookPreviewView({
 
   return (
     <motion.div
-      initial={{ opacity: 0, x: 14 }}
+      initial={{ opacity: 0, x: 32 }}
       animate={{ opacity: 1, x: 0 }}
-      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-      className="flex h-full flex-col overflow-hidden"
+      exit={{
+        opacity: 0,
+        x: 32,
+        pointerEvents: 'none',
+        transition: { duration: 0.18, ease: [0.32, 0, 0.67, 0] },
+      }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      className="col-start-1 row-start-1 z-20 flex h-full w-full flex-col overflow-hidden bg-[var(--bg-surface)] will-change-transform"
     >
       {/* Top Preview Header */}
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
@@ -180,7 +186,12 @@ export function BookPreviewView({
             没有找到匹配的单词
           </div>
         ) : (
-          <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/35 overflow-hidden">
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16 }}
+            className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/35 overflow-hidden"
+          >
             {visibleItems.map((item, idx) => (
               <div
                 key={`${item.word}-${idx}`}
@@ -216,7 +227,7 @@ export function BookPreviewView({
                 </motion.button>
               </div>
             ))}
-          </div>
+          </motion.div>
         )}
 
         {!loading && filtered.length > visibleCount && (

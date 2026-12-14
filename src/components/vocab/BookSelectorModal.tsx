@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   BookMarked,
   Check,
@@ -89,229 +89,252 @@ export function BookSelectorModal({
         exit={{ opacity: 0, scale: 0.96, y: 6 }}
         transition={SPRING_MODAL}
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[min(680px,86vh)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl"
+        className="grid h-[min(680px,86vh)] w-full max-w-3xl overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl"
       >
-        {previewBook ? (
-          <BookPreviewView
-            book={previewBook}
-            accent={accent}
-            isActive={activeBookId === previewBook.id}
-            isInstalled={installedSet.has(previewBook.id)}
-            isLoadingAction={loadingBookId === previewBook.id}
-            onBack={() => setPreviewBook(null)}
-            onChoose={handleChoose}
-            onClose={onClose}
-          />
-        ) : (
-          <>
-            {/* Header */}
-            <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
-              <div>
-                <h3 className="flex items-center gap-2 text-[16.5px] font-semibold">
-                  <BookMarked className="h-4.5 w-4.5 text-[var(--accent)]" />
-                  选择词书（共 {catalog.length} 本分级词库）
-                </h3>
-                <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                  点击任意词书卡片可预览词表 · 不同词书间重复单词自动共享记忆进度
-                </p>
-              </div>
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.9 }}
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </motion.button>
-        </div>
-
-        {/* Search & Category Tabs (Fixed Height, Zero Vertical Jump) */}
-        <div className="shrink-0 space-y-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 px-5 py-3.5">
-          <div className="flex flex-col sm:flex-row gap-2.5">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索年级或考试：一年级、初二、高一、四级、雅思、编程..."
-                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors"
-              />
+        {/* Symmetric Push/Pop Navigation: Catalog stays in grid cell 1, recedes left when preview pushes from right */}
+        <motion.div
+          animate={{
+            x: previewBook ? -24 : 0,
+            opacity: previewBook ? 0.25 : 1,
+            scale: previewBook ? 0.985 : 1,
+          }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          aria-hidden={Boolean(previewBook)}
+          className={`col-start-1 row-start-1 z-10 flex h-full w-full flex-col overflow-hidden will-change-transform ${
+            previewBook ? 'pointer-events-none select-none' : ''
+          }`}
+        >
+          {/* Header */}
+          <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+            <div>
+              <h3 className="flex items-center gap-2 text-[16.5px] font-semibold">
+                <BookMarked className="h-4.5 w-4.5 text-[var(--accent)]" />
+                选择词书（共 {catalog.length} 本分级词库）
+              </h3>
+              <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                点击任意词书卡片可预览词表 · 不同词书间重复单词自动共享记忆进度
+              </p>
             </div>
             <motion.button
               type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={() =>
-                void handleChoose({
-                  id: 'all',
-                  name: '全部已选词书',
-                  category: '混合学习',
-                  description: '',
-                  count: 0,
-                  file: '',
-                })
-              }
-              className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13px] font-medium transition-colors cursor-pointer ${
-                activeBookId === 'all'
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
+              whileTap={{ scale: 0.9 }}
+              onClick={onClose}
+              aria-label="关闭"
+              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
             >
-              <Layers className="h-3.5 w-3.5" />
-              混合学习全部已选词书
+              <X className="h-4 w-4" />
             </motion.button>
           </div>
 
-          {/* Category Pills with Instant Spring Highlight */}
-          <div className="no-scrollbar flex gap-1.5 overflow-x-auto sm:flex-wrap pb-0.5 select-none">
-            {categories.map((cat) => {
-              const active = category === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => handleCategoryChange(cat)}
-                  className={`relative shrink-0 rounded-lg px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'text-white'
-                      : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="book-category-pill"
-                      transition={SPRING_SNAPPY}
-                      className="absolute inset-0 rounded-lg bg-[var(--accent)]"
-                    />
-                  )}
-                  <span className="relative z-10">{cat}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {error && (
-          <div className="mx-5 mt-3 shrink-0 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-[12.5px] text-rose-600 dark:text-rose-400">
-            {error}
-          </div>
-        )}
-
-        {/* Books Grid (Pinned to Top, Stable Scrollbar Gutter) */}
-        <div
-          ref={listRef}
-          className="scroll-stable grid flex-1 content-start grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto p-5"
-        >
-          {filtered.length === 0 ? (
-            <div className="col-span-full py-16 text-center text-[13.5px] text-[var(--text-muted)]">
-              没有找到匹配的词书
+          {/* Search & Category Tabs */}
+          <div className="shrink-0 space-y-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 px-5 py-3.5">
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="搜索年级或考试：一年级、初二、高一、四级、雅思、编程..."
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors"
+                />
+              </div>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={() =>
+                  void handleChoose({
+                    id: 'all',
+                    name: '全部已选词书',
+                    category: '混合学习',
+                    description: '',
+                    count: 0,
+                    file: '',
+                  })
+                }
+                className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13px] font-medium transition-colors cursor-pointer ${
+                  activeBookId === 'all'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                混合学习全部已选词书
+              </motion.button>
             </div>
-          ) : (
-            filtered.map((book) => {
-              const isActive = activeBookId === book.id;
-              const isInstalled = installedSet.has(book.id);
-              const isLoading = loadingBookId === book.id;
 
-              return (
-                <div
-                  key={book.id}
-                  onClick={() => setPreviewBook(book)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setPreviewBook(book);
-                    }
-                  }}
-                  className={`group flex flex-col justify-between rounded-xl border p-3.5 transition-colors cursor-pointer ${
-                    isActive
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]/60'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/45 hover:border-[var(--border-strong)] hover:bg-[var(--bg-canvas)]/80'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="inline-block rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--text-muted)]">
-                          {book.category}
-                        </span>
-                        <h4 className="mt-1 flex items-center gap-1 text-[14.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors">
-                          <span>{book.name}</span>
-                          <ChevronRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-75 group-hover:translate-x-0 transition-all" />
-                        </h4>
-                      </div>
-                      <span className="shrink-0 text-[12px] font-medium text-[var(--text-secondary)]">
-                        {book.count.toLocaleString()} 词
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[12px] text-[var(--text-muted)] line-clamp-2">
-                      {book.description}
-                    </p>
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]/70">
-                    {isInstalled && book.id !== STARTER_BOOK_ID ? (
-                      <button
-                        type="button"
-                        disabled={isLoading}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void onRemove(book.id);
-                        }}
-                        className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)] hover:text-rose-500 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        移除未学词
-                      </button>
-                    ) : (
-                      <span className="text-[11.5px] text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors">
-                        {isInstalled ? '已离线 · 点击预览词表' : '点击预览词表'}
-                      </span>
+            {/* Category Pills with Instant Spring Highlight */}
+            <div className="no-scrollbar flex gap-1.5 overflow-x-auto sm:flex-wrap pb-0.5 select-none">
+              {categories.map((cat) => {
+                const active = category === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => handleCategoryChange(cat)}
+                    className={`relative shrink-0 rounded-lg px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'text-white'
+                        : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="book-category-pill"
+                        transition={SPRING_SNAPPY}
+                        className="absolute inset-0 rounded-lg bg-[var(--accent)]"
+                      />
                     )}
+                    <span className="relative z-10">{cat}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.96 }}
-                      disabled={isLoading}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleChoose(book);
+          {error && (
+            <div className="mx-5 mt-3 shrink-0 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-[12.5px] text-rose-600 dark:text-rose-400">
+              {error}
+            </div>
+          )}
+
+          {/* Books Grid */}
+          <div ref={listRef} className="scroll-stable flex-1 overflow-y-auto p-5">
+            <motion.div
+              key={category}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+              className="grid content-start grid-cols-1 sm:grid-cols-2 gap-3"
+            >
+              {filtered.length === 0 ? (
+                <div className="col-span-full py-16 text-center text-[13.5px] text-[var(--text-muted)]">
+                  没有找到匹配的词书
+                </div>
+              ) : (
+                filtered.map((book) => {
+                  const isActive = activeBookId === book.id;
+                  const isInstalled = installedSet.has(book.id);
+                  const isLoading = loadingBookId === book.id;
+
+                  return (
+                    <motion.div
+                      key={book.id}
+                      whileTap={{ scale: 0.985 }}
+                      onClick={() => setPreviewBook(book)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setPreviewBook(book);
+                        }
                       }}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                      className={`group flex flex-col justify-between rounded-xl border p-3.5 transition-colors cursor-pointer ${
                         isActive
-                          ? 'bg-[var(--accent)] text-white'
-                          : isInstalled
-                          ? 'bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent)]'
-                          : 'bg-[var(--accent)] text-white hover:opacity-92'
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]/60'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/45 hover:border-[var(--border-strong)] hover:bg-[var(--bg-canvas)]/80'
                       }`}
                     >
-                      {isLoading ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          导入中...
-                        </>
-                      ) : isActive ? (
-                        <>
-                          <Check className="h-3.5 w-3.5" />
-                          当前学习中
-                        </>
-                      ) : isInstalled ? (
-                        '切换此书'
-                      ) : (
-                        <>
-                          <Download className="h-3.5 w-3.5" />
-                          选用此书
-                        </>
-                      )}
-                    </motion.button>
-                  </div>
-                </div>
-              );
-            })
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <span className="inline-block rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--text-muted)]">
+                              {book.category}
+                            </span>
+                            <h4 className="mt-1 flex items-center gap-1 text-[14.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors">
+                              <span>{book.name}</span>
+                              <ChevronRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-75 group-hover:translate-x-0 transition-all" />
+                            </h4>
+                          </div>
+                          <span className="shrink-0 text-[12px] font-medium text-[var(--text-secondary)]">
+                            {book.count.toLocaleString()} 词
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[12px] text-[var(--text-muted)] line-clamp-2">
+                          {book.description}
+                        </p>
+                      </div>
+
+                      <div className="mt-3 flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]/70">
+                        {isInstalled && book.id !== STARTER_BOOK_ID ? (
+                          <button
+                            type="button"
+                            disabled={isLoading}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void onRemove(book.id);
+                            }}
+                            className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)] hover:text-rose-500 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            移除未学词
+                          </button>
+                        ) : (
+                          <span className="text-[11.5px] text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors">
+                            {isInstalled ? '已离线 · 点击预览词表' : '点击预览词表'}
+                          </span>
+                        )}
+
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.95 }}
+                          disabled={isLoading}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleChoose(book);
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-[var(--accent)] text-white'
+                              : isInstalled
+                              ? 'bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent)]'
+                              : 'bg-[var(--accent)] text-white hover:opacity-92'
+                          }`}
+                        >
+                          {isLoading ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              导入中...
+                            </>
+                          ) : isActive ? (
+                            <>
+                              <Check className="h-3.5 w-3.5" />
+                              当前学习中
+                            </>
+                          ) : isInstalled ? (
+                            '切换此书'
+                          ) : (
+                            <>
+                              <Download className="h-3.5 w-3.5" />
+                              选用此书
+                            </>
+                          )}
+                        </motion.button>
+                      </div>
+                    </motion.div>
+                  );
+                })
+              )}
+            </motion.div>
+          </div>
+        </motion.div>
+
+        {/* Preview Overlay View (Slides in from right, exits symmetrically back to right) */}
+        <AnimatePresence>
+          {previewBook && (
+            <BookPreviewView
+              key={previewBook.id}
+              book={previewBook}
+              accent={accent}
+              isActive={activeBookId === previewBook.id}
+              isInstalled={installedSet.has(previewBook.id)}
+              isLoadingAction={loadingBookId === previewBook.id}
+              onBack={() => setPreviewBook(null)}
+              onChoose={handleChoose}
+              onClose={onClose}
+            />
           )}
-        </div>
-          </>
-        )}
+        </AnimatePresence>
       </motion.div>
     </motion.div>
   );
