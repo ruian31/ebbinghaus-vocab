@@ -95,18 +95,35 @@ describe('Ebbinghaus adaptive scheduler', () => {
   });
 
   it('prioritizes unfinished inSessionRetry words at the head of today queue', () => {
-    const retryWord = makeWord({ id: 'retry', inSessionRetry: true, status: 'learning', stage: 1 });
+    const retryWord = makeWord({ id: 'retry', bookIds: ['starter-core'], inSessionRetry: true, status: 'learning', stage: 1 });
     const dueWord = makeWord({
       id: 'due',
+      bookIds: ['starter-core'],
       status: 'learning',
       stage: 2,
       nextReviewAt: now - HOUR_MS,
       lastReviewedAt: now - 20 * HOUR_MS,
     });
-    const newWord = makeWord({ id: 'new', status: 'new' });
+    const newWord = makeWord({ id: 'new', bookIds: ['starter-core'], status: 'new' });
+    const otherBookWord = makeWord({ id: 'other', bookIds: ['cet4-core'], status: 'new' });
 
-    const { queue } = buildTodayQueue([newWord, dueWord, retryWord], DEFAULT_SETTINGS, 0, 0, now);
+    const { queue } = buildTodayQueue(
+      [newWord, dueWord, retryWord, otherBookWord],
+      { ...DEFAULT_SETTINGS, activeBookId: 'starter-core' },
+      0,
+      0,
+      now
+    );
     expect(queue.map((w) => w.id)).toEqual(['retry', 'due', 'new']);
+
+    const cet4Queue = buildTodayQueue(
+      [newWord, dueWord, retryWord, otherBookWord],
+      { ...DEFAULT_SETTINGS, activeBookId: 'cet4-core' },
+      0,
+      0,
+      now
+    );
+    expect(cet4Queue.queue.map((w) => w.id)).toEqual(['other']);
   });
 
   it('inserts retry word back into queue without exceeding bounds', () => {

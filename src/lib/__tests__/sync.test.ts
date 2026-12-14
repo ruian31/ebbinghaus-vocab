@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReviewLog, WordItem } from '../../types/vocab';
-import { mergeSyncData } from '../sync';
+import { extractSyncableWords, mergeSyncData } from '../sync';
 
 function word(id: string, updatedAt: number, stage: number, deleted = false): WordItem {
   return {
@@ -50,5 +50,15 @@ describe('mergeSyncData (Last-Write-Wins)', () => {
     expect(byId.get('c')?.deleted).toBe(true); // tombstone preserved
     expect(byId.get('d')?.stage).toBe(1); // remote added
     expect(merged.reviewLogs.map((l) => l.id)).toEqual(['l1', 'l2']);
+  });
+
+  it('excludes untouched static dict words from cloud sync payload while keeping studied & custom words', () => {
+    const untouchedDict = word('dict-apple', 1000, 0);
+    const studiedDict = word('dict-banana', 2000, 2);
+    const customNew = word('custom-myword', 1000, 0);
+    const deletedDict = word('dict-old', 3000, 0, true);
+
+    const syncable = extractSyncableWords([untouchedDict, studiedDict, customNew, deletedDict]);
+    expect(syncable.map((w) => w.id)).toEqual(['dict-banana', 'custom-myword', 'dict-old']);
   });
 });
