@@ -1,7 +1,7 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { forwardRef } from 'react';
+import { AnimatePresence, motion, type Variants } from 'motion/react';
 import { Volume2 } from 'lucide-react';
 import type { AccentType, WordItem } from '../../types/vocab';
-import { SPRING_FLUID, SPRING_SNAPPY } from '../../lib/motion';
 
 interface FlashcardProps {
   word: WordItem;
@@ -15,17 +15,55 @@ interface FlashcardProps {
   onToggleAccent: () => void;
 }
 
-export function Flashcard({
-  word,
-  completedCount,
-  totalCount,
-  revealed,
-  accent,
-  exitDirection,
-  onReveal,
-  onSpeak,
-  onToggleAccent,
-}: FlashcardProps) {
+const CARD_VARIANTS: Variants = {
+  initial: {
+    opacity: 0,
+    scale: 0.965,
+    y: 8,
+    x: 0,
+    rotate: 0,
+  },
+  animate: {
+    opacity: 1,
+    scale: 1,
+    y: 0,
+    x: 0,
+    rotate: 0,
+    transition: {
+      type: 'spring',
+      bounce: 0,
+      duration: 0.28,
+    },
+  },
+  exit: (dir: -1 | 1) => ({
+    opacity: 0,
+    x: dir * 68,
+    y: -4,
+    rotate: dir * 1.5,
+    scale: 0.98,
+    zIndex: 20,
+    pointerEvents: 'none',
+    transition: {
+      duration: 0.19,
+      ease: [0.32, 0, 0.67, 0],
+    },
+  }),
+};
+
+export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Flashcard(
+  {
+    word,
+    completedCount,
+    totalCount,
+    revealed,
+    accent,
+    exitDirection,
+    onReveal,
+    onSpeak,
+    onToggleAccent,
+  },
+  ref
+) {
   const stageBadge = word.inSessionRetry
     ? '本轮巩固'
     : word.stage === 0
@@ -36,18 +74,14 @@ export function Flashcard({
 
   return (
     <motion.div
-      key={word.id}
-      initial={{ opacity: 0, y: 14, scale: 0.985 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{
-        opacity: 0,
-        x: exitDirection * 32,
-        scale: 0.975,
-        transition: { duration: 0.18, ease: 'easeIn' },
-      }}
-      transition={SPRING_FLUID}
+      ref={ref}
+      custom={exitDirection}
+      variants={CARD_VARIANTS}
+      initial="initial"
+      animate="animate"
+      exit="exit"
       onClick={!revealed ? onReveal : undefined}
-      className={`w-full rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-6 md:px-9 md:py-8 shadow-[var(--card-shadow)] ${
+      className={`col-start-1 row-start-1 relative z-10 flex min-h-[296px] md:min-h-[312px] w-full flex-col rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-6 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform ${
         !revealed ? 'cursor-pointer select-none' : ''
       }`}
     >
@@ -107,51 +141,53 @@ export function Flashcard({
       {/* Hairline Divider */}
       <div className="my-5 h-[1px] w-full bg-[var(--border-subtle)]" />
 
-      {/* Meaning & Example Area (Smooth Reveal) */}
-      <AnimatePresence mode="wait" initial={false}>
-        {revealed ? (
-          <motion.div
-            key="revealed"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={SPRING_SNAPPY}
-            className="space-y-2.5"
-          >
-            <p className="text-[16px] md:text-[17px] font-medium leading-relaxed text-[var(--text-primary)]">
-              {word.meaning}
-            </p>
-            {word.example && (
-              <div className="space-y-1 pt-0.5">
-                <p className="text-[14px] md:text-[14.5px] italic leading-relaxed text-[var(--text-secondary)]">
-                  {word.example}
-                </p>
-                {word.exampleCn && (
-                  <p className="text-[13px] md:text-[13.5px] text-[var(--text-muted)]">
-                    （{word.exampleCn}）
+      {/* Meaning & Example Area (Fixed Min-Height to Prevent Vertical Jump) */}
+      <div className="flex flex-1 flex-col justify-center min-h-[104px]">
+        <AnimatePresence mode="wait" initial={false}>
+          {revealed ? (
+            <motion.div
+              key="revealed"
+              initial={{ opacity: 0, y: 5 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -3 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-2.5"
+            >
+              <p className="text-[16px] md:text-[17px] font-medium leading-relaxed text-[var(--text-primary)]">
+                {word.meaning}
+              </p>
+              {word.example && (
+                <div className="space-y-1 pt-0.5">
+                  <p className="text-[14px] md:text-[14.5px] italic leading-relaxed text-[var(--text-secondary)]">
+                    {word.example}
                   </p>
-                )}
-              </div>
-            )}
-          </motion.div>
-        ) : (
-          <motion.div
-            key="hidden"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.14 }}
-            className="flex min-h-[82px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]/60 py-4 text-center"
-          >
-            <span className="text-[14px] font-medium text-[var(--text-secondary)]">
-              先回想词义，点击卡片或按 Space 翻开
-            </span>
-            <span className="mt-1 text-[12px] text-[var(--text-muted)]">
-              按 R 可听发音辅助回忆
-            </span>
-          </motion.div>
-        )}
-      </AnimatePresence>
+                  {word.exampleCn && (
+                    <p className="text-[13px] md:text-[13.5px] text-[var(--text-muted)]">
+                      （{word.exampleCn}）
+                    </p>
+                  )}
+                </div>
+              )}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="hidden"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.12 }}
+              className="flex min-h-[92px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]/60 py-4 text-center"
+            >
+              <span className="text-[14px] font-medium text-[var(--text-secondary)]">
+                先回想词义，点击卡片或按 Space 翻开
+              </span>
+              <span className="mt-1 text-[12px] text-[var(--text-muted)]">
+                按 R 可听发音辅助回忆
+              </span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </motion.div>
   );
-}
+});

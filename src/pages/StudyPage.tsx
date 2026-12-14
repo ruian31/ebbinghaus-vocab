@@ -88,7 +88,7 @@ export function StudyPage({
       </header>
 
       {/* Main Centered Study Stage */}
-      <div className="relative flex flex-1 flex-col items-center justify-center px-4 py-6 md:px-8 md:py-10">
+      <div className="relative flex flex-1 flex-col items-center justify-center overflow-x-clip px-4 py-6 md:px-8 md:py-10">
         {/* Subtle Floating Feedback Toast */}
         <AnimatePresence>
           {toast && (
@@ -114,8 +114,8 @@ export function StudyPage({
         <div className="w-full max-w-[580px] space-y-5 md:space-y-6">
           {currentWord ? (
             <>
-              <div className="relative">
-                <AnimatePresence mode="popLayout" initial={false}>
+              <div className="grid w-full min-h-[296px] md:min-h-[312px]">
+                <AnimatePresence custom={exitDirection} initial={false}>
                   <Flashcard
                     key={currentWord.id}
                     word={currentWord}
