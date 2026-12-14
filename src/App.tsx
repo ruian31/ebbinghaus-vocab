@@ -1,0 +1,101 @@
+import { useEffect, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import type { TabKey } from './types/vocab';
+import { ensureInitialized } from './lib/db';
+import { PAGE_VARIANTS } from './lib/motion';
+import { useSettings } from './hooks/useSettings';
+import { useTheme } from './hooks/useTheme';
+import { useSync } from './hooks/useSync';
+import { useStudySession } from './hooks/useStudySession';
+import { AppShell } from './components/layout/AppShell';
+import { StudyPage } from './pages/StudyPage';
+import { VocabPage } from './pages/VocabPage';
+import { StatsPage } from './pages/StatsPage';
+import { SettingsPage } from './pages/SettingsPage';
+
+export function App() {
+  const [ready, setReady] = useState(false);
+  const [activeTab, setActiveTab] = useState<TabKey>('study');
+  const { settings, updateSettings } = useSettings();
+
+  useTheme(settings.theme);
+
+  useEffect(() => {
+    ensureInitialized().then(() => setReady(true));
+  }, []);
+
+  const sync = useSync(settings, updateSettings);
+  const session = useStudySession(settings);
+
+  const handleToggleTheme = () => {
+    const next = settings.theme === 'dark' ? 'light' : 'dark';
+    void updateSettings({ theme: next });
+  };
+
+  const handleSyncClick = () => {
+    if (settings.syncProvider === 'none') {
+      setActiveTab('settings');
+      return;
+    }
+    void sync.triggerSync();
+  };
+
+  if (!ready) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-[var(--bg-canvas)] text-[14px] text-[var(--text-muted)]">
+        正在加载词库...
+      </div>
+    );
+  }
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <AppShell
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        progressPercent={session.progressPercent}
+        syncStatus={sync.status}
+        providerLabel={sync.providerLabel}
+        onSyncClick={handleSyncClick}
+        theme={settings.theme}
+        onToggleTheme={handleToggleTheme}
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={activeTab}
+            variants={PAGE_VARIANTS}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="min-h-full"
+          >
+            {activeTab === 'study' && (
+              <StudyPage
+                settings={settings}
+                onUpdateSettings={updateSettings}
+                session={session}
+                isActive={activeTab === 'study'}
+              />
+            )}
+            {activeTab === 'vocab' && <VocabPage accent={settings.accent} />}
+            {activeTab === 'stats' && <StatsPage settings={settings} />}
+            {activeTab === 'settings' && (
+              <SettingsPage
+                settings={settings}
+                syncStatus={sync.status}
+                syncError={sync.errorMessage}
+                onUpdateSettings={updateSettings}
+                onTriggerSync={sync.triggerSync}
+                onPostponeOverdue={session.handlePostponeOverdue}
+                onRefreshQueue={session.refreshQueue}
+              />
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </AppShell>
+    </MotionConfig>
+  );
+}
+
+export default App;
