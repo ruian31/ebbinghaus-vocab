@@ -1,25 +1,25 @@
 import { motion } from 'motion/react';
-import type { ReviewRating } from '../../types/vocab';
+import type { ReviewRating, ShortcutMap } from '../../types/vocab';
+import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
 
 interface RatingBarProps {
   revealed: boolean;
+  shortcuts: ShortcutMap;
   onReveal: () => void;
   onRate: (rating: ReviewRating) => void;
 }
 
 const BUTTONS: Array<{
   rating: ReviewRating;
+  action: 'rate1' | 'rate2' | 'rate3' | 'rate4';
   label: string;
-  keycap: string;
-  desktopKeycap: string;
   styleClass: string;
   badgeClass: string;
 }> = [
   {
     rating: 1,
+    action: 'rate1',
     label: '忘记',
-    keycap: '1',
-    desktopKeycap: '1',
     styleClass:
       'bg-[#FDF2F2] border-[#F8D4D4] text-[#DC2626] hover:bg-[#FCE6E6] dark:bg-rose-500/12 dark:border-rose-500/30 dark:text-rose-400 dark:hover:bg-rose-500/20',
     badgeClass:
@@ -27,9 +27,8 @@ const BUTTONS: Array<{
   },
   {
     rating: 2,
+    action: 'rate2',
     label: '模糊',
-    keycap: '2',
-    desktopKeycap: '2',
     styleClass:
       'bg-[#FEF7E8] border-[#F7DEAE] text-[#D97706] hover:bg-[#FDEFD4] dark:bg-amber-500/12 dark:border-amber-500/30 dark:text-amber-400 dark:hover:bg-amber-500/20',
     badgeClass:
@@ -37,9 +36,8 @@ const BUTTONS: Array<{
   },
   {
     rating: 3,
+    action: 'rate3',
     label: '记得',
-    keycap: '3',
-    desktopKeycap: '3',
     styleClass:
       'bg-[#EEF5FF] border-[#C9DFFE] text-[#2563EB] hover:bg-[#E1EDFF] dark:bg-blue-500/12 dark:border-blue-500/30 dark:text-blue-400 dark:hover:bg-blue-500/20',
     badgeClass:
@@ -47,9 +45,8 @@ const BUTTONS: Array<{
   },
   {
     rating: 4,
+    action: 'rate4',
     label: '简单',
-    keycap: '4',
-    desktopKeycap: '4',
     styleClass:
       'bg-[#EEFAF2] border-[#C2EBD1] text-[#16A34A] hover:bg-[#E0F5E8] dark:bg-emerald-500/12 dark:border-emerald-500/30 dark:text-emerald-400 dark:hover:bg-emerald-500/20',
     badgeClass:
@@ -57,7 +54,15 @@ const BUTTONS: Array<{
   },
 ];
 
-export function RatingBar({ revealed, onReveal, onRate }: RatingBarProps) {
+export function RatingBar({ revealed, shortcuts, onReveal, onRate }: RatingBarProps) {
+  const safe = shortcuts ?? DEFAULT_SHORTCUTS;
+  const revealKey = formatKeyCode(safe.reveal);
+  const speakKey = formatKeyCode(safe.speak);
+  const k1 = formatKeyCode(safe.rate1);
+  const k2 = formatKeyCode(safe.rate2);
+  const k3 = formatKeyCode(safe.rate3);
+  const k4 = formatKeyCode(safe.rate4);
+
   return (
     <div className="w-full space-y-3.5">
       <div className="grid grid-cols-4 gap-2.5 md:gap-3.5">
@@ -81,14 +86,14 @@ export function RatingBar({ revealed, onReveal, onRate }: RatingBarProps) {
             <span
               className={`hidden md:inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-mono leading-none ${btn.badgeClass}`}
             >
-              {btn.desktopKeycap}
+              {formatKeyCode(safe[btn.action])}
             </span>
           </motion.button>
         ))}
       </div>
 
       <p className="hidden md:block text-center text-[12px] text-[var(--text-muted)]">
-        快捷键：Space 翻卡/听音 | R 朗读 | 1 忘记 | 2 模糊 | 3 记得 | 4 简单
+        快捷键：{revealKey} 翻卡/听音 | {speakKey} 朗读 | {k1} 忘记 | {k2} 模糊 | {k3} 记得 | {k4} 简单
       </p>
     </div>
   );

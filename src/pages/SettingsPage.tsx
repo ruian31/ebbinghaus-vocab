@@ -6,6 +6,7 @@ import { db, replaceAllData, resetLearningProgress } from '../lib/db';
 import { mergeSyncData } from '../lib/sync';
 import { SyncSettingsCard } from '../components/settings/SyncSettingsCard';
 import { PlanSettingsCard } from '../components/settings/PlanSettingsCard';
+import { ShortcutSettingsCard } from '../components/settings/ShortcutSettingsCard';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 
 interface SettingsPageProps {
@@ -124,6 +125,13 @@ export function SettingsPage({
         onUpdate={onUpdateSettings}
         onPostponeOverdue={handlePostpone}
         onResetProgress={() => setShowResetConfirm(true)}
+      />
+
+      <ShortcutSettingsCard
+        shortcuts={settings.shortcuts}
+        onChange={async (shortcuts) => {
+          await onUpdateSettings({ shortcuts });
+        }}
       />
 
       <AnimatePresence>

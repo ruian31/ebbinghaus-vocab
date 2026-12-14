@@ -59,6 +59,7 @@ export function StudyPage({
   useKeyboardShortcuts({
     enabled: isActive && Boolean(currentWord),
     revealed,
+    shortcuts: settings.shortcuts,
     onReveal: handleReveal,
     onSpeak: handleSpeak,
     onRate: handleRate,
@@ -150,6 +151,7 @@ export function StudyPage({
                     totalCount={totalSessionPlanned}
                     revealed={revealed}
                     accent={settings.accent}
+                    shortcuts={settings.shortcuts}
                     exitDirection={exitDirection}
                     onReveal={handleReveal}
                     onSpeak={handleSpeak}
@@ -160,6 +162,7 @@ export function StudyPage({
 
               <RatingBar
                 revealed={revealed}
+                shortcuts={settings.shortcuts}
                 onReveal={handleReveal}
                 onRate={handleRate}
               />

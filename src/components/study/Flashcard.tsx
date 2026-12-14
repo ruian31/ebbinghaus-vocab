@@ -1,7 +1,8 @@
 import { forwardRef } from 'react';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
 import { Volume2 } from 'lucide-react';
-import type { AccentType, WordItem } from '../../types/vocab';
+import type { AccentType, ShortcutMap, WordItem } from '../../types/vocab';
+import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
 
 interface FlashcardProps {
   word: WordItem;
@@ -9,6 +10,7 @@ interface FlashcardProps {
   totalCount: number;
   revealed: boolean;
   accent: AccentType;
+  shortcuts: ShortcutMap;
   exitDirection: -1 | 1;
   onReveal: () => void;
   onSpeak: () => void;
@@ -49,6 +51,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     totalCount,
     revealed,
     accent,
+    shortcuts,
     exitDirection,
     onReveal,
     onSpeak,
@@ -56,6 +59,9 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
   },
   ref
 ) {
+  const safeShortcuts = shortcuts ?? DEFAULT_SHORTCUTS;
+  const revealKey = formatKeyCode(safeShortcuts.reveal);
+  const speakKey = formatKeyCode(safeShortcuts.speak);
   const stageBadge = word.inSessionRetry
     ? '本轮巩固'
     : word.stage === 0
@@ -122,7 +128,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               onSpeak();
             }}
             aria-label="朗读单词"
-            title="朗读发音 (R)"
+            title={`朗读发音 (${speakKey})`}
             className="flex items-center justify-center px-2 py-1 text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors cursor-pointer"
           >
             <Volume2 className="h-3.5 w-3.5" />
@@ -171,10 +177,10 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               className="flex min-h-[92px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]/60 py-4 text-center"
             >
               <span className="text-[14px] font-medium text-[var(--text-secondary)]">
-                先回想词义，点击卡片或按 Space 翻开
+                先回想词义，点击卡片或按 {revealKey} 翻开
               </span>
               <span className="mt-1 text-[12px] text-[var(--text-muted)]">
-                按 R 可听发音辅助回忆
+                按 {speakKey} 可听发音辅助回忆
               </span>
             </motion.div>
           )}
