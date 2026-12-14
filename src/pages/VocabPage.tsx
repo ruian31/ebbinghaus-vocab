@@ -195,8 +195,14 @@ export function VocabPage({
         </div>
       </div>
 
-      {/* Paginated Word List */}
-      <div className="overflow-hidden rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--card-shadow)] divide-y divide-[var(--border-subtle)]">
+      {/* Paginated Word List with Smooth Filter Transition */}
+      <motion.div
+        key={`${activeBookId}-${filter}`}
+        initial={{ opacity: 0, y: 5 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+        className="overflow-hidden rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--card-shadow)] divide-y divide-[var(--border-subtle)]"
+      >
         {visibleItems.length === 0 ? (
           <div className="py-14 text-center text-[13.5px] text-[var(--text-muted)]">
             没有找到匹配的单词
@@ -240,16 +246,18 @@ export function VocabPage({
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.88 }}
                   onClick={() => speakWord(item.word, accent)}
                   aria-label="朗读"
                   className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent)] cursor-pointer"
                 >
                   <Volume2 className="h-4 w-4" />
-                </button>
-                <button
+                </motion.button>
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.88 }}
                   onClick={() => {
                     setEditingWord(item);
                     setShowAddModal(true);
@@ -258,20 +266,21 @@ export function VocabPage({
                   className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
                   <Edit2 className="h-4 w-4" />
-                </button>
-                <button
+                </motion.button>
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.88 }}
                   onClick={() => void handleDelete(item)}
                   aria-label="删除"
                   className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
-                </button>
+                </motion.button>
               </div>
             </div>
           ))
         )}
-      </div>
+      </motion.div>
 
       {filtered.length > visibleCount && (
         <div className="flex justify-center pt-1">

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Cloud, Keyboard, RotateCcw, Sliders } from 'lucide-react';
 import type { SyncPayload, UserSettings } from '../types/vocab';
@@ -35,6 +35,12 @@ const SECTION_TABS: Array<{
   { id: 'sync', label: '同步与数据', icon: Cloud },
 ];
 
+const SECTION_INDEX: Record<SettingsSection, number> = {
+  plan: 0,
+  shortcuts: 1,
+  sync: 2,
+};
+
 export function SettingsPage({
   settings,
   section,
@@ -48,6 +54,15 @@ export function SettingsPage({
 }: SettingsPageProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const prevIndexRef = useRef(SECTION_INDEX[section]);
+  const [slideDir, setSlideDir] = useState<1 | -1>(1);
+
+  const handleSelectSection = (next: SettingsSection) => {
+    const nextIdx = SECTION_INDEX[next];
+    setSlideDir(nextIdx >= prevIndexRef.current ? 1 : -1);
+    prevIndexRef.current = nextIdx;
+    onSectionChange(next);
+  };
 
   const flashNotice = (msg: string) => {
     setNotice(msg);
@@ -114,7 +129,7 @@ export function SettingsPage({
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-5 md:px-8 md:py-7 space-y-5">
+    <div className="mx-auto w-full max-w-3xl overflow-x-clip px-4 py-5 md:px-8 md:py-7 space-y-5">
       {/* Header + 3-Section Segmented Control */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
@@ -131,7 +146,7 @@ export function SettingsPage({
               <button
                 key={id}
                 type="button"
-                onClick={() => onSectionChange(id)}
+                onClick={() => handleSelectSection(id)}
                 className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors cursor-pointer ${
                   active
                     ? 'text-[var(--accent)]'
@@ -153,18 +168,26 @@ export function SettingsPage({
         </div>
       </div>
 
-      {notice && (
-        <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-4 py-2.5 text-[13px] font-medium text-[var(--accent)]">
-          {notice}
-        </div>
-      )}
+      <AnimatePresence>
+        {notice && (
+          <motion.div
+            initial={{ opacity: 0, y: -8, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.98 }}
+            transition={SPRING_SNAPPY}
+            className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-4 py-2.5 text-[13px] font-medium text-[var(--accent)]"
+          >
+            {notice}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Active Section Content (Instant Zero-Delay Switch) */}
+      {/* Directional Slide Content (Instant, Zero-Wait, Spatially Consistent) */}
       <motion.div
         key={section}
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+        initial={{ opacity: 0, x: slideDir * 18 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ type: 'spring', bounce: 0, duration: 0.24 }}
         className="space-y-4"
       >
         {section === 'plan' && (
