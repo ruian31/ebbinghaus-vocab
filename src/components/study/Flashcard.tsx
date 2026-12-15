@@ -87,7 +87,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
       animate="animate"
       exit="exit"
       onClick={!revealed ? onReveal : undefined}
-      className={`col-start-1 row-start-1 relative z-10 flex min-h-[328px] md:min-h-[352px] w-full flex-col rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-6 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform ${
+      className={`col-start-1 row-start-1 relative z-10 flex h-[388px] md:h-[420px] w-full flex-col overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-6 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform ${
         !revealed ? 'cursor-pointer select-none' : ''
       }`}
     >
@@ -145,10 +145,10 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
       </div>
 
       {/* Hairline Divider */}
-      <div className="my-5 h-[1px] w-full bg-[var(--border-subtle)]" />
+      <div className="my-5 h-[1px] w-full shrink-0 bg-[var(--border-subtle)]" />
 
-      {/* Meaning, Example & Multi-Mnemonic Selector */}
-      <div className="flex flex-1 flex-col justify-center min-h-[140px]">
+      {/* Meaning, Example & Multi-Mnemonic Selector (Fixed-Height Region -> Zero RatingBar Jump) */}
+      <div className="flex flex-1 min-h-0 flex-col justify-center overflow-y-auto pr-0.5">
         <AnimatePresence mode="wait" initial={false}>
           {revealed ? (
             <motion.div
@@ -157,19 +157,19 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -3 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="space-y-3"
+              className="my-auto space-y-3"
             >
-              <p className="text-[16px] md:text-[17px] font-medium leading-relaxed text-[var(--text-primary)]">
+              <p className="text-[16px] md:text-[17px] font-medium leading-relaxed text-[var(--text-primary)] line-clamp-2">
                 {word.meaning}
               </p>
 
               {word.example && (
                 <div className="space-y-0.5">
-                  <p className="text-[13.5px] md:text-[14px] italic leading-relaxed text-[var(--text-secondary)]">
+                  <p className="text-[13.5px] md:text-[14px] italic leading-relaxed text-[var(--text-secondary)] line-clamp-2">
                     {word.example}
                   </p>
                   {word.exampleCn && (
-                    <p className="text-[12.5px] md:text-[13px] text-[var(--text-muted)]">
+                    <p className="text-[12.5px] md:text-[13px] text-[var(--text-muted)] line-clamp-1">
                       （{word.exampleCn}）
                     </p>
                   )}
@@ -190,7 +190,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.12 }}
-              className="flex min-h-[118px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]/60 py-4 text-center"
+              className="flex h-full min-h-[140px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]/60 py-4 text-center"
             >
               <span className="text-[14px] font-medium text-[var(--text-secondary)]">
                 先回想词义，点击卡片或按 {revealKey} 翻开

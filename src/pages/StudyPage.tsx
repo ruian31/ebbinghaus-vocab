@@ -152,7 +152,7 @@ export function StudyPage({
         <div className="w-full max-w-[580px] space-y-5 md:space-y-6">
           {currentWord ? (
             <>
-              <div className="grid w-full min-h-[328px] md:min-h-[352px]">
+              <div className="grid w-full h-[388px] md:h-[420px]">
                 <AnimatePresence mode="wait" custom={exitDirection} initial={false}>
                   <Flashcard
                     key={currentWord.id}
