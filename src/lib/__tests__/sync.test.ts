@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReviewLog, WordItem } from '../../types/vocab';
-import { extractSyncableWords, mergeSyncData } from '../sync';
+import { buildSupabaseHeaders, extractSyncableWords, mergeSyncData } from '../sync';
 
 function word(id: string, updatedAt: number, stage: number, deleted = false): WordItem {
   return {
@@ -60,5 +60,21 @@ describe('mergeSyncData (Last-Write-Wins)', () => {
 
     const syncable = extractSyncableWords([untouchedDict, studiedDict, customNew, deletedDict]);
     expect(syncable.map((w) => w.id)).toEqual(['dict-banana', 'custom-myword', 'dict-old']);
+  });
+});
+
+describe('buildSupabaseHeaders', () => {
+  it('omits Authorization Bearer for modern sb_publishable keys', () => {
+    const headers = buildSupabaseHeaders('sb_publishable_abc123_xyz');
+    expect(headers.apikey).toBe('sb_publishable_abc123_xyz');
+    expect(headers['Content-Type']).toBe('application/json');
+    expect(headers.Authorization).toBeUndefined();
+  });
+
+  it('includes Authorization Bearer for legacy 3-part JWT anon keys', () => {
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.signature';
+    const headers = buildSupabaseHeaders(jwt);
+    expect(headers.apikey).toBe(jwt);
+    expect(headers.Authorization).toBe(`Bearer ${jwt}`);
   });
 });

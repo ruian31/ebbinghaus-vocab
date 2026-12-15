@@ -59,7 +59,7 @@ export async function loadSettings(): Promise<UserSettings> {
     return { ...DEFAULT_SETTINGS, shortcuts: { ...DEFAULT_SHORTCUTS } };
   }
   const saved = row.value as Partial<UserSettings>;
-  return {
+  const merged: UserSettings = {
     ...DEFAULT_SETTINGS,
     ...saved,
     shortcuts: {
@@ -67,6 +67,26 @@ export async function loadSettings(): Promise<UserSettings> {
       ...(saved.shortcuts || {}),
     },
   };
+
+  // 若本地尚未配置任何云端凭据且环境变量已预置 Supabase，则自动接管为默认同步配置
+  const shouldHydrateEnvSupabase =
+    DEFAULT_SETTINGS.syncProvider === 'supabase' &&
+    (!saved.syncProvider || saved.syncProvider === 'none') &&
+    !saved.supabaseUrl?.trim() &&
+    !saved.supabaseAnonKey?.trim();
+
+  if (shouldHydrateEnvSupabase) {
+    merged.syncProvider = 'supabase';
+    merged.supabaseUrl = DEFAULT_SETTINGS.supabaseUrl;
+    merged.supabaseAnonKey = DEFAULT_SETTINGS.supabaseAnonKey;
+    merged.supabaseTable = saved.supabaseTable?.trim() || DEFAULT_SETTINGS.supabaseTable;
+    merged.supabaseProfileId =
+      !saved.supabaseProfileId?.trim() || saved.supabaseProfileId === 'personal-default'
+        ? DEFAULT_SETTINGS.supabaseProfileId
+        : saved.supabaseProfileId;
+  }
+
+  return merged;
 }
 
 export async function saveSettings(partial: Partial<UserSettings>): Promise<UserSettings> {

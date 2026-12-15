@@ -111,11 +111,13 @@ export function SyncSettingsCard({
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Anon Public Key</span>
+              <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">
+                Publishable / Anon Key
+              </span>
               <SecretInput
                 value={settings.supabaseAnonKey}
                 onChange={(val) => void onUpdate({ supabaseAnonKey: val })}
-                placeholder="eyJhbGciOiJIUzI1NiIs..."
+                placeholder="sb_publishable_... 或 eyJhbGciOiJIUzI1NiIs..."
               />
             </label>
             <div className="grid grid-cols-2 gap-3">

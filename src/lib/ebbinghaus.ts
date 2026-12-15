@@ -34,6 +34,19 @@ export const INTERVAL_PRESETS: Record<
   },
 };
 
+const envMeta =
+  typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : undefined;
+const ENV_SUPABASE_URL = (envMeta?.VITE_SUPABASE_URL ?? '').trim();
+const ENV_SUPABASE_KEY = (
+  envMeta?.VITE_SUPABASE_PUBLISHABLE_KEY ??
+  envMeta?.VITE_SUPABASE_ANON_KEY ??
+  ''
+).trim();
+const ENV_SUPABASE_TABLE = (envMeta?.VITE_SUPABASE_TABLE ?? '').trim() || 'ebbinghaus_sync';
+const ENV_SUPABASE_PROFILE_ID =
+  (envMeta?.VITE_SUPABASE_PROFILE_ID ?? '').trim() || 'personal-default';
+const HAS_ENV_SUPABASE = Boolean(ENV_SUPABASE_URL && ENV_SUPABASE_KEY);
+
 export const DEFAULT_SETTINGS: UserSettings = {
   dailyNewLimit: 20,
   dailyReviewLimit: 80,
@@ -45,11 +58,11 @@ export const DEFAULT_SETTINGS: UserSettings = {
   activeBookId: 'starter-core',
   installedBookIds: ['starter-core'],
   shortcuts: { ...DEFAULT_SHORTCUTS },
-  syncProvider: 'none',
-  supabaseUrl: '',
-  supabaseAnonKey: '',
-  supabaseTable: 'ebbinghaus_sync',
-  supabaseProfileId: 'personal-default',
+  syncProvider: HAS_ENV_SUPABASE ? 'supabase' : 'none',
+  supabaseUrl: ENV_SUPABASE_URL,
+  supabaseAnonKey: ENV_SUPABASE_KEY,
+  supabaseTable: ENV_SUPABASE_TABLE,
+  supabaseProfileId: ENV_SUPABASE_PROFILE_ID,
   gistToken: '',
   gistId: '',
   lastSyncedAt: null,

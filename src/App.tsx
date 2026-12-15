@@ -19,7 +19,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('study');
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('plan');
   const [showBookModal, setShowBookModal] = useState(false);
-  const { settings, updateSettings } = useSettings();
+  const { settings, loaded: settingsLoaded, updateSettings } = useSettings();
 
   useTheme(settings.theme);
 
@@ -27,9 +27,12 @@ export function App() {
     ensureInitialized().then(() => setReady(true));
   }, []);
 
-  const sync = useSync(settings, updateSettings);
   const session = useStudySession(settings);
   const dict = useDictCatalog(settings, updateSettings);
+  const sync = useSync(settings, updateSettings, {
+    autoSyncReady: ready && settingsLoaded,
+    onSynced: session.refreshQueue,
+  });
 
   const handleToggleTheme = () => {
     const next = settings.theme === 'dark' ? 'light' : 'dark';

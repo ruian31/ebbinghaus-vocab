@@ -72,20 +72,49 @@ export const SUPABASE_SETUP_SQL = `-- 在 Supabase Dashboard -> SQL Editor 运�
 create table if not exists public.ebbinghaus_sync (
   id text primary key,
   payload jsonb not null,
-  updated_at timestamptz default now()
+  updated_at timestamptz not null default now()
 );
 
--- 个人单用户快速开启读写策略（如需更高安全可改用 Supabase Auth）
 alter table public.ebbinghaus_sync enable row level security;
 
-create policy "Allow anon read/write for personal sync"
-  on public.ebbinghaus_sync
-  for all
-  using (true)
-  with check (true);`;
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on table public.ebbinghaus_sync to anon, authenticated;
+
+create policy "ebbinghaus_sync_select"
+  on public.ebbinghaus_sync for select
+  to anon, authenticated
+  using (length(trim(id)) >= 6);
+
+create policy "ebbinghaus_sync_insert"
+  on public.ebbinghaus_sync for insert
+  to anon, authenticated
+  with check (length(trim(id)) >= 6);
+
+create policy "ebbinghaus_sync_update"
+  on public.ebbinghaus_sync for update
+  to anon, authenticated
+  using (length(trim(id)) >= 6)
+  with check (length(trim(id)) >= 6);`;
 
 function normalizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
+}
+
+/**
+ * 构造 Supabase PostgREST 请求头：
+ * - 新版 sb_publishable_... 不是 JWT，仅需传递 apikey（不可放入 Authorization: Bearer）
+ * - 旧版 JWT anon key (eyJ...) 同时传递 apikey 与 Authorization: Bearer
+ */
+export function buildSupabaseHeaders(apiKey: string): Record<string, string> {
+  const trimmed = apiKey.trim();
+  const headers: Record<string, string> = {
+    apikey: trimmed,
+    'Content-Type': 'application/json',
+  };
+  if (trimmed.split('.').length === 3) {
+    headers.Authorization = `Bearer ${trimmed}`;
+  }
+  return headers;
 }
 
 /**
@@ -101,14 +130,13 @@ export async function syncWithSupabase(
   const profileId = settings.supabaseProfileId.trim() || 'personal-default';
 
   if (!baseUrl || !apiKey) {
-    throw new Error('请先填写 Supabase Project URL 和 Anon Key');
+    throw new Error('请先填写 Supabase Project URL 和 Publishable / Anon Key');
+  }
+  if (profileId.length < 6) {
+    throw new Error('同步标识 ID 长度至少 6 位（例如 ryan-vocab-sync）');
   }
 
-  const headers: HeadersInit = {
-    apikey: apiKey,
-    Authorization: `Bearer ${apiKey}`,
-    'Content-Type': 'application/json',
-  };
+  const headers = buildSupabaseHeaders(apiKey);
 
   // 1. 拉取远端快照
   const getRes = await fetch(
