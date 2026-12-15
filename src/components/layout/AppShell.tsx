@@ -113,32 +113,34 @@ export function AppShell({
           })}
         </nav>
 
-        <div className="border-t border-[var(--border-subtle)] px-4 py-3.5 space-y-3">
+        <div className="border-t border-[var(--border-subtle)] px-3 py-3 space-y-1">
           <button
             type="button"
             onClick={onSyncClick}
             title="点击立即同步"
-            className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
           >
-            <span className={`h-2 w-2 shrink-0 rounded-full ${statusDotColor}`} />
-            <span className="truncate">{statusText}</span>
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+              <span className={`h-2 w-2 rounded-full ${statusDotColor}`} />
+            </span>
+            <span className="truncate py-[4px] text-trim">{statusText}</span>
           </button>
 
-          <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center justify-between gap-1">
             <button
               type="button"
               onClick={onAccountClick}
               title={accountName ? `当前用户：${accountName}` : '点击登录用户名开启云同步'}
-              className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-1 text-left text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--text-secondary)]">
                 {accountName ? (
-                  accountName.slice(0, 1).toUpperCase()
+                  <span className="text-trim">{accountName.slice(0, 1).toUpperCase()}</span>
                 ) : (
                   <User className="h-3.5 w-3.5" />
                 )}
               </span>
-              <span className="truncate py-[2px] text-trim">
+              <span className="truncate py-[4px] text-trim">
                 {accountName || '点击登录'}
               </span>
             </button>
@@ -148,7 +150,7 @@ export function AppShell({
               onClick={onToggleTheme}
               aria-label="切换深浅色主题"
               title={isDark ? '切换到浅色模式' : '切换到深色模式'}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </motion.button>
