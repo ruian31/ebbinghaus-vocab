@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "dicts:sync": "node scripts/sync-opensource-dicts.mjs"
+    "dicts:sync": "node scripts/sync-opensource-dicts.mjs",
+    "dicts:enrich": "node scripts/enrich-mnemonics.mjs"
   },
   "dependencies": {
     "dexie": "^4.0.11",
