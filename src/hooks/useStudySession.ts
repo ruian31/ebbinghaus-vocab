@@ -4,6 +4,11 @@ import type { ReviewLog, ReviewRating, UserSettings, WordItem } from '../types/v
 import { db } from '../lib/db';
 import { isWordInBook } from '../lib/dictLoader';
 import {
+  appendMnemonicOnWord,
+  editMnemonicAtIndexOnWord,
+  selectMnemonicOnWord,
+} from '../lib/mnemonics';
+import {
   buildTodayQueue,
   getDateKey,
   insertBackIntoQueue,
@@ -91,7 +96,7 @@ export function useStudySession(settings: UserSettings) {
     }
   }, [initialized, words.length, settings.activeBookId, queueMeta.queue]);
 
-  // 同步外部词库编辑（如在词库页修改/删除了某词）到当前队列
+  // 同步外部词库编辑与静默回填结果到当前队列
   useEffect(() => {
     if (!initialized) return;
     const map = new Map(words.map((w) => [w.id, w]));
@@ -104,7 +109,6 @@ export function useStudySession(settings: UserSettings) {
 
   const currentWord = queue[0] ?? null;
 
-  // 自动朗读支持
   useEffect(() => {
     if (settings.autoSpeak && currentWord) {
       speakWord(currentWord.word, settings.accent);
@@ -195,6 +199,41 @@ export function useStudySession(settings: UserSettings) {
     return postponed.length;
   }, [words, settings.dailyReviewLimit, showToast]);
 
+  const handleSelectMnemonicIndex = useCallback(
+    async (wordId: string, nextIndex: number) => {
+      const target = words.find((w) => w.id === wordId);
+      if (!target) return;
+      const updated = selectMnemonicOnWord(target, nextIndex);
+      await db.words.put(updated);
+      setQueue((prev) => prev.map((w) => (w.id === wordId ? updated : w)));
+    },
+    [words]
+  );
+
+  const handleAppendMnemonic = useCallback(
+    async (wordId: string, text: string) => {
+      const target = words.find((w) => w.id === wordId);
+      if (!target) return;
+      const updated = appendMnemonicOnWord(target, text);
+      await db.words.put(updated);
+      setQueue((prev) => prev.map((w) => (w.id === wordId ? updated : w)));
+      showToast('已追加为我的首选助记', 'success');
+    },
+    [words, showToast]
+  );
+
+  const handleEditMnemonicAt = useCallback(
+    async (wordId: string, index: number, text: string) => {
+      const target = words.find((w) => w.id === wordId);
+      if (!target) return;
+      const updated = editMnemonicAtIndexOnWord(target, index, text);
+      await db.words.put(updated);
+      setQueue((prev) => prev.map((w) => (w.id === wordId ? updated : w)));
+      showToast(text.trim() ? '助记已更新' : '已移除本条助记', 'success');
+    },
+    [words, showToast]
+  );
+
   const totalSessionPlanned = todayStats.completedUnique + queue.length;
   const completedCount = todayStats.completedUnique;
   const progressPercent =
@@ -217,6 +256,9 @@ export function useStudySession(settings: UserSettings) {
     ).length,
     handleReveal,
     handleRate,
+    handleSelectMnemonicIndex,
+    handleAppendMnemonic,
+    handleEditMnemonicAt,
     loadMoreNewWords,
     refreshQueue,
     handlePostponeOverdue,

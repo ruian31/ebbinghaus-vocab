@@ -3,6 +3,7 @@ import type { DictBookMeta, UserSettings } from '../types/vocab';
 import {
   STARTER_BOOK,
   STARTER_BOOK_ID,
+  backfillBookMetadataInDB,
   fetchDictCatalog,
   installBookIntoDB,
   uninstallBookFromDB,
@@ -46,6 +47,20 @@ export function useDictCatalog(
     return catalog.find((b) => b.id === settings.activeBookId) || STARTER_BOOK;
   }, [catalog, settings.activeBookId]);
 
+  // 静默为当前已安装词书回填最新助记与例句（兼容老 IndexedDB 数据）
+  useEffect(() => {
+    if (activeBook.id === 'all') {
+      for (const id of installedSet) {
+        const found = catalog.find((b) => b.id === id);
+        if (found) void backfillBookMetadataInDB(found);
+      }
+      return;
+    }
+    if (installedSet.has(activeBook.id)) {
+      void backfillBookMetadataInDB(activeBook);
+    }
+  }, [activeBook, catalog, installedSet]);
+
   const selectBook = useCallback(
     async (book: DictBookMeta) => {
       setError(null);
@@ -66,6 +81,8 @@ export function useDictCatalog(
           return;
         }
         setLoadingBookId(null);
+      } else if (alreadyInstalled) {
+        void backfillBookMetadataInDB(book);
       }
 
       const nextInstalled = Array.from(new Set([...installedSet, book.id]));

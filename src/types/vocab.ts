@@ -41,6 +41,12 @@ export interface WordItem {
   meaning: string;
   example: string;
   exampleCn: string;
+  /** 当前生效的助记（与 mnemonics[activeMnemonicIndex] 保持同步） */
+  mnemonic?: string;
+  /** 多条候选助记（多版本词根/联想记忆法 + 同根词 + 高频搭配 + 个人自定义） */
+  mnemonics?: string[];
+  /** 用户当前选中的助记下标 */
+  activeMnemonicIndex?: number;
   /** 所属词书 ID 列表，同一单词跨词书自动共享记忆进度 */
   bookIds?: string[];
   /** 0 = 未学习, 1..N = 当前艾宾浩斯阶段 */

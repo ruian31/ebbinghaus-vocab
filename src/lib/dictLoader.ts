@@ -1,6 +1,7 @@
 import type { DictBookMeta, WordItem } from '../types/vocab';
 import { db } from './db';
 import { createSeedData } from '../data/seedWords';
+import { getWordMnemonics, mergeMnemonicCandidates } from './mnemonics';
 
 export const STARTER_BOOK_ID = 'starter-core';
 
@@ -9,13 +10,16 @@ export interface PreviewWordEntry {
   phonetic: string;
   pos: string;
   meaning: string;
+  mnemonics: string[];
+  example?: string;
+  exampleCn?: string;
 }
 
 export const STARTER_BOOK: DictBookMeta = {
   id: STARTER_BOOK_ID,
-  name: '精选高频入门（含双语例句）',
+  name: '精选高频入门（含例句与助记）',
   category: '精选入门',
-  description: '内置 36 个高频核心词，附音标与双语例句，开箱即用',
+  description: '内置 36 个高频核心词，附音标、双语例句与多条助记，开箱即用',
   count: 36,
   file: '',
   builtIn: true,
@@ -26,12 +30,22 @@ interface CompactDictEntry {
   m: string;
   p?: string;
   s?: string;
+  r?: string;
+  rs?: string[];
   e?: string;
   ec?: string;
 }
 
 let catalogCache: DictBookMeta[] | null = null;
 const previewCache = new Map<string, PreviewWordEntry[]>();
+const backfilledBooks = new Set<string>();
+
+function extractEntryMnemonics(entry: CompactDictEntry): string[] {
+  if (Array.isArray(entry.rs) && entry.rs.length > 0) {
+    return mergeMnemonicCandidates(entry.rs);
+  }
+  return entry.r ? [entry.r] : [];
+}
 
 /**
  * 仅在内存中按需拉取词书词表用于预览，不写入 IndexedDB（不污染用户本地词库）
@@ -49,6 +63,9 @@ export async function fetchBookPreviewWords(
       phonetic: w.phonetic,
       pos: w.pos,
       meaning: w.meaning,
+      mnemonics: getWordMnemonics(w),
+      example: w.example,
+      exampleCn: w.exampleCn,
     }));
     previewCache.set(book.id, list);
     return list;
@@ -66,6 +83,9 @@ export async function fetchBookPreviewWords(
       phonetic: item.p || '',
       pos: item.s || '',
       meaning: item.m,
+      mnemonics: extractEntryMnemonics(item),
+      example: item.e || '',
+      exampleCn: item.ec || '',
     }));
   previewCache.set(book.id, list);
   return list;
@@ -101,7 +121,7 @@ export function isWordInBook(word: WordItem, activeBookId: string): boolean {
 
 /**
  * 按需拉取某本词书的静态 JSON 并写入本地 IndexedDB：
- * - 若单词已存在（例如在其他词书学过），保留全部学习进度与例句，仅追加 bookId
+ * - 若单词已存在（例如在其他词书学过），保留全部学习进度与用户已选助记，合并补充多条候选助记与例句
  * - 生成确定性 ID（dict-<lowercase>），确保手机/电脑分别下载同一词书也能无缝合并进度
  */
 export async function installBookIntoDB(
@@ -134,21 +154,36 @@ export async function installBookIntoDB(
     const meaning = String(entry.m || '').trim();
     if (!wordText || !meaning) continue;
 
+    const entryMnemonics = extractEntryMnemonics(entry);
     const lower = wordText.toLowerCase();
     const existing = byLowerWord.get(lower);
 
     if (existing) {
       const currentBooks = getWordBookIds(existing);
+      const currentMnemonics = getWordMnemonics(existing);
+      const mergedMnemonics = mergeMnemonicCandidates(currentMnemonics, entryMnemonics);
+
       const needsLink = !currentBooks.includes(book.id) || existing.deleted;
-      if (needsLink) {
+      const needsMeta =
+        mergedMnemonics.length > currentMnemonics.length ||
+        (!existing.example && Boolean(entry.e)) ||
+        (!existing.phonetic && Boolean(entry.p));
+
+      if (needsLink || needsMeta) {
         const nextBooks = currentBooks.includes(book.id)
           ? currentBooks
           : [...currentBooks, book.id];
+        const activeIdx = existing.activeMnemonicIndex ?? 0;
         const updated: WordItem = {
           ...existing,
           bookIds: nextBooks,
           phonetic: existing.phonetic || entry.p || '',
           pos: existing.pos || entry.s || '',
+          mnemonics: mergedMnemonics,
+          activeMnemonicIndex: Math.min(activeIdx, Math.max(0, mergedMnemonics.length - 1)),
+          mnemonic: existing.mnemonic || mergedMnemonics[0] || '',
+          example: existing.example || entry.e || '',
+          exampleCn: existing.exampleCn || entry.ec || '',
           deleted: false,
         };
         byLowerWord.set(lower, updated);
@@ -166,6 +201,9 @@ export async function installBookIntoDB(
       phonetic: entry.p || '',
       pos: entry.s || '',
       meaning,
+      mnemonic: entryMnemonics[0] || '',
+      mnemonics: entryMnemonics,
+      activeMnemonicIndex: 0,
       example: entry.e || '',
       exampleCn: entry.ec || '',
       bookIds: [book.id],
@@ -189,8 +227,65 @@ export async function installBookIntoDB(
   if (toPut.length > 0) {
     await db.words.bulkPut(toPut);
   }
+  backfilledBooks.add(book.id);
 
   return { added, linked };
+}
+
+/**
+ * 为本地已安装的老词书静默回填多条候选助记与双语例句（不改动学习进度与用户已选助记）
+ */
+export async function backfillBookMetadataInDB(book: DictBookMeta): Promise<number> {
+  if (backfilledBooks.has(book.id)) return 0;
+  backfilledBooks.add(book.id);
+
+  try {
+    const entries = await fetchBookPreviewWords(book);
+    if (entries.length === 0) return 0;
+
+    const byLower = new Map<string, PreviewWordEntry>();
+    for (const e of entries) {
+      byLower.set(e.word.trim().toLowerCase(), e);
+    }
+
+    const all = await db.words.toArray();
+    const updates: WordItem[] = [];
+
+    for (const w of all) {
+      if (w.deleted || !isWordInBook(w, book.id)) continue;
+      const src = byLower.get(w.word.trim().toLowerCase());
+      if (!src) continue;
+
+      const currentList = getWordMnemonics(w);
+      const mergedList = mergeMnemonicCandidates(currentList, src.mnemonics);
+
+      const hasNewMnemonics =
+        mergedList.length > currentList.length ||
+        (!Array.isArray(w.mnemonics) && mergedList.length > 0);
+      const missingExample = !w.example && Boolean(src.example);
+      const missingExampleCn = !w.exampleCn && Boolean(src.exampleCn);
+
+      if (hasNewMnemonics || missingExample || missingExampleCn) {
+        const activeIdx = w.activeMnemonicIndex ?? 0;
+        const safeIdx = Math.min(activeIdx, Math.max(0, mergedList.length - 1));
+        updates.push({
+          ...w,
+          mnemonics: mergedList,
+          activeMnemonicIndex: safeIdx,
+          mnemonic: w.mnemonic || mergedList[safeIdx] || '',
+          example: w.example || src.example || '',
+          exampleCn: w.exampleCn || src.exampleCn || '',
+        });
+      }
+    }
+
+    if (updates.length > 0) {
+      await db.words.bulkPut(updates);
+    }
+    return updates.length;
+  } catch {
+    return 0;
+  }
 }
 
 /**
