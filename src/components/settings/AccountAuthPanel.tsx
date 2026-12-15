@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
-import { CheckCircle2, Clock, LogIn, LogOut, RefreshCw, ShieldCheck, UserPlus } from 'lucide-react';
+import { CheckCircle2, LogIn, LogOut, RefreshCw, UserPlus } from 'lucide-react';
 import type { SupabaseAuthState } from '../../hooks/useSupabaseAuth';
 import type { SyncStatus } from '../../hooks/useSync';
 import { SecretInput } from '../ui/Controls';
@@ -60,20 +60,20 @@ export function AccountAuthPanel({
     );
   }
 
-  // 已登录：上半区账号操作条 + 下半区同步概览信息条（与口令/登录表单保持等高，切换零跳动）
+  // 已登录：极简居中单行账号状态，零多余说明文案
   if (auth.user) {
     const initial = (auth.displayName || 'U').slice(0, 1).toUpperCase();
     const syncStateText =
       syncStatus === 'syncing'
-        ? '正在与云端同步...'
+        ? '正在同步...'
         : syncStatus === 'error'
-        ? '同步遇到异常，可点右上角重试'
+        ? '同步异常，请重试'
         : lastSyncedAt
         ? `上次同步：${formatSyncTime(lastSyncedAt)}`
-        : '已就绪，等待首次同步';
+        : '已就绪';
 
     return (
-      <div className="flex flex-1 flex-col justify-between gap-4">
+      <div className="flex flex-1 flex-col justify-center gap-3">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[16px] font-semibold text-white shadow-xs">
@@ -89,9 +89,7 @@ export function AccountAuthPanel({
                   <span className="text-trim">自动同步</span>
                 </span>
               </div>
-              <p className="mt-0.5 text-[12.5px] text-[var(--text-muted)]">
-                手机和电脑登录同一用户名即可实时互通学习进度
-              </p>
+              <p className="mt-1 text-[12.5px] text-[var(--text-muted)]">{syncStateText}</p>
             </div>
           </div>
 
@@ -121,45 +119,25 @@ export function AccountAuthPanel({
           </div>
         </div>
 
-        {/* Clean Sync Status Strip — balanced height & clear feedback */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55 px-4 py-3 text-[12.5px]">
-          <div className="flex items-center gap-2 text-[var(--text-secondary)]">
-            <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-            <span className="truncate py-[2px] text-trim">{syncStateText}</span>
-          </div>
-          <div className="flex items-center gap-2 text-[var(--text-secondary)]">
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-            <span className="truncate py-[2px] text-trim">
-              停顿 4 秒或切后台自动上传 · 仅本人可见
-            </span>
-          </div>
-        </div>
-
-        {auth.notice ? (
+        {auth.notice && (
           <div className="flex items-center gap-1.5 text-[12px] text-emerald-600 dark:text-emerald-400">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
             <span className="text-trim">{auth.notice}</span>
           </div>
-        ) : (
-          <p className="text-[12px] text-[var(--text-muted)]">
-            本地优先存储，断网也能正常背词，恢复联网后自动补传
-          </p>
         )}
       </div>
     );
   }
 
-  // 未登录：极简无套娃表单，单一明确主按钮 + 轻文字切换注册
+  // 未登录：极简表单
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col justify-between gap-4">
+    <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col justify-between gap-3.5">
       <div>
         <h3 className="text-[16px] font-semibold tracking-tight text-[var(--text-primary)]">
-          {mode === 'login' ? '登录以开启多端自动同步' : '注册新用户名'}
+          {mode === 'login' ? '登录以开启云同步' : '注册新用户名'}
         </h3>
-        <p className="mt-1 text-[12.5px] text-[var(--text-muted)]">
-          {mode === 'login'
-            ? '不登录也能离线背全部词库；登录后手机和电脑自动互通，本地已背进度会自动合并'
-            : '无需邮箱验证，起一个好记的用户名和 6 位以上密码即可在多设备间同步'}
+        <p className="mt-0.5 text-[12.5px] text-[var(--text-muted)]">
+          {mode === 'login' ? '多端自动同步学习进度' : '创建用户名和密码即可跨设备同步'}
         </p>
       </div>
 
@@ -173,7 +151,7 @@ export function AccountAuthPanel({
             autoComplete="username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="例如 ryan（2~32位字母/数字）"
+            placeholder="2~32 位字母、数字或下划线"
             className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)]/70 px-3.5 py-2.5 text-[13.5px] outline-none transition-colors focus:border-[var(--accent)] focus:bg-[var(--bg-surface)]"
           />
         </label>
