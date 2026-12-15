@@ -91,22 +91,22 @@ export function StudyPage({
             title="点击切换学习词书"
             className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-medium leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
           >
-            <BookMarked className="h-3.5 w-3.5 shrink-0 -translate-y-[0.5px]" />
-            <span className="max-w-[140px] truncate leading-none">{activeBookName}</span>
+            <BookMarked className="h-3.5 w-3.5 shrink-0" />
+            <span className="text-trim max-w-[140px] truncate">{activeBookName}</span>
             <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
           </button>
         </div>
         <div className="flex shrink-0 items-center gap-2.5 text-[12.5px]">
-          <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg bg-[var(--bg-subtle)] px-3 font-medium leading-none text-[var(--text-secondary)]">
-            <span>今日复习</span>
-            <strong className="font-semibold tabular-nums text-[var(--text-primary)]">
+          <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg bg-[var(--bg-subtle)] px-3 font-medium text-[var(--text-secondary)]">
+            <span className="text-trim">今日复习</span>
+            <strong className="text-trim font-semibold tabular-nums text-[var(--text-primary)]">
               {completedCount} / {totalSessionPlanned}
             </strong>
           </span>
           {currentWord && currentWord.status !== 'new' && (
-            <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg bg-[var(--bg-subtle)] px-3 font-medium leading-none text-[var(--text-secondary)]">
-              <span>估算保持率</span>
-              <strong className="font-semibold tabular-nums text-[var(--text-primary)]">
+            <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg bg-[var(--bg-subtle)] px-3 font-medium text-[var(--text-secondary)]">
+              <span className="text-trim">估算保持率</span>
+              <strong className="text-trim font-semibold tabular-nums text-[var(--text-primary)]">
                 {retention}%
               </strong>
             </span>

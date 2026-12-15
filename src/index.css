@@ -112,6 +112,19 @@ input[type="number"] {
   display: none;
 }
 
+/* Trim invisible font ascent/descent padding so glyphs (digits & CJK) truly center inside pills, keycaps & icon buttons */
+.text-trim {
+  line-height: 1;
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+}
+
+@supports not (text-box-trim: trim-both) {
+  .text-trim {
+    transform: translateY(0.06em);
+  }
+}
+
 .safe-bottom {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }

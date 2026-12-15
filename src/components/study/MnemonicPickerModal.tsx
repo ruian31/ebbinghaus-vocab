@@ -65,9 +65,9 @@ export function MnemonicPickerModal({
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
           <div className="min-w-0">
-            <h3 className="flex items-center gap-2 text-[15.5px] font-semibold leading-tight text-[var(--text-primary)]">
-              <Lightbulb className="h-4 w-4 shrink-0 -translate-y-[0.5px] text-amber-500" />
-              <span className="truncate">{word.word} · 选择助记</span>
+            <h3 className="flex items-center gap-2 text-[15.5px] font-semibold text-[var(--text-primary)]">
+              <Lightbulb className="h-4 w-4 shrink-0 text-amber-500" />
+              <span className="text-trim truncate">{word.word} · 选择助记</span>
             </h3>
             <p className="mt-1 text-[12px] text-[var(--text-muted)]">
               点击任意一条即可设为该词的首选助记，共 {list.length} 条可选
@@ -167,7 +167,7 @@ export function MnemonicPickerModal({
                       {isSelected ? (
                         <Check className="h-3 w-3" strokeWidth={2.5} />
                       ) : (
-                        <span className="leading-none">{idx + 1}</span>
+                        <span className="text-trim">{idx + 1}</span>
                       )}
                     </span>
                     <p className="text-[13.5px] leading-[1.55] text-[var(--text-primary)] break-words">
@@ -229,8 +229,8 @@ export function MnemonicPickerModal({
               onClick={() => void handleAdd()}
               className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl bg-[var(--accent)] px-3.5 text-[13px] font-medium leading-none text-white hover:opacity-92 disabled:opacity-45 cursor-pointer"
             >
-              <Plus className="h-3.5 w-3.5 shrink-0 -translate-y-[0.5px]" />
-              <span className="leading-none">添加</span>
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span className="text-trim">添加</span>
             </motion.button>
           </div>
         </div>

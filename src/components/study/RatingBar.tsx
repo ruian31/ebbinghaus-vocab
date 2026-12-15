@@ -82,11 +82,11 @@ export function RatingBar({ revealed, shortcuts, onReveal, onRate }: RatingBarPr
               btn.styleClass
             } ${!revealed ? 'opacity-80' : 'opacity-100'}`}
           >
-            <span className="leading-none">{btn.label}</span>
+            <span className="text-trim">{btn.label}</span>
             <span
-              className={`hidden md:inline-flex h-[20px] min-w-[20px] items-center justify-center rounded px-1.5 text-[11px] font-mono leading-none ${btn.badgeClass}`}
+              className={`hidden md:inline-flex h-[22px] min-w-[22px] items-center justify-center rounded px-1.5 text-[11px] font-mono ${btn.badgeClass}`}
             >
-              {formatKeyCode(safe[btn.action])}
+              <span className="text-trim">{formatKeyCode(safe[btn.action])}</span>
             </span>
           </motion.button>
         ))}

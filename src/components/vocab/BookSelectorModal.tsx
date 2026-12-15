@@ -294,19 +294,19 @@ export function BookSelectorModal({
                       {isLoading ? (
                         <>
                           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                          <span className="leading-none">导入中...</span>
+                          <span className="text-trim">导入中...</span>
                         </>
                       ) : isActive ? (
                         <>
-                          <Check className="h-3.5 w-3.5 shrink-0 -translate-y-[0.5px]" />
-                          <span className="leading-none">当前学习中</span>
+                          <Check className="h-3.5 w-3.5 shrink-0" />
+                          <span className="text-trim">当前学习中</span>
                         </>
                       ) : isInstalled ? (
-                        <span className="leading-none">切换此书</span>
+                        <span className="text-trim">切换此书</span>
                       ) : (
                         <>
-                          <Download className="h-3.5 w-3.5 shrink-0 -translate-y-[0.5px]" />
-                          <span className="leading-none">选用此书</span>
+                          <Download className="h-3.5 w-3.5 shrink-0" />
+                          <span className="text-trim">选用此书</span>
                         </>
                       )}
                     </motion.button>
