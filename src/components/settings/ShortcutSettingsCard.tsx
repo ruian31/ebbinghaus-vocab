@@ -83,7 +83,7 @@ export function ShortcutSettingsCard({ shortcuts, onChange }: ShortcutSettingsCa
             键盘快捷键自定义
           </h3>
           <p className="mt-0.5 text-[12.5px] text-[var(--text-muted)]">
-            点击任意按键框后直接按下键盘新按键即可绑定，冲突时自动互换（按 Esc 取消）
+            点击按键框重新绑定，按 Esc 取消
           </p>
         </div>
 

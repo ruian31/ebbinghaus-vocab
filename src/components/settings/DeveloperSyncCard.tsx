@@ -186,7 +186,7 @@ export function DeveloperSyncCard({
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
             <span className="text-[11.5px] text-[var(--text-muted)]">
-              修改服务器地址需点击右侧「保存」才会生效，输入过程中不会断开当前登录状态
+              修改后点击「保存配置」生效
             </span>
             <div className="flex items-center gap-2">
               <motion.button

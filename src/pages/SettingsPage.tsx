@@ -139,9 +139,6 @@ export function SettingsPage({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 className="text-[20px] font-semibold tracking-tight">设置</h2>
-          <p className="text-[12.5px] text-[var(--text-muted)]">
-            自定义学习计划、快捷键偏好与跨端数据同步
-          </p>
         </div>
 
         <div className="inline-flex self-start rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-2xs select-none">
@@ -233,10 +230,10 @@ export function SettingsPage({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
-                    全量 JSON 备份
+                    本地备份
                   </h4>
                   <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                    随时将当前词库与复习进度导出到本地文件，或从备份合并恢复
+                    导出或恢复本地备份文件
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -276,7 +273,7 @@ export function SettingsPage({
                     重置全部学习进度
                   </h4>
                   <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                    清空复习与打卡记录并恢复为「未学习」，不删除已导入词库
+                    清空复习记录，保留词库
                   </p>
                 </div>
                 <motion.button

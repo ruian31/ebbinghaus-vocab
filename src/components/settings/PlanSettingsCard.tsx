@@ -77,7 +77,7 @@ export function PlanSettingsCard({
         </div>
         <div>
           <span className="mb-1.5 block text-[12px] text-[var(--text-secondary)]">
-            每日最大复习上限（防雪崩）
+            每日复习上限
           </span>
           <NumberStepper
             value={settings.dailyReviewLimit}
@@ -130,11 +130,9 @@ export function PlanSettingsCard({
       {/* Adaptive Ebbinghaus Interval Presets & Custom */}
       <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
         <div>
-          <div className="text-[13.5px] font-medium">
-            跨天艾宾浩斯间隔（短期巩固由本轮微循环自动处理）
-          </div>
+          <div className="text-[13.5px] font-medium">复习间隔</div>
           <p className="text-[12px] text-[var(--text-muted)]">
-            当前节点：{settings.intervalsHours.map(formatIntervalHours).join(' → ')}（实际会按单词熟练度微调）
+            当前：{settings.intervalsHours.map(formatIntervalHours).join(' → ')}
           </p>
         </div>
 
@@ -186,7 +184,7 @@ export function PlanSettingsCard({
       {/* Anti-Avalanche Action */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
         <span className="text-[12.5px] text-[var(--text-muted)]">
-          如果断背几天造成复习堆积，可一键将超限词平滑分散到未来几天
+          将堆积的超限复习词分散到未来几天
         </span>
         <motion.button
           type="button"
