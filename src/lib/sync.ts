@@ -218,13 +218,17 @@ export async function syncWithSupabase(
     activeBookId: settings.activeBookId,
   };
 
+  const pushBody = JSON.stringify({
+    p_sync_key: syncKey,
+    p_payload: nextPayload,
+  });
+
   const pushRes = await fetch(`${baseUrl}/rest/v1/rpc/ebbinghaus_push_sync`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({
-      p_sync_key: syncKey,
-      p_payload: nextPayload,
-    }),
+    body: pushBody,
+    // 浏览器切后台或关闭标签时尽量保活完成上传（规范上限 64KB，预留安全余量）
+    keepalive: pushBody.length < 48_000,
   });
 
   if (!pushRes.ok) {

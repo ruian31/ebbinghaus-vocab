@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { ReviewLog, ReviewRating, UserSettings, WordItem } from '../types/vocab';
-import { db } from '../lib/db';
+import { db, notifyLocalDataChanged } from '../lib/db';
 import { isWordInBook } from '../lib/dictLoader';
 import {
   appendMnemonicOnWord,
@@ -147,6 +147,8 @@ export function useStudySession(settings: UserSettings) {
         await db.reviewLogs.put(log);
       });
 
+      const isRoundComplete = result.requeueOffset === null && queue.length <= 1;
+
       setQueue((prev) => {
         if (result.requeueOffset !== null) {
           return insertBackIntoQueue(prev, result.updatedWord, result.requeueOffset);
@@ -159,8 +161,9 @@ export function useStudySession(settings: UserSettings) {
         result.nextIntervalLabel,
         rating === 1 ? 'warn' : rating >= 3 ? 'success' : 'neutral'
       );
+      notifyLocalDataChanged({ immediate: isRoundComplete });
     },
-    [currentWord, settings.intervalsHours, showToast]
+    [currentWord, queue.length, settings.intervalsHours, showToast]
   );
 
   const loadMoreNewWords = useCallback(
@@ -195,6 +198,7 @@ export function useStudySession(settings: UserSettings) {
       return 0;
     }
     await db.words.bulkPut(postponed);
+    notifyLocalDataChanged();
     showToast(`已将 ${postponed.length} 个积压词平滑顺延至未来几天`, 'success');
     return postponed.length;
   }, [words, settings.dailyReviewLimit, showToast]);
@@ -205,6 +209,7 @@ export function useStudySession(settings: UserSettings) {
       if (!target) return;
       const updated = selectMnemonicOnWord(target, nextIndex);
       await db.words.put(updated);
+      notifyLocalDataChanged();
       setQueue((prev) => prev.map((w) => (w.id === wordId ? updated : w)));
     },
     [words]
@@ -216,6 +221,7 @@ export function useStudySession(settings: UserSettings) {
       if (!target) return;
       const updated = appendMnemonicOnWord(target, text);
       await db.words.put(updated);
+      notifyLocalDataChanged();
       setQueue((prev) => prev.map((w) => (w.id === wordId ? updated : w)));
       showToast('已追加为我的首选助记', 'success');
     },
@@ -228,6 +234,7 @@ export function useStudySession(settings: UserSettings) {
       if (!target) return;
       const updated = editMnemonicAtIndexOnWord(target, index, text);
       await db.words.put(updated);
+      notifyLocalDataChanged();
       setQueue((prev) => prev.map((w) => (w.id === wordId ? updated : w)));
       showToast(text.trim() ? '助记已更新' : '已移除本条助记', 'success');
     },

@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, Edit2, Plus, Search, Trash2, Upload, Volume2 } from 'lucide-react';
 import type { AccentType, WordItem, WordStatus } from '../types/vocab';
-import { db } from '../lib/db';
+import { db, notifyLocalDataChanged } from '../lib/db';
 import { isWordInBook } from '../lib/dictLoader';
 import { editActiveMnemonicOnWord } from '../lib/mnemonics';
 import { estimateRetention } from '../lib/ebbinghaus';
@@ -87,6 +87,7 @@ export function VocabPage({
         exampleCn: data.exampleCn,
         updatedAt: now,
       });
+      notifyLocalDataChanged();
       setEditingWord(null);
       return;
     }
@@ -110,10 +111,12 @@ export function VocabPage({
       createdAt: now,
       updatedAt: now,
     });
+    notifyLocalDataChanged();
   };
 
   const handleDelete = async (w: WordItem) => {
     await db.words.put({ ...w, deleted: true, updatedAt: Date.now() });
+    notifyLocalDataChanged();
   };
 
   const handleBatchImport = async (items: WordItem[]) => {
@@ -123,6 +126,7 @@ export function VocabPage({
       bookIds: Array.from(new Set(targetBooks)),
     }));
     await db.words.bulkPut(tagged);
+    notifyLocalDataChanged();
   };
 
   return (

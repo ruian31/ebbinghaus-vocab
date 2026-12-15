@@ -2,7 +2,28 @@ import Dexie, { type Table } from 'dexie';
 import type { ReviewLog, UserSettings, WordItem } from '../types/vocab';
 import { DEFAULT_SETTINGS } from './ebbinghaus';
 import { DEFAULT_SHORTCUTS } from './shortcuts';
+import { mergeSyncData } from './sync';
 import { createSeedData } from '../data/seedWords';
+
+type LocalChangeListener = (options: { immediate: boolean }) => void;
+const localChangeListeners = new Set<LocalChangeListener>();
+
+/**
+ * 通知云同步模块：本地学习数据已发生变化（用于防抖自动上传或本轮结束后立即上传）
+ */
+export function notifyLocalDataChanged(options?: { immediate?: boolean }): void {
+  const payload = { immediate: Boolean(options?.immediate) };
+  for (const listener of localChangeListeners) {
+    listener(payload);
+  }
+}
+
+export function subscribeLocalDataChanged(listener: LocalChangeListener): () => void {
+  localChangeListeners.add(listener);
+  return () => {
+    localChangeListeners.delete(listener);
+  };
+}
 
 interface MetaRecord {
   key: string;
@@ -113,6 +134,29 @@ export async function replaceAllData(
     if (words.length > 0) await db.words.bulkPut(words);
     if (reviewLogs.length > 0) await db.reviewLogs.bulkPut(reviewLogs);
   });
+  notifyLocalDataChanged({ immediate: true });
+}
+
+/**
+ * 事务级安全合并写入：同步网络请求返回时，与本地最新 IndexedDB 再做一次 LWW 合并，
+ * 避免后台自动同步期间用户刚刚点击评分的记录被旧快照覆盖。
+ */
+export async function mergeAndCommitSyncedData(
+  syncedWords: WordItem[],
+  syncedLogs: ReviewLog[]
+): Promise<void> {
+  await db.transaction('rw', db.words, db.reviewLogs, async () => {
+    const [freshWords, freshLogs] = await Promise.all([
+      db.words.toArray(),
+      db.reviewLogs.toArray(),
+    ]);
+    const merged = mergeSyncData(
+      { words: freshWords, reviewLogs: freshLogs },
+      { words: syncedWords, reviewLogs: syncedLogs }
+    );
+    if (merged.words.length > 0) await db.words.bulkPut(merged.words);
+    if (merged.reviewLogs.length > 0) await db.reviewLogs.bulkPut(merged.reviewLogs);
+  });
 }
 
 export async function resetLearningProgress(): Promise<void> {
@@ -135,4 +179,5 @@ export async function resetLearningProgress(): Promise<void> {
     await db.words.bulkPut(resetWords);
     await db.reviewLogs.clear();
   });
+  notifyLocalDataChanged({ immediate: true });
 }
