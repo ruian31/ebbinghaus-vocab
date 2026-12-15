@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Cloud, Keyboard, RotateCcw, Sliders } from 'lucide-react';
+import { Cloud, Download, HardDrive, Keyboard, RotateCcw, Sliders, Upload } from 'lucide-react';
 import type { SyncPayload, UserSettings } from '../types/vocab';
 import type { SyncStatus } from '../hooks/useSync';
 import type { SupabaseAuthState } from '../hooks/useSupabaseAuth';
@@ -219,28 +219,74 @@ export function SettingsPage({
               errorMessage={syncError}
               onUpdate={onUpdateSettings}
               onTriggerSync={onTriggerSync}
-              onExportJson={handleExportJson}
-              onImportJson={handleImportJson}
             />
 
-            <section className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-rose-500/20 bg-[var(--bg-surface)] px-5 py-4 shadow-[var(--card-shadow)]">
-              <div>
-                <h4 className="text-[14px] font-semibold text-[var(--text-primary)]">
-                  重置全部学习进度
-                </h4>
-                <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                  清空所有复习与打卡记录，并将单词恢复为「未学习」，不删除已导入词库
-                </p>
+            <section className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 md:p-6 shadow-[var(--card-shadow)] space-y-4">
+              <h3 className="flex items-center gap-2 text-[15px] font-semibold text-[var(--text-primary)]">
+                <HardDrive className="h-4 w-4 text-[var(--text-secondary)]" />
+                本地数据管理
+              </h3>
+
+              {/* Backup / Restore Row */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
+                    全量 JSON 备份
+                  </h4>
+                  <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                    随时将当前词库与复习进度导出到本地文件，或从备份合并恢复
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => void handleExportJson()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    导出 JSON
+                  </motion.button>
+                  <motion.label
+                    whileTap={{ scale: 0.96 }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    恢复 JSON
+                    <input
+                      type="file"
+                      accept=".json"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleImportJson(f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </motion.label>
+                </div>
               </div>
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.96 }}
-                onClick={() => setShowResetConfirm(true)}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/16 cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                重置进度
-              </motion.button>
+
+              {/* Reset Progress Row */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
+                <div>
+                  <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
+                    重置全部学习进度
+                  </h4>
+                  <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                    清空复习与打卡记录并恢复为「未学习」，不删除已导入词库
+                  </p>
+                </div>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => setShowResetConfirm(true)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-[12.5px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/16 cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  重置进度
+                </motion.button>
+              </div>
             </section>
           </>
         )}

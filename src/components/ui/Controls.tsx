@@ -103,10 +103,11 @@ interface SecretInputProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  className?: string;
 }
 
 /** Password/Token input with sleek visibility toggle */
-export function SecretInput({ value, onChange, placeholder }: SecretInputProps) {
+export function SecretInput({ value, onChange, placeholder, className }: SecretInputProps) {
   const [visible, setVisible] = useState(false);
 
   return (
@@ -116,7 +117,7 @@ export function SecretInput({ value, onChange, placeholder }: SecretInputProps) 
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-3 pr-9 text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors"
+        className={`w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-3 pr-9 text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors ${className ?? ''}`}
       />
       <button
         type="button"

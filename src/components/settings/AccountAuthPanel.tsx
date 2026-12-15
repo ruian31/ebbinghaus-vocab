@@ -1,16 +1,42 @@
 import { useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
-import { CheckCircle2, LogIn, LogOut, User, UserPlus } from 'lucide-react';
+import { LogIn, LogOut, RefreshCw, UserPlus } from 'lucide-react';
 import type { SupabaseAuthState } from '../../hooks/useSupabaseAuth';
-import { SPRING_SNAPPY } from '../../lib/motion';
+import type { SyncStatus } from '../../hooks/useSync';
 import { SecretInput } from '../ui/Controls';
 
 interface AccountAuthPanelProps {
   auth: SupabaseAuthState;
   hasServerConfig: boolean;
+  syncStatus: SyncStatus;
+  lastSyncedAt: number | null;
+  onTriggerSync: () => Promise<boolean>;
 }
 
-export function AccountAuthPanel({ auth, hasServerConfig }: AccountAuthPanelProps) {
+function formatSyncTime(ts: number): string {
+  const diffSec = Math.floor((Date.now() - ts) / 1000);
+  if (diffSec < 60) return '刚刚同步';
+  const d = new Date(ts);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const today = new Date();
+  if (
+    d.getFullYear() === today.getFullYear() &&
+    d.getMonth() === today.getMonth() &&
+    d.getDate() === today.getDate()
+  ) {
+    return `今日 ${hh}:${mm} 已同步`;
+  }
+  return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm} 已同步`;
+}
+
+export function AccountAuthPanel({
+  auth,
+  hasServerConfig,
+  syncStatus,
+  lastSyncedAt,
+  onTriggerSync,
+}: AccountAuthPanelProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -28,47 +54,69 @@ export function AccountAuthPanel({ auth, hasServerConfig }: AccountAuthPanelProp
 
   if (auth.loading) {
     return (
-      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-5 text-center text-[13px] text-[var(--text-muted)]">
+      <div className="py-6 text-center text-[13px] text-[var(--text-muted)]">
         正在检查登录状态...
       </div>
     );
   }
 
+  // 已登录：清爽的一行账号状态条 + 立即同步 / 退出登录
   if (auth.user) {
     const initial = (auth.displayName || 'U').slice(0, 1).toUpperCase();
+    const statusLine =
+      syncStatus === 'syncing'
+        ? '正在与云端同步...'
+        : syncStatus === 'error'
+        ? '同步遇到异常，可点击右侧重试'
+        : lastSyncedAt
+        ? `${formatSyncTime(lastSyncedAt)} · 手机电脑自动互通`
+        : '自动同步已开启 · 背词停顿 4 秒自动上传';
+
     return (
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-3.5">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[14px] font-semibold text-white">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[16px] font-semibold text-white shadow-xs">
               {initial}
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="truncate text-[14px] font-semibold text-[var(--text-primary)]">
+              <div className="flex items-center gap-2">
+                <span className="truncate text-[16px] font-semibold tracking-tight text-[var(--text-primary)]">
                   {auth.displayName}
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                  <CheckCircle2 className="h-3 w-3" />
-                  已登录
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  自动同步
                 </span>
               </div>
-              <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                手机和电脑登录同一用户名即可自动双向同步，数据仅本人可见
-              </p>
+              <p className="mt-0.5 text-[12.5px] text-[var(--text-muted)]">{statusLine}</p>
             </div>
           </div>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
-            disabled={auth.submitting}
-            onClick={() => void auth.signOut()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            退出登录
-          </motion.button>
+          <div className="flex items-center gap-2">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              disabled={syncStatus === 'syncing'}
+              onClick={() => void onTriggerSync()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-[13px] font-medium text-white hover:opacity-92 disabled:opacity-55 cursor-pointer"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
+              />
+              {syncStatus === 'syncing' ? '同步中...' : '立即同步'}
+            </motion.button>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              disabled={auth.submitting}
+              onClick={() => void auth.signOut()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              退出
+            </motion.button>
+          </div>
         </div>
 
         {auth.notice && (
@@ -80,48 +128,23 @@ export function AccountAuthPanel({ auth, hasServerConfig }: AccountAuthPanelProp
     );
   }
 
+  // 未登录：极简无套娃表单，单一明确主按钮 + 轻文字切换注册
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
-      {/* Login / Register Toggle */}
-      <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 select-none">
-        {(
-          [
-            { id: 'login', label: '登录' },
-            { id: 'register', label: '注册新用户名' },
-          ] as const
-        ).map((tab) => {
-          const active = mode === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setMode(tab.id);
-                auth.clearMessages();
-              }}
-              className={`relative rounded-md px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
-                active
-                  ? 'text-[var(--accent)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {active && (
-                <motion.span
-                  layoutId="auth-form-mode-pill"
-                  transition={SPRING_SNAPPY}
-                  className="absolute inset-0 rounded-md bg-[var(--accent-soft)]"
-                />
-              )}
-              <span className="relative z-10 text-trim">{tab.label}</span>
-            </button>
-          );
-        })}
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+      <div>
+        <h3 className="text-[16px] font-semibold tracking-tight text-[var(--text-primary)]">
+          {mode === 'login' ? '登录以开启多端自动同步' : '注册新用户名'}
+        </h3>
+        <p className="mt-1 text-[12.5px] text-[var(--text-muted)]">
+          {mode === 'login'
+            ? '不登录也能离线背全部词库；登录后手机和电脑自动互通，本地已背进度会自动合并'
+            : '无需邮箱验证，起一个好记的用户名和 6 位以上密码即可在多设备间同步'}
+        </p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="block">
-          <span className="mb-1 flex items-center gap-1 text-[12px] text-[var(--text-secondary)]">
-            <User className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+          <span className="mb-1.5 block text-[12px] font-medium text-[var(--text-secondary)]">
             用户名
           </span>
           <input
@@ -130,37 +153,45 @@ export function AccountAuthPanel({ auth, hasServerConfig }: AccountAuthPanelProp
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="例如 ryan（2~32位字母/数字）"
-            className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-[13.5px] outline-none focus:border-[var(--accent)]"
+            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)]/70 px-3.5 py-2.5 text-[13.5px] outline-none transition-colors focus:border-[var(--accent)] focus:bg-[var(--bg-surface)]"
           />
         </label>
 
         <label className="block">
-          <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">密码</span>
+          <span className="mb-1.5 block text-[12px] font-medium text-[var(--text-secondary)]">
+            密码
+          </span>
           <SecretInput
             value={password}
             onChange={setPassword}
             placeholder="至少 6 位密码"
+            className="rounded-xl bg-[var(--bg-canvas)]/70 py-2.5 focus:bg-[var(--bg-surface)]"
           />
         </label>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-        <p className="text-[11.5px] text-[var(--text-muted)]">
-          {mode === 'login'
-            ? '登录后本地已背单词会自动合并到云端，不会覆盖'
-            : '仅需用户名和密码，注册后手机电脑登录同一用户名即可同步'}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
+        <button
+          type="button"
+          onClick={() => {
+            setMode((m) => (m === 'login' ? 'register' : 'login'));
+            auth.clearMessages();
+          }}
+          className="text-[13px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+        >
+          {mode === 'login' ? '还没有用户名？注册一个' : '已有用户名？返回登录'}
+        </button>
 
         <motion.button
           type="submit"
-          whileTap={{ scale: 0.96 }}
+          whileTap={{ scale: 0.97 }}
           disabled={auth.submitting || !hasServerConfig}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-[13px] font-medium text-white hover:opacity-92 disabled:opacity-50 cursor-pointer"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-[13.5px] font-medium text-white shadow-xs hover:opacity-92 disabled:opacity-50 cursor-pointer"
         >
           {mode === 'login' ? (
-            <LogIn className="h-3.5 w-3.5" />
+            <LogIn className="h-4 w-4" />
           ) : (
-            <UserPlus className="h-3.5 w-3.5" />
+            <UserPlus className="h-4 w-4" />
           )}
           {auth.submitting
             ? mode === 'login'
