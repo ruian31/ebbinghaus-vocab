@@ -67,7 +67,7 @@ export function MnemonicPickerModal({
           <div className="min-w-0">
             <h3 className="flex items-center gap-2 text-[15.5px] font-semibold text-[var(--text-primary)]">
               <Lightbulb className="h-4 w-4 shrink-0 text-amber-500" />
-              <span className="text-trim truncate">{word.word} · 选择助记</span>
+              <span className="text-trim truncate py-[3px]">{word.word} · 选择助记</span>
             </h3>
             <p className="mt-1 text-[12px] text-[var(--text-muted)]">
               点击任意一条即可设为该词的首选助记，共 {list.length} 条可选

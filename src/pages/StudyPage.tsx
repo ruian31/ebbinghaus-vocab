@@ -92,7 +92,7 @@ export function StudyPage({
             className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-medium leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
           >
             <BookMarked className="h-3.5 w-3.5 shrink-0" />
-            <span className="text-trim max-w-[140px] truncate">{activeBookName}</span>
+            <span className="text-trim max-w-[150px] truncate py-[3px]">{activeBookName}</span>
             <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
           </button>
         </div>
