@@ -78,13 +78,13 @@ export function RatingBar({ revealed, shortcuts, onReveal, onRate }: RatingBarPr
               }
               onRate(btn.rating);
             }}
-            className={`flex min-h-[46px] md:min-h-[48px] items-center justify-center gap-2 rounded-xl border px-2 md:px-4 text-[14px] md:text-[14.5px] font-medium transition-colors cursor-pointer select-none ${
+            className={`flex min-h-[46px] md:min-h-[48px] items-center justify-center gap-2 rounded-xl border px-2 md:px-4 text-[14px] md:text-[14.5px] font-medium leading-none transition-colors cursor-pointer select-none ${
               btn.styleClass
             } ${!revealed ? 'opacity-80' : 'opacity-100'}`}
           >
-            <span>{btn.label}</span>
+            <span className="leading-none">{btn.label}</span>
             <span
-              className={`hidden md:inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-mono leading-none ${btn.badgeClass}`}
+              className={`hidden md:inline-flex h-[20px] min-w-[20px] items-center justify-center rounded px-1.5 text-[11px] font-mono leading-none ${btn.badgeClass}`}
             >
               {formatKeyCode(safe[btn.action])}
             </span>

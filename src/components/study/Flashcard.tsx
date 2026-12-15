@@ -114,7 +114,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         {word.phonetic && word.pos && <span className="text-[var(--text-muted)]">·</span>}
         {word.pos && <span>[{word.pos}]</span>}
 
-        <div className="inline-flex items-center overflow-hidden rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[12px]">
+        <div className="inline-flex h-6 items-center overflow-hidden rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[12px] leading-none">
           <motion.button
             type="button"
             whileTap={{ scale: 0.93 }}
@@ -123,7 +123,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               onToggleAccent();
             }}
             title="点击切换美音/英音"
-            className="px-2 py-0.5 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            className="inline-flex h-full items-center px-2 font-medium leading-none text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
           >
             {accent === 'en-US' ? '美/英' : '英/美'}
           </motion.button>
@@ -137,7 +137,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
             }}
             aria-label="朗读单词"
             title={`朗读发音 (${speakKey})`}
-            className="flex items-center justify-center px-2 py-1 text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+            className="inline-flex h-full items-center justify-center px-2 text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors cursor-pointer"
           >
             <Volume2 className="h-3.5 w-3.5" />
           </motion.button>

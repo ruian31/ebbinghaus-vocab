@@ -93,10 +93,10 @@ export function BookPreviewView({
             type="button"
             whileTap={{ scale: 0.92 }}
             onClick={onBack}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 text-[12.5px] font-medium leading-none text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            返回
+            <ArrowLeft className="h-3.5 w-3.5 shrink-0 -translate-y-[0.5px]" />
+            <span className="leading-none">返回</span>
           </motion.button>
           <div className="min-w-0">
             <div className="flex items-center gap-2">

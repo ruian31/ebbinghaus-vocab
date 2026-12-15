@@ -101,8 +101,8 @@ export function AppShell({
                     className="absolute inset-0 rounded-xl bg-[var(--accent-soft)]"
                   />
                 )}
-                <Icon className="relative z-10 h-[17px] w-[17px] shrink-0" strokeWidth={1.9} />
-                <span className="relative z-10">{desktopLabel}</span>
+                <Icon className="relative z-10 h-[17px] w-[17px] shrink-0 -translate-y-[0.5px]" strokeWidth={1.9} />
+                <span className="relative z-10 leading-none">{desktopLabel}</span>
               </button>
             );
           })}

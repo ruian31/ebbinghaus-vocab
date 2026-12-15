@@ -141,19 +141,19 @@ export function VocabPage({
             type="button"
             whileTap={{ scale: 0.96 }}
             onClick={onOpenBookSelector}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3.5 py-2 text-[13px] font-medium text-[var(--accent)] hover:opacity-90 cursor-pointer"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3.5 text-[13px] font-medium leading-none text-[var(--accent)] hover:opacity-90 cursor-pointer"
           >
-            <BookMarked className="h-3.5 w-3.5" />
-            切换词书
+            <BookMarked className="h-3.5 w-3.5 shrink-0 -translate-y-[0.5px]" />
+            <span className="leading-none">切换词书</span>
           </motion.button>
           <motion.button
             type="button"
             whileTap={{ scale: 0.96 }}
             onClick={() => setShowImportModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-[13px] font-medium leading-none text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
-            <Upload className="h-3.5 w-3.5" />
-            批量导入
+            <Upload className="h-3.5 w-3.5 shrink-0 -translate-y-[0.5px]" />
+            <span className="leading-none">批量导入</span>
           </motion.button>
           <motion.button
             type="button"
@@ -162,10 +162,10 @@ export function VocabPage({
               setEditingWord(null);
               setShowAddModal(true);
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-[13px] font-medium text-white hover:opacity-92 cursor-pointer"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 text-[13px] font-medium leading-none text-white hover:opacity-92 cursor-pointer"
           >
-            <Plus className="h-4 w-4" />
-            新增单词
+            <Plus className="h-4 w-4 shrink-0 -translate-y-[0.5px]" />
+            <span className="leading-none">新增单词</span>
           </motion.button>
         </div>
       </div>

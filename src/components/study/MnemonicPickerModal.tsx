@@ -65,11 +65,11 @@ export function MnemonicPickerModal({
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
           <div className="min-w-0">
-            <h3 className="flex items-center gap-2 text-[15.5px] font-semibold text-[var(--text-primary)]">
-              <Lightbulb className="h-4 w-4 shrink-0 text-amber-500" />
+            <h3 className="flex items-center gap-2 text-[15.5px] font-semibold leading-tight text-[var(--text-primary)]">
+              <Lightbulb className="h-4 w-4 shrink-0 -translate-y-[0.5px] text-amber-500" />
               <span className="truncate">{word.word} · 选择助记</span>
             </h3>
-            <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+            <p className="mt-1 text-[12px] text-[var(--text-muted)]">
               点击任意一条即可设为该词的首选助记，共 {list.length} 条可选
             </p>
           </div>
@@ -78,7 +78,7 @@ export function MnemonicPickerModal({
             whileTap={{ scale: 0.9 }}
             onClick={onClose}
             aria-label="关闭"
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </motion.button>
@@ -121,14 +121,14 @@ export function MnemonicPickerModal({
                       <button
                         type="button"
                         onClick={() => setEditingIdx(null)}
-                        className="rounded-lg border border-[var(--border-strong)] px-3 py-1 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                        className="inline-flex h-7 items-center rounded-lg border border-[var(--border-strong)] px-3 text-[12px] leading-none text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
                       >
                         取消
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleSaveEdit(idx)}
-                        className="rounded-lg bg-[var(--accent)] px-3 py-1 text-[12px] font-medium text-white hover:opacity-92 cursor-pointer"
+                        className="inline-flex h-7 items-center rounded-lg bg-[var(--accent)] px-3 text-[12px] font-medium leading-none text-white hover:opacity-92 cursor-pointer"
                       >
                         保存修改
                       </button>
@@ -150,29 +150,33 @@ export function MnemonicPickerModal({
                       void handleChoose(idx);
                     }
                   }}
-                  className={`group flex items-start justify-between gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                  className={`group flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors cursor-pointer ${
                     isSelected
                       ? 'border-amber-500/45 bg-amber-500/[0.09] dark:bg-amber-400/[0.10]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 hover:border-[var(--border-strong)] hover:bg-[var(--bg-canvas)]'
                   }`}
                 >
-                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <span
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-medium ${
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-medium leading-none tabular-nums ${
                         isSelected
                           ? 'border-amber-500 bg-amber-500 text-white'
                           : 'border-[var(--border-strong)] text-[var(--text-muted)]'
                       }`}
                     >
-                      {isSelected ? <Check className="h-3 w-3" strokeWidth={2.5} /> : idx + 1}
+                      {isSelected ? (
+                        <Check className="h-3 w-3" strokeWidth={2.5} />
+                      ) : (
+                        <span className="leading-none">{idx + 1}</span>
+                      )}
                     </span>
-                    <p className="text-[13.5px] leading-relaxed text-[var(--text-primary)] break-words">
+                    <p className="text-[13.5px] leading-[1.55] text-[var(--text-primary)] break-words">
                       {item}
                     </p>
                   </div>
 
                   <div
-                    className="flex shrink-0 items-center gap-0.5"
+                    className="flex shrink-0 items-center gap-1"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <button
@@ -183,7 +187,7 @@ export function MnemonicPickerModal({
                       }}
                       title="编辑此条助记"
                       aria-label="编辑此条助记"
-                      className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
@@ -192,7 +196,7 @@ export function MnemonicPickerModal({
                       onClick={() => void onEditMnemonicAt(word.id, idx, '')}
                       title="删除此条助记"
                       aria-label="删除此条助记"
-                      className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-rose-500/12 hover:text-rose-500 cursor-pointer"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-rose-500/12 hover:text-rose-500 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -216,17 +220,17 @@ export function MnemonicPickerModal({
                 }
               }}
               placeholder="新增一条自己的词根、谐音或画面联想助记..."
-              className="min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-[13px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] transition-colors"
+              className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-[13px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] transition-colors"
             />
             <motion.button
               type="button"
               whileTap={{ scale: 0.96 }}
               disabled={!newText.trim()}
               onClick={() => void handleAdd()}
-              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-[13px] font-medium text-white hover:opacity-92 disabled:opacity-45 cursor-pointer"
+              className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl bg-[var(--accent)] px-3.5 text-[13px] font-medium leading-none text-white hover:opacity-92 disabled:opacity-45 cursor-pointer"
             >
-              <Plus className="h-3.5 w-3.5" />
-              添加
+              <Plus className="h-3.5 w-3.5 shrink-0 -translate-y-[0.5px]" />
+              <span className="leading-none">添加</span>
             </motion.button>
           </div>
         </div>

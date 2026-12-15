@@ -275,41 +275,41 @@ export function BookSelectorModal({
                           </span>
                         )}
 
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.95 }}
-                          disabled={isLoading}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void handleChoose(book);
-                          }}
-                          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
-                            isActive
-                              ? 'bg-[var(--accent)] text-white'
-                              : isInstalled
-                              ? 'bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent)]'
-                              : 'bg-[var(--accent)] text-white hover:opacity-92'
-                          }`}
-                        >
-                          {isLoading ? (
-                            <>
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              导入中...
-                            </>
-                          ) : isActive ? (
-                            <>
-                              <Check className="h-3.5 w-3.5" />
-                              当前学习中
-                            </>
-                          ) : isInstalled ? (
-                            '切换此书'
-                          ) : (
-                            <>
-                              <Download className="h-3.5 w-3.5" />
-                              选用此书
-                            </>
-                          )}
-                        </motion.button>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.95 }}
+                      disabled={isLoading}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleChoose(book);
+                      }}
+                      className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-[12.5px] font-medium leading-none transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-[var(--accent)] text-white'
+                          : isInstalled
+                          ? 'bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] hover:border-[var(--accent)]'
+                          : 'bg-[var(--accent)] text-white hover:opacity-92'
+                      }`}
+                    >
+                      {isLoading ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                          <span className="leading-none">导入中...</span>
+                        </>
+                      ) : isActive ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 shrink-0 -translate-y-[0.5px]" />
+                          <span className="leading-none">当前学习中</span>
+                        </>
+                      ) : isInstalled ? (
+                        <span className="leading-none">切换此书</span>
+                      ) : (
+                        <>
+                          <Download className="h-3.5 w-3.5 shrink-0 -translate-y-[0.5px]" />
+                          <span className="leading-none">选用此书</span>
+                        </>
+                      )}
+                    </motion.button>
                       </div>
                     </motion.div>
                   );

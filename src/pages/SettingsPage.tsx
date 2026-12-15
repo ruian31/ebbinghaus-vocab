@@ -160,8 +160,8 @@ export function SettingsPage({
                     className="absolute inset-0 rounded-lg bg-[var(--accent-soft)]"
                   />
                 )}
-                <Icon className="relative z-10 h-3.5 w-3.5" />
-                <span className="relative z-10">{label}</span>
+                <Icon className="relative z-10 h-3.5 w-3.5 shrink-0 -translate-y-[0.5px]" />
+                <span className="relative z-10 leading-none">{label}</span>
               </button>
             );
           })}
