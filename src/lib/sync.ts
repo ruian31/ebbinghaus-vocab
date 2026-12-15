@@ -68,7 +68,26 @@ export function mergeSyncData(
   };
 }
 
-export const SUPABASE_SETUP_SQL = `-- 在 Supabase Dashboard -> SQL Editor 运行一次即可：
+export const MIN_SYNC_KEY_LENGTH = 12;
+
+/**
+ * 生成高强度随机同步口令（形如 ev-xxxx-xxxx-xxxx-xxxx，23 位字符，便于抄写/复制）
+ */
+export function generateSyncPassphrase(): string {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const chars = Array.from(bytes, (b) => alphabet[b % alphabet.length]);
+  return `ev-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}-${chars.slice(8, 12).join('')}-${chars.slice(12, 16).join('')}`;
+}
+
+export const SUPABASE_SETUP_SQL = `-- 在 Supabase Dashboard -> SQL Editor 运行一次即可（防枚举口令同步模式）：
 create table if not exists public.ebbinghaus_sync (
   id text primary key,
   payload jsonb not null,
@@ -77,24 +96,55 @@ create table if not exists public.ebbinghaus_sync (
 
 alter table public.ebbinghaus_sync enable row level security;
 
-grant usage on schema public to anon, authenticated;
-grant select, insert, update on table public.ebbinghaus_sync to anon, authenticated;
+-- 禁止前端直接查表枚举，强制通过防枚举 RPC 按精确口令（SHA-256）读写
+create or replace function public.ebbinghaus_pull_sync(p_sync_key text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_key text := trim(coalesce(p_sync_key, ''));
+  v_id text;
+  v_payload jsonb;
+begin
+  if length(v_key) < 12 then
+    raise exception 'SYNC_KEY_TOO_SHORT: 同步口令长度至少 12 位' using errcode = '22023';
+  end if;
+  v_id := encode(pg_catalog.sha256(pg_catalog.convert_to(v_key, 'UTF8')), 'hex');
+  select s.payload into v_payload from public.ebbinghaus_sync as s where s.id = v_id;
+  return v_payload;
+end;
+$$;
 
-create policy "ebbinghaus_sync_select"
-  on public.ebbinghaus_sync for select
-  to anon, authenticated
-  using (length(trim(id)) >= 6);
+create or replace function public.ebbinghaus_push_sync(p_sync_key text, p_payload jsonb)
+returns timestamptz
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_key text := trim(coalesce(p_sync_key, ''));
+  v_id text;
+  v_now timestamptz := now();
+begin
+  if length(v_key) < 12 then
+    raise exception 'SYNC_KEY_TOO_SHORT: 同步口令长度至少 12 位' using errcode = '22023';
+  end if;
+  if p_payload is null or pg_catalog.pg_column_size(p_payload) > 5242880 then
+    raise exception 'INVALID_PAYLOAD: 同步数据无效或超过 5MB 上限' using errcode = '22023';
+  end if;
+  v_id := encode(pg_catalog.sha256(pg_catalog.convert_to(v_key, 'UTF8')), 'hex');
+  insert into public.ebbinghaus_sync (id, payload, updated_at)
+  values (v_id, p_payload, v_now)
+  on conflict (id) do update
+  set payload = excluded.payload, updated_at = excluded.updated_at;
+  return v_now;
+end;
+$$;
 
-create policy "ebbinghaus_sync_insert"
-  on public.ebbinghaus_sync for insert
-  to anon, authenticated
-  with check (length(trim(id)) >= 6);
-
-create policy "ebbinghaus_sync_update"
-  on public.ebbinghaus_sync for update
-  to anon, authenticated
-  using (length(trim(id)) >= 6)
-  with check (length(trim(id)) >= 6);`;
+grant execute on function public.ebbinghaus_pull_sync(text) to anon, authenticated;
+grant execute on function public.ebbinghaus_push_sync(text, jsonb) to anon, authenticated;`;
 
 function normalizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
@@ -118,7 +168,7 @@ export function buildSupabaseHeaders(apiKey: string): Record<string, string> {
 }
 
 /**
- * 通过 Supabase PostgREST 双向同步
+ * 通过 Supabase 防枚举 RPC 双向同步（服务端 SHA-256 哈希口令，无法枚举其他用户数据）
  */
 export async function syncWithSupabase(
   settings: UserSettings,
@@ -126,38 +176,38 @@ export async function syncWithSupabase(
 ): Promise<{ words: WordItem[]; reviewLogs: ReviewLog[]; syncedAt: number }> {
   const baseUrl = normalizeBaseUrl(settings.supabaseUrl);
   const apiKey = settings.supabaseAnonKey.trim();
-  const table = settings.supabaseTable.trim() || 'ebbinghaus_sync';
-  const profileId = settings.supabaseProfileId.trim() || 'personal-default';
+  const syncKey = settings.supabaseProfileId.trim();
 
   if (!baseUrl || !apiKey) {
     throw new Error('请先填写 Supabase Project URL 和 Publishable / Anon Key');
   }
-  if (profileId.length < 6) {
-    throw new Error('同步标识 ID 长度至少 6 位（例如 ryan-vocab-sync）');
+  if (syncKey.length < MIN_SYNC_KEY_LENGTH) {
+    throw new Error(`请填写至少 ${MIN_SYNC_KEY_LENGTH} 位的专属同步口令（手机电脑填同一个）`);
   }
 
   const headers = buildSupabaseHeaders(apiKey);
 
-  // 1. 拉取远端快照
-  const getRes = await fetch(
-    `${baseUrl}/rest/v1/${encodeURIComponent(table)}?id=eq.${encodeURIComponent(profileId)}&select=payload`,
-    { headers }
-  );
-  if (!getRes.ok) {
-    const errText = await getRes.text();
-    throw new Error(`Supabase 读取失败 (${getRes.status}): ${errText.slice(0, 120)}`);
+  // 1. 拉取远端快照（防枚举 RPC，仅返回精确匹配口令哈希的记录）
+  const pullRes = await fetch(`${baseUrl}/rest/v1/rpc/ebbinghaus_pull_sync`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ p_sync_key: syncKey }),
+  });
+  if (!pullRes.ok) {
+    const errText = await pullRes.text();
+    throw new Error(`Supabase 读取失败 (${pullRes.status}): ${errText.slice(0, 120)}`);
   }
 
-  const rows = (await getRes.json()) as Array<{ payload?: SyncPayload }>;
-  const remotePayload = rows[0]?.payload;
-  const merged = remotePayload
-    ? mergeSyncData(localData, {
-        words: remotePayload.words || [],
-        reviewLogs: remotePayload.reviewLogs || [],
-      })
-    : localData;
+  const remotePayload = (await pullRes.json()) as SyncPayload | null;
+  const merged =
+    remotePayload && typeof remotePayload === 'object'
+      ? mergeSyncData(localData, {
+          words: remotePayload.words || [],
+          reviewLogs: remotePayload.reviewLogs || [],
+        })
+      : localData;
 
-  // 2. 写回合并后的最新快照 (upsert，仅上传瘦身后的学习进度与自定义词)
+  // 2. 写回合并后的最新快照（仅上传瘦身后的学习进度与自定义词）
   const now = Date.now();
   const nextPayload: SyncPayload = {
     version: 1,
@@ -168,22 +218,18 @@ export async function syncWithSupabase(
     activeBookId: settings.activeBookId,
   };
 
-  const upsertRes = await fetch(`${baseUrl}/rest/v1/${encodeURIComponent(table)}`, {
+  const pushRes = await fetch(`${baseUrl}/rest/v1/rpc/ebbinghaus_push_sync`, {
     method: 'POST',
-    headers: {
-      ...headers,
-      Prefer: 'resolution=merge-duplicates',
-    },
+    headers,
     body: JSON.stringify({
-      id: profileId,
-      payload: nextPayload,
-      updated_at: new Date(now).toISOString(),
+      p_sync_key: syncKey,
+      p_payload: nextPayload,
     }),
   });
 
-  if (!upsertRes.ok) {
-    const errText = await upsertRes.text();
-    throw new Error(`Supabase 写入失败 (${upsertRes.status}): ${errText.slice(0, 120)}`);
+  if (!pushRes.ok) {
+    const errText = await pushRes.text();
+    throw new Error(`Supabase 写入失败 (${pushRes.status}): ${errText.slice(0, 120)}`);
   }
 
   return { ...merged, syncedAt: now };

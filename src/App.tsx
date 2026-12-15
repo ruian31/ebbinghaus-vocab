@@ -40,7 +40,7 @@ export function App() {
   };
 
   const handleSyncClick = () => {
-    if (settings.syncProvider === 'none') {
+    if (!sync.isConfigured) {
       setSettingsSection('sync');
       setActiveTab('settings');
       return;

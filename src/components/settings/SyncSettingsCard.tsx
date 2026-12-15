@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Cloud, Copy, Download, RefreshCw, Upload } from 'lucide-react';
+import { Check, Cloud, Copy, Download, RefreshCw, Sparkles, Upload } from 'lucide-react';
 import type { SyncProvider, UserSettings } from '../../types/vocab';
 import type { SyncStatus } from '../../hooks/useSync';
-import { SUPABASE_SETUP_SQL } from '../../lib/sync';
+import {
+  generateSyncPassphrase,
+  MIN_SYNC_KEY_LENGTH,
+  SUPABASE_SETUP_SQL,
+} from '../../lib/sync';
 import { SPRING_SNAPPY } from '../../lib/motion';
 import { SecretInput } from '../ui/Controls';
 
@@ -27,11 +31,24 @@ export function SyncSettingsCard({
   onImportJson,
 }: SyncSettingsCardProps) {
   const [copiedSql, setCopiedSql] = useState(false);
+  const [copiedPassphrase, setCopiedPassphrase] = useState(false);
 
   const handleCopySql = async () => {
     await navigator.clipboard.writeText(SUPABASE_SETUP_SQL);
     setCopiedSql(true);
     window.setTimeout(() => setCopiedSql(false), 1800);
+  };
+
+  const handleCopyPassphrase = async () => {
+    const val = settings.supabaseProfileId.trim();
+    if (!val) return;
+    await navigator.clipboard.writeText(val);
+    setCopiedPassphrase(true);
+    window.setTimeout(() => setCopiedPassphrase(false), 1800);
+  };
+
+  const handleGeneratePassphrase = () => {
+    void onUpdate({ supabaseProfileId: generateSyncPassphrase() });
   };
 
   const providers: Array<{ id: SyncProvider; label: string; hint: string }> = [
@@ -120,25 +137,45 @@ export function SyncSettingsCard({
                 placeholder="sb_publishable_... 或 eyJhbGciOiJIUzI1NiIs..."
               />
             </label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block">
-                <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">数据表名</span>
-                <input
-                  value={settings.supabaseTable}
-                  onChange={(e) => void onUpdate({ supabaseTable: e.target.value })}
-                  className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 outline-none focus:border-[var(--accent)]"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">
-                  同步标识 ID（手机电脑填同一个）
+            <div className="block">
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[12px] text-[var(--text-secondary)]">
+                  专属同步口令（至少 {MIN_SYNC_KEY_LENGTH} 位，手机电脑填同一个）
                 </span>
-                <input
-                  value={settings.supabaseProfileId}
-                  onChange={(e) => void onUpdate({ supabaseProfileId: e.target.value })}
-                  className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 outline-none focus:border-[var(--accent)]"
-                />
-              </label>
+                <div className="flex items-center gap-1.5">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.95 }}
+                    onClick={handleGeneratePassphrase}
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <Sparkles className="h-3 w-3 text-[var(--accent)]" />
+                    随机生成
+                  </motion.button>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.95 }}
+                    disabled={!settings.supabaseProfileId.trim()}
+                    onClick={() => void handleCopyPassphrase()}
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40 cursor-pointer"
+                  >
+                    {copiedPassphrase ? (
+                      <Check className="h-3 w-3 text-emerald-500" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    {copiedPassphrase ? '已复制' : '复制口令'}
+                  </motion.button>
+                </div>
+              </div>
+              <SecretInput
+                value={settings.supabaseProfileId}
+                onChange={(val) => void onUpdate({ supabaseProfileId: val })}
+                placeholder="例如：ev-xxxx-xxxx-xxxx-xxxx（仅存在本机，服务端哈希校验）"
+              />
+              <p className="mt-1.5 text-[11.5px] text-[var(--text-muted)]">
+                服务端采用防枚举哈希口令模式：无法列出任何人的同步 ID，仅持有完整口令才能读写对应进度。
+              </p>
             </div>
             <div className="flex items-center justify-between pt-1">
               <span className="text-[12px] text-[var(--text-muted)]">

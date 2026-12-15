@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ReviewLog, WordItem } from '../../types/vocab';
-import { buildSupabaseHeaders, extractSyncableWords, mergeSyncData } from '../sync';
+import {
+  buildSupabaseHeaders,
+  extractSyncableWords,
+  generateSyncPassphrase,
+  mergeSyncData,
+  MIN_SYNC_KEY_LENGTH,
+} from '../sync';
 
 function word(id: string, updatedAt: number, stage: number, deleted = false): WordItem {
   return {
@@ -76,5 +82,15 @@ describe('buildSupabaseHeaders', () => {
     const headers = buildSupabaseHeaders(jwt);
     expect(headers.apikey).toBe(jwt);
     expect(headers.Authorization).toBe(`Bearer ${jwt}`);
+  });
+});
+
+describe('generateSyncPassphrase', () => {
+  it('generates a random passphrase meeting the minimum length requirement', () => {
+    const first = generateSyncPassphrase();
+    const second = generateSyncPassphrase();
+    expect(first.length).toBeGreaterThanOrEqual(MIN_SYNC_KEY_LENGTH);
+    expect(first).toMatch(/^ev-[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+    expect(first).not.toBe(second);
   });
 });

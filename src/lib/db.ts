@@ -84,6 +84,8 @@ export async function loadSettings(): Promise<UserSettings> {
       !saved.supabaseProfileId?.trim() || saved.supabaseProfileId === 'personal-default'
         ? DEFAULT_SETTINGS.supabaseProfileId
         : saved.supabaseProfileId;
+  } else if (merged.supabaseProfileId === 'personal-default') {
+    merged.supabaseProfileId = DEFAULT_SETTINGS.supabaseProfileId;
   }
 
   return merged;

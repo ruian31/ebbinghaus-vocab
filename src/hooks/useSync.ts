@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UserSettings } from '../types/vocab';
 import { db, replaceAllData } from '../lib/db';
-import { syncWithGist, syncWithSupabase } from '../lib/sync';
+import { MIN_SYNC_KEY_LENGTH, syncWithGist, syncWithSupabase } from '../lib/sync';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
@@ -27,7 +27,11 @@ export function useSync(
 
   const isConfigured =
     (settings.syncProvider === 'supabase' &&
-      Boolean(settings.supabaseUrl.trim() && settings.supabaseAnonKey.trim())) ||
+      Boolean(
+        settings.supabaseUrl.trim() &&
+          settings.supabaseAnonKey.trim() &&
+          settings.supabaseProfileId.trim().length >= MIN_SYNC_KEY_LENGTH
+      )) ||
     (settings.syncProvider === 'gist' && Boolean(settings.gistToken.trim()));
 
   useEffect(() => {
