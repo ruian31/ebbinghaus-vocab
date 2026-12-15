@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, Check, Download, Loader2, Search, Volume2, X } from 'lucide-react';
+import { ArrowLeft, Check, Download, Lightbulb, Loader2, Search, Volume2, X } from 'lucide-react';
 import type { AccentType, DictBookMeta } from '../../types/vocab';
 import { fetchBookPreviewWords, type PreviewWordEntry } from '../../lib/dictLoader';
 import { speakWord } from '../../lib/speech';
@@ -214,6 +214,17 @@ export function BookPreviewView({
                   <p className="mt-0.5 pl-9 truncate text-[12.5px] text-[var(--text-secondary)]">
                     {item.meaning}
                   </p>
+                  {item.mnemonics.length > 0 && (
+                    <p className="mt-0.5 flex items-center gap-1 pl-9 text-[11.5px] text-amber-600/90 dark:text-amber-400/85">
+                      <Lightbulb className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{item.mnemonics[0]}</span>
+                      {item.mnemonics.length > 1 && (
+                        <span className="shrink-0 rounded bg-amber-500/12 px-1 py-0.2 text-[10px] font-mono">
+                          +{item.mnemonics.length - 1}
+                        </span>
+                      )}
+                    </p>
+                  )}
                 </div>
 
                 <motion.button

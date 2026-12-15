@@ -14,6 +14,7 @@ interface WordFormModalProps {
     meaning: string;
     example: string;
     exampleCn: string;
+    mnemonic: string;
   }) => Promise<void>;
 }
 
@@ -24,6 +25,7 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
   const [meaning, setMeaning] = useState(initial?.meaning || '');
   const [example, setExample] = useState(initial?.example || '');
   const [exampleCn, setExampleCn] = useState(initial?.exampleCn || '');
+  const [mnemonic, setMnemonic] = useState(initial?.mnemonic || '');
   const [saving, setSaving] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
@@ -38,6 +40,7 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
         meaning: meaning.trim(),
         example: example.trim(),
         exampleCn: exampleCn.trim(),
+        mnemonic: mnemonic.trim(),
       });
       onClose();
     } finally {
@@ -115,6 +118,16 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
               value={meaning}
               onChange={(e) => setMeaning(e.target.value)}
               placeholder="坚持不懈的，执着的"
+              className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--accent)]"
+            />
+          </label>
+
+          <label className="block">
+            <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">助记（词根拆分 / 联想记忆）</span>
+            <input
+              value={mnemonic}
+              onChange={(e) => setMnemonic(e.target.value)}
+              placeholder="例如 per（始终）+ sist（站立）→ 坚持不懈的"
               className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--accent)]"
             />
           </label>

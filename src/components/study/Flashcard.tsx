@@ -3,6 +3,7 @@ import { AnimatePresence, motion, type Variants } from 'motion/react';
 import { Volume2 } from 'lucide-react';
 import type { AccentType, ShortcutMap, WordItem } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
+import { MnemonicBox } from './MnemonicBox';
 
 interface FlashcardProps {
   word: WordItem;
@@ -15,6 +16,9 @@ interface FlashcardProps {
   onReveal: () => void;
   onSpeak: () => void;
   onToggleAccent: () => void;
+  onSelectMnemonicIndex: (wordId: string, nextIndex: number) => Promise<void>;
+  onAppendMnemonic: (wordId: string, text: string) => Promise<void>;
+  onEditMnemonicAt: (wordId: string, index: number, text: string) => Promise<void>;
 }
 
 const CARD_VARIANTS: Variants = {
@@ -56,12 +60,16 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     onReveal,
     onSpeak,
     onToggleAccent,
+    onSelectMnemonicIndex,
+    onAppendMnemonic,
+    onEditMnemonicAt,
   },
   ref
 ) {
   const safeShortcuts = shortcuts ?? DEFAULT_SHORTCUTS;
   const revealKey = formatKeyCode(safeShortcuts.reveal);
   const speakKey = formatKeyCode(safeShortcuts.speak);
+
   const stageBadge = word.inSessionRetry
     ? '本轮巩固'
     : word.stage === 0
@@ -79,7 +87,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
       animate="animate"
       exit="exit"
       onClick={!revealed ? onReveal : undefined}
-      className={`col-start-1 row-start-1 relative z-10 flex min-h-[296px] md:min-h-[312px] w-full flex-col rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-6 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform ${
+      className={`col-start-1 row-start-1 relative z-10 flex min-h-[328px] md:min-h-[352px] w-full flex-col rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-6 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform ${
         !revealed ? 'cursor-pointer select-none' : ''
       }`}
     >
@@ -139,8 +147,8 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
       {/* Hairline Divider */}
       <div className="my-5 h-[1px] w-full bg-[var(--border-subtle)]" />
 
-      {/* Meaning & Example Area (Fixed Min-Height to Prevent Vertical Jump) */}
-      <div className="flex flex-1 flex-col justify-center min-h-[104px]">
+      {/* Meaning, Example & Multi-Mnemonic Selector */}
+      <div className="flex flex-1 flex-col justify-center min-h-[140px]">
         <AnimatePresence mode="wait" initial={false}>
           {revealed ? (
             <motion.div
@@ -149,23 +157,31 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -3 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="space-y-2.5"
+              className="space-y-3"
             >
               <p className="text-[16px] md:text-[17px] font-medium leading-relaxed text-[var(--text-primary)]">
                 {word.meaning}
               </p>
+
               {word.example && (
-                <div className="space-y-1 pt-0.5">
-                  <p className="text-[14px] md:text-[14.5px] italic leading-relaxed text-[var(--text-secondary)]">
+                <div className="space-y-0.5">
+                  <p className="text-[13.5px] md:text-[14px] italic leading-relaxed text-[var(--text-secondary)]">
                     {word.example}
                   </p>
                   {word.exampleCn && (
-                    <p className="text-[13px] md:text-[13.5px] text-[var(--text-muted)]">
+                    <p className="text-[12.5px] md:text-[13px] text-[var(--text-muted)]">
                       （{word.exampleCn}）
                     </p>
                   )}
                 </div>
               )}
+
+              <MnemonicBox
+                word={word}
+                onSelectIndex={onSelectMnemonicIndex}
+                onAppendMnemonic={onAppendMnemonic}
+                onEditMnemonicAt={onEditMnemonicAt}
+              />
             </motion.div>
           ) : (
             <motion.div
@@ -174,7 +190,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.12 }}
-              className="flex min-h-[92px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]/60 py-4 text-center"
+              className="flex min-h-[118px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]/60 py-4 text-center"
             >
               <span className="text-[14px] font-medium text-[var(--text-secondary)]">
                 先回想词义，点击卡片或按 {revealKey} 翻开

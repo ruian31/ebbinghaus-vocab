@@ -5,6 +5,7 @@ import { BookMarked, Edit2, Plus, Search, Trash2, Upload, Volume2 } from 'lucide
 import type { AccentType, WordItem, WordStatus } from '../types/vocab';
 import { db } from '../lib/db';
 import { isWordInBook } from '../lib/dictLoader';
+import { editActiveMnemonicOnWord } from '../lib/mnemonics';
 import { estimateRetention } from '../lib/ebbinghaus';
 import { speakWord } from '../lib/speech';
 import { SPRING_SNAPPY } from '../lib/motion';
@@ -71,10 +72,21 @@ export function VocabPage({
     meaning: string;
     example: string;
     exampleCn: string;
+    mnemonic: string;
   }) => {
     const now = Date.now();
     if (editingWord) {
-      await db.words.put({ ...editingWord, ...data, updatedAt: now });
+      const withMnemonic = editActiveMnemonicOnWord(editingWord, data.mnemonic, now);
+      await db.words.put({
+        ...withMnemonic,
+        word: data.word,
+        phonetic: data.phonetic,
+        pos: data.pos,
+        meaning: data.meaning,
+        example: data.example,
+        exampleCn: data.exampleCn,
+        updatedAt: now,
+      });
       setEditingWord(null);
       return;
     }
@@ -83,6 +95,8 @@ export function VocabPage({
     await db.words.put({
       id,
       ...data,
+      mnemonics: data.mnemonic ? [data.mnemonic] : [],
+      activeMnemonicIndex: 0,
       bookIds: Array.from(new Set(targetBooks)),
       stage: 0,
       ease: 1.0,

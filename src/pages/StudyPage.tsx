@@ -38,6 +38,9 @@ export function StudyPage({
     remainingNewAvailable,
     handleReveal,
     handleRate,
+    handleSelectMnemonicIndex,
+    handleAppendMnemonic,
+    handleEditMnemonicAt,
     loadMoreNewWords,
     handlePostponeOverdue,
   } = session;
@@ -76,8 +79,8 @@ export function StudyPage({
 
   return (
     <div className="flex min-h-full flex-col">
-      {/* Desktop Top Status Header (matches reference image) */}
-      <header className="hidden md:flex h-[58px] shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-md px-7">
+      {/* Desktop Top Status Header */}
+      <header className="hidden md:flex h-[58px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-md px-7">
         <div className="flex items-center gap-3 min-w-0">
           <span className="truncate text-[14.5px] font-semibold text-[var(--text-primary)]">
             {headerStageTitle}
@@ -93,12 +96,12 @@ export function StudyPage({
             <ChevronDown className="h-3 w-3 opacity-70" />
           </button>
         </div>
-        <div className="flex items-center gap-2.5 text-[12.5px]">
-          <span className="rounded-lg bg-[var(--bg-subtle)] px-3 py-1 font-medium text-[var(--text-secondary)]">
+        <div className="flex shrink-0 items-center gap-2.5 text-[12.5px]">
+          <span className="whitespace-nowrap rounded-lg bg-[var(--bg-subtle)] px-3 py-1 font-medium text-[var(--text-secondary)]">
             今日复习 <strong className="text-[var(--text-primary)]">{completedCount} / {totalSessionPlanned}</strong>
           </span>
           {currentWord && currentWord.status !== 'new' && (
-            <span className="rounded-lg bg-[var(--bg-subtle)] px-3 py-1 font-medium text-[var(--text-secondary)]">
+            <span className="whitespace-nowrap rounded-lg bg-[var(--bg-subtle)] px-3 py-1 font-medium text-[var(--text-secondary)]">
               估算保持率 <strong className="text-[var(--text-primary)]">{retention}%</strong>
             </span>
           )}
@@ -117,6 +120,7 @@ export function StudyPage({
           <span className="max-w-[200px] truncate">{activeBookName}</span>
           <ChevronDown className="h-3 w-3 opacity-65" />
         </button>
+
         {/* Subtle Floating Feedback Toast */}
         <AnimatePresence>
           {toast && (
@@ -142,7 +146,7 @@ export function StudyPage({
         <div className="w-full max-w-[580px] space-y-5 md:space-y-6">
           {currentWord ? (
             <>
-              <div className="grid w-full min-h-[296px] md:min-h-[312px]">
+              <div className="grid w-full min-h-[328px] md:min-h-[352px]">
                 <AnimatePresence mode="wait" custom={exitDirection} initial={false}>
                   <Flashcard
                     key={currentWord.id}
@@ -156,6 +160,9 @@ export function StudyPage({
                     onReveal={handleReveal}
                     onSpeak={handleSpeak}
                     onToggleAccent={handleToggleAccent}
+                    onSelectMnemonicIndex={handleSelectMnemonicIndex}
+                    onAppendMnemonic={handleAppendMnemonic}
+                    onEditMnemonicAt={handleEditMnemonicAt}
                   />
                 </AnimatePresence>
               </div>
