@@ -292,45 +292,45 @@ export function SyncSettingsCard({
       {/* Quiet Single-Line Footer: Alternative Mode Link + Advanced Backend Disclosure */}
       <div className="border-t border-[var(--border-subtle)] pt-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--text-muted)]">
-          <div>
+          <div className="flex items-center">
             {settings.syncProvider === 'supabase' && authMode === 'account' && !auth.user && (
               <button
                 type="button"
                 onClick={() => void onUpdate({ supabaseAuthMode: 'passphrase' })}
-                className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 py-0.5 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
               >
-                <KeyRound className="h-3.5 w-3.5" />
-                不想注册？改用专属口令同步
+                <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-trim">不想注册？改用专属口令同步</span>
               </button>
             )}
             {settings.syncProvider === 'supabase' && authMode === 'account' && auth.user && (
               <button
                 type="button"
                 onClick={() => void onUpdate({ supabaseAuthMode: 'passphrase' })}
-                className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 py-0.5 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
               >
-                <KeyRound className="h-3.5 w-3.5" />
-                切换到口令同步模式
+                <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-trim">切换到口令同步模式</span>
               </button>
             )}
             {settings.syncProvider === 'supabase' && authMode === 'passphrase' && (
               <button
                 type="button"
                 onClick={() => void onUpdate({ supabaseAuthMode: 'account' })}
-                className="inline-flex items-center gap-1.5 text-[var(--accent)] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1.5 py-0.5 text-[var(--accent)] hover:underline cursor-pointer"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                返回用户名登录（推荐）
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-trim">返回用户名登录（推荐）</span>
               </button>
             )}
             {settings.syncProvider === 'gist' && (
               <button
                 type="button"
                 onClick={() => void onUpdate({ syncProvider: 'supabase' })}
-                className="inline-flex items-center gap-1.5 text-[var(--accent)] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1.5 py-0.5 text-[var(--accent)] hover:underline cursor-pointer"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                切回默认云端同步
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-trim">切回默认云端同步</span>
               </button>
             )}
           </div>
@@ -338,12 +338,12 @@ export function SyncSettingsCard({
           <button
             type="button"
             onClick={() => setShowAdvanced((v) => !v)}
-            className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 py-0.5 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
           >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            自定义同步后端（高级）
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+            <span className="text-trim">自定义同步后端（高级）</span>
             <ChevronDown
-              className={`h-3.5 w-3.5 transition-transform duration-200 ${
+              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
                 showAdvanced ? 'rotate-180' : ''
               }`}
             />

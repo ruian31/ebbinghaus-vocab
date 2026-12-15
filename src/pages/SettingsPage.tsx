@@ -223,8 +223,8 @@ export function SettingsPage({
 
             <section className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 md:p-6 shadow-[var(--card-shadow)] space-y-4">
               <h3 className="flex items-center gap-2 text-[15px] font-semibold text-[var(--text-primary)]">
-                <HardDrive className="h-4 w-4 text-[var(--text-secondary)]" />
-                本地数据管理
+                <HardDrive className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
+                <span className="text-trim">本地数据管理</span>
               </h3>
 
               {/* Backup / Restore Row */}
@@ -244,15 +244,15 @@ export function SettingsPage({
                     onClick={() => void handleExportJson()}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
-                    <Download className="h-3.5 w-3.5" />
-                    导出 JSON
+                    <Download className="h-3.5 w-3.5 shrink-0" />
+                    <span className="text-trim">导出 JSON</span>
                   </motion.button>
                   <motion.label
                     whileTap={{ scale: 0.96 }}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
-                    <Upload className="h-3.5 w-3.5" />
-                    恢复 JSON
+                    <Upload className="h-3.5 w-3.5 shrink-0" />
+                    <span className="text-trim">恢复 JSON</span>
                     <input
                       type="file"
                       accept=".json"
@@ -283,8 +283,8 @@ export function SettingsPage({
                   onClick={() => setShowResetConfirm(true)}
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-[12.5px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/16 cursor-pointer"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  重置进度
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                  <span className="text-trim">重置进度</span>
                 </motion.button>
               </div>
             </section>

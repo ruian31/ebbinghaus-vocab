@@ -77,16 +77,16 @@ export function AccountAuthPanel({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[16px] font-semibold text-white shadow-xs">
-              {initial}
+              <span className="text-trim">{initial}</span>
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="truncate text-[16px] font-semibold tracking-tight text-[var(--text-primary)]">
                   {auth.displayName}
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  自动同步
+                  <span className="text-trim">自动同步</span>
                 </span>
               </div>
               <p className="mt-0.5 text-[12.5px] text-[var(--text-muted)]">{statusLine}</p>
@@ -102,9 +102,9 @@ export function AccountAuthPanel({
               className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-[13px] font-medium text-white hover:opacity-92 disabled:opacity-55 cursor-pointer"
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                className={`h-3.5 w-3.5 shrink-0 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
               />
-              {syncStatus === 'syncing' ? '同步中...' : '立即同步'}
+              <span className="text-trim">{syncStatus === 'syncing' ? '同步中...' : '立即同步'}</span>
             </motion.button>
             <motion.button
               type="button"
@@ -113,8 +113,8 @@ export function AccountAuthPanel({
               onClick={() => void auth.signOut()}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
             >
-              <LogOut className="h-3.5 w-3.5" />
-              退出
+              <LogOut className="h-3.5 w-3.5 shrink-0" />
+              <span className="text-trim">退出</span>
             </motion.button>
           </div>
         </div>
@@ -189,17 +189,19 @@ export function AccountAuthPanel({
           className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-[13.5px] font-medium text-white shadow-xs hover:opacity-92 disabled:opacity-50 cursor-pointer"
         >
           {mode === 'login' ? (
-            <LogIn className="h-4 w-4" />
+            <LogIn className="h-4 w-4 shrink-0" />
           ) : (
-            <UserPlus className="h-4 w-4" />
+            <UserPlus className="h-4 w-4 shrink-0" />
           )}
-          {auth.submitting
-            ? mode === 'login'
-              ? '登录中...'
-              : '注册中...'
-            : mode === 'login'
-            ? '登录并同步'
-            : '注册并登录'}
+          <span className="text-trim">
+            {auth.submitting
+              ? mode === 'login'
+                ? '登录中...'
+                : '注册中...'
+              : mode === 'login'
+              ? '登录并同步'
+              : '注册并登录'}
+          </span>
         </motion.button>
       </div>
 
