@@ -254,7 +254,9 @@ export function useSync(
 
   const providerLabel =
     settings.syncProvider === 'supabase'
-      ? 'Supabase'
+      ? settings.developerMode
+        ? 'Supabase'
+        : '云端'
       : settings.syncProvider === 'gist'
       ? 'GitHub Gist'
       : '本地离线';

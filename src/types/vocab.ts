@@ -99,6 +99,8 @@ export interface UserSettings {
   shortcuts: ShortcutMap;
   syncProvider: SyncProvider;
   supabaseAuthMode: SupabaseAuthMode;
+  /** 开发者模式：关闭时隐藏后端切换、URL/Key 与建表 SQL，防止普通用户误改 */
+  developerMode: boolean;
   supabaseUrl: string;
   supabaseAnonKey: string;
   supabaseTable: string;

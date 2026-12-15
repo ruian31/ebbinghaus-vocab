@@ -44,7 +44,7 @@ const ENV_SUPABASE_KEY = (
 ).trim();
 const ENV_SUPABASE_TABLE = (envMeta?.VITE_SUPABASE_TABLE ?? '').trim() || 'ebbinghaus_sync';
 const ENV_SUPABASE_PROFILE_ID = (envMeta?.VITE_SUPABASE_PROFILE_ID ?? '').trim();
-const HAS_ENV_SUPABASE = Boolean(ENV_SUPABASE_URL && ENV_SUPABASE_KEY);
+export const HAS_ENV_SUPABASE = Boolean(ENV_SUPABASE_URL && ENV_SUPABASE_KEY);
 
 export const DEFAULT_SETTINGS: UserSettings = {
   dailyNewLimit: 20,
@@ -59,6 +59,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   shortcuts: { ...DEFAULT_SHORTCUTS },
   syncProvider: HAS_ENV_SUPABASE ? 'supabase' : 'none',
   supabaseAuthMode: 'account',
+  developerMode: false,
   supabaseUrl: ENV_SUPABASE_URL,
   supabaseAnonKey: ENV_SUPABASE_KEY,
   supabaseTable: ENV_SUPABASE_TABLE,

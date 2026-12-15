@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
-import { LogIn, LogOut, RefreshCw, UserPlus } from 'lucide-react';
+import { CheckCircle2, Clock, LogIn, LogOut, RefreshCw, ShieldCheck, UserPlus } from 'lucide-react';
 import type { SupabaseAuthState } from '../../hooks/useSupabaseAuth';
 import type { SyncStatus } from '../../hooks/useSync';
 import { SecretInput } from '../ui/Controls';
@@ -25,9 +25,9 @@ function formatSyncTime(ts: number): string {
     d.getMonth() === today.getMonth() &&
     d.getDate() === today.getDate()
   ) {
-    return `今日 ${hh}:${mm} 已同步`;
+    return `今日 ${hh}:${mm}`;
   }
-  return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm} 已同步`;
+  return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`;
 }
 
 export function AccountAuthPanel({
@@ -54,26 +54,26 @@ export function AccountAuthPanel({
 
   if (auth.loading) {
     return (
-      <div className="py-6 text-center text-[13px] text-[var(--text-muted)]">
+      <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--text-muted)]">
         正在检查登录状态...
       </div>
     );
   }
 
-  // 已登录：清爽的一行账号状态条 + 立即同步 / 退出登录
+  // 已登录：上半区账号操作条 + 下半区同步概览信息条（与口令/登录表单保持等高，切换零跳动）
   if (auth.user) {
     const initial = (auth.displayName || 'U').slice(0, 1).toUpperCase();
-    const statusLine =
+    const syncStateText =
       syncStatus === 'syncing'
         ? '正在与云端同步...'
         : syncStatus === 'error'
-        ? '同步遇到异常，可点击右侧重试'
+        ? '同步遇到异常，可点右上角重试'
         : lastSyncedAt
-        ? `${formatSyncTime(lastSyncedAt)} · 手机电脑自动互通`
-        : '自动同步已开启 · 背词停顿 4 秒自动上传';
+        ? `上次同步：${formatSyncTime(lastSyncedAt)}`
+        : '已就绪，等待首次同步';
 
     return (
-      <div className="space-y-3">
+      <div className="flex flex-1 flex-col justify-between gap-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[16px] font-semibold text-white shadow-xs">
@@ -89,7 +89,9 @@ export function AccountAuthPanel({
                   <span className="text-trim">自动同步</span>
                 </span>
               </div>
-              <p className="mt-0.5 text-[12.5px] text-[var(--text-muted)]">{statusLine}</p>
+              <p className="mt-0.5 text-[12.5px] text-[var(--text-muted)]">
+                手机和电脑登录同一用户名即可实时互通学习进度
+              </p>
             </div>
           </div>
 
@@ -119,10 +121,29 @@ export function AccountAuthPanel({
           </div>
         </div>
 
-        {auth.notice && (
-          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2 text-[12.5px] text-emerald-700 dark:text-emerald-300">
-            {auth.notice}
+        {/* Clean Sync Status Strip — balanced height & clear feedback */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55 px-4 py-3 text-[12.5px]">
+          <div className="flex items-center gap-2 text-[var(--text-secondary)]">
+            <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+            <span className="truncate py-[2px] text-trim">{syncStateText}</span>
           </div>
+          <div className="flex items-center gap-2 text-[var(--text-secondary)]">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+            <span className="truncate py-[2px] text-trim">
+              停顿 4 秒或切后台自动上传 · 仅本人可见
+            </span>
+          </div>
+        </div>
+
+        {auth.notice ? (
+          <div className="flex items-center gap-1.5 text-[12px] text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            <span className="text-trim">{auth.notice}</span>
+          </div>
+        ) : (
+          <p className="text-[12px] text-[var(--text-muted)]">
+            本地优先存储，断网也能正常背词，恢复联网后自动补传
+          </p>
         )}
       </div>
     );
@@ -130,7 +151,7 @@ export function AccountAuthPanel({
 
   // 未登录：极简无套娃表单，单一明确主按钮 + 轻文字切换注册
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+    <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col justify-between gap-4">
       <div>
         <h3 className="text-[16px] font-semibold tracking-tight text-[var(--text-primary)]">
           {mode === 'login' ? '登录以开启多端自动同步' : '注册新用户名'}
@@ -170,7 +191,7 @@ export function AccountAuthPanel({
         </label>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => {

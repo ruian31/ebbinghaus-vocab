@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Cloud, Download, HardDrive, Keyboard, RotateCcw, Sliders, Upload } from 'lucide-react';
+import { Cloud, Code2, Download, HardDrive, Keyboard, RotateCcw, Sliders, Upload } from 'lucide-react';
 import type { SyncPayload, UserSettings } from '../types/vocab';
 import type { SyncStatus } from '../hooks/useSync';
 import type { SupabaseAuthState } from '../hooks/useSupabaseAuth';
@@ -8,6 +8,7 @@ import { db, replaceAllData, resetLearningProgress } from '../lib/db';
 import { mergeSyncData } from '../lib/sync';
 import { SPRING_SNAPPY } from '../lib/motion';
 import { SyncSettingsCard } from '../components/settings/SyncSettingsCard';
+import { DeveloperSyncCard } from '../components/settings/DeveloperSyncCard';
 import { PlanSettingsCard } from '../components/settings/PlanSettingsCard';
 import { ShortcutSettingsCard } from '../components/settings/ShortcutSettingsCard';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -57,6 +58,7 @@ export function SettingsPage({
 }: SettingsPageProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [showDevConfirm, setShowDevConfirm] = useState(false);
   const prevIndexRef = useRef(SECTION_INDEX[section]);
   const [slideDir, setSlideDir] = useState<1 | -1>(1);
 
@@ -288,6 +290,26 @@ export function SettingsPage({
                 </motion.button>
               </div>
             </section>
+
+            {/* Developer Mode Separation: hidden behind explicit opt-in confirmation */}
+            {settings.developerMode ? (
+              <DeveloperSyncCard
+                settings={settings}
+                onUpdate={onUpdateSettings}
+                onNotice={flashNotice}
+              />
+            ) : (
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowDevConfirm(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] text-[var(--text-muted)]/75 hover:text-[var(--text-secondary)] transition-colors cursor-pointer"
+                >
+                  <Code2 className="h-3.5 w-3.5 shrink-0" />
+                  <span className="text-trim">开发者模式</span>
+                </button>
+              </div>
+            )}
           </>
         )}
       </motion.div>
@@ -301,6 +323,19 @@ export function SettingsPage({
             danger
             onCancel={() => setShowResetConfirm(false)}
             onConfirm={() => void handleConfirmReset()}
+          />
+        )}
+        {showDevConfirm && (
+          <ConfirmDialog
+            title="开启开发者模式？"
+            description="开发者模式仅用于自建 Supabase 服务器、切换 GitHub Gist 或复制建表 SQL。普通用户无需开启，以免误改配置导致同步中断（即使改乱也可随时一键恢复默认服务器）。"
+            confirmLabel="我是开发者，确认开启"
+            onCancel={() => setShowDevConfirm(false)}
+            onConfirm={async () => {
+              setShowDevConfirm(false);
+              await onUpdateSettings({ developerMode: true });
+              flashNotice('已开启开发者模式');
+            }}
           />
         )}
       </AnimatePresence>
