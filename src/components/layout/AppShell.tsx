@@ -139,7 +139,7 @@ export function AppShell({
                 )}
               </span>
               <span className="truncate py-[2px] text-trim">
-                {accountName || '未登录（点此登录）'}
+                {accountName || '点击登录'}
               </span>
             </button>
             <motion.button
