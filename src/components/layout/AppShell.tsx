@@ -8,6 +8,7 @@ import {
   RotateCw,
   Settings,
   Sun,
+  User,
 } from 'lucide-react';
 import type { TabKey, ThemeMode } from '../../types/vocab';
 import type { SyncStatus } from '../../hooks/useSync';
@@ -19,7 +20,9 @@ interface AppShellProps {
   progressPercent: number;
   syncStatus: SyncStatus;
   providerLabel: string;
+  accountName?: string;
   onSyncClick: () => void;
+  onAccountClick: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
   children: ReactNode;
@@ -43,7 +46,9 @@ export function AppShell({
   progressPercent,
   syncStatus,
   providerLabel,
+  accountName,
   onSyncClick,
+  onAccountClick,
   theme,
   onToggleTheme,
   children,
@@ -119,15 +124,31 @@ export function AppShell({
             <span className="truncate">{statusText}</span>
           </button>
 
-          <div className="flex items-center justify-between px-1.5">
-            <span className="text-[12px] text-[var(--text-muted)]">个人离线优先版</span>
+          <div className="flex items-center justify-between gap-2 px-1">
+            <button
+              type="button"
+              onClick={onAccountClick}
+              title={accountName ? `当前用户：${accountName}` : '点击登录用户名开启云同步'}
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1 py-1 text-left text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--text-secondary)]">
+                {accountName ? (
+                  accountName.slice(0, 1).toUpperCase()
+                ) : (
+                  <User className="h-3.5 w-3.5" />
+                )}
+              </span>
+              <span className="truncate py-[2px] text-trim">
+                {accountName || '未登录（点此登录）'}
+              </span>
+            </button>
             <motion.button
               type="button"
               whileTap={{ scale: 0.92 }}
               onClick={onToggleTheme}
               aria-label="切换深浅色主题"
               title={isDark ? '切换到浅色模式' : '切换到深色模式'}
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </motion.button>

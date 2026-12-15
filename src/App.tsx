@@ -4,6 +4,7 @@ import type { TabKey } from './types/vocab';
 import { ensureInitialized } from './lib/db';
 import { useSettings } from './hooks/useSettings';
 import { useTheme } from './hooks/useTheme';
+import { useSupabaseAuth } from './hooks/useSupabaseAuth';
 import { useSync } from './hooks/useSync';
 import { useStudySession } from './hooks/useStudySession';
 import { useDictCatalog } from './hooks/useDictCatalog';
@@ -29,8 +30,14 @@ export function App() {
 
   const session = useStudySession(settings);
   const dict = useDictCatalog(settings, updateSettings);
+  const auth = useSupabaseAuth(
+    settings.supabaseUrl,
+    settings.supabaseAnonKey,
+    settings.syncProvider === 'supabase'
+  );
   const sync = useSync(settings, updateSettings, {
-    autoSyncReady: ready && settingsLoaded,
+    autoSyncReady: ready && settingsLoaded && !auth.loading,
+    authSession: auth.session,
     onSynced: session.refreshQueue,
   });
 
@@ -39,10 +46,14 @@ export function App() {
     void updateSettings({ theme: next });
   };
 
+  const handleOpenSyncSettings = () => {
+    setSettingsSection('sync');
+    setActiveTab('settings');
+  };
+
   const handleSyncClick = () => {
     if (!sync.isConfigured) {
-      setSettingsSection('sync');
-      setActiveTab('settings');
+      handleOpenSyncSettings();
       return;
     }
     void sync.triggerSync();
@@ -64,7 +75,9 @@ export function App() {
         progressPercent={session.progressPercent}
         syncStatus={sync.status}
         providerLabel={sync.providerLabel}
+        accountName={auth.displayName || undefined}
         onSyncClick={handleSyncClick}
+        onAccountClick={handleOpenSyncSettings}
         theme={settings.theme}
         onToggleTheme={handleToggleTheme}
       >
@@ -97,6 +110,7 @@ export function App() {
           {activeTab === 'settings' && (
             <SettingsPage
               settings={settings}
+              auth={auth}
               section={settingsSection}
               onSectionChange={setSettingsSection}
               syncStatus={sync.status}

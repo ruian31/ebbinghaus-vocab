@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import type { UserSettings } from '../types/vocab';
 import { db, mergeAndCommitSyncedData, subscribeLocalDataChanged } from '../lib/db';
-import { MIN_SYNC_KEY_LENGTH, syncWithGist, syncWithSupabase } from '../lib/sync';
+import { getSupabaseClient } from '../lib/supabaseClient';
+import {
+  MIN_SYNC_KEY_LENGTH,
+  syncWithGist,
+  syncWithSupabase,
+  syncWithSupabaseAccount,
+} from '../lib/sync';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 type SyncMode = 'manual' | 'startup' | 'auto-push' | 'resume';
@@ -12,6 +19,8 @@ const RESUME_PULL_COOLDOWN_MS = 30_000;
 interface UseSyncOptions {
   /** 应用与设置均初始化完成后，启动时自动静默同步一次 */
   autoSyncReady?: boolean;
+  /** Supabase 用户名登录会话（仅 account 模式使用） */
+  authSession?: Session | null;
   /** 同步写入本地数据库后回调（用于刷新学习队列等视图） */
   onSynced?: () => void;
 }
@@ -21,11 +30,14 @@ export function useSync(
   updateSettings: (partial: Partial<UserSettings>) => Promise<UserSettings>,
   options?: UseSyncOptions
 ) {
+  const authSession = options?.authSession ?? null;
+  const authMode = settings.supabaseAuthMode || 'account';
+
   const [status, setStatus] = useState<SyncStatus>(
     settings.syncProvider !== 'none' && settings.lastSyncedAt ? 'synced' : 'idle'
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const autoSyncedRef = useRef(false);
+  const autoSyncedKeyRef = useRef<string | null>(null);
   const inFlightRef = useRef(false);
   const pendingResyncRef = useRef(false);
   const dirtyRef = useRef(false);
@@ -34,23 +46,28 @@ export function useSync(
   const onSyncedRef = useRef(options?.onSynced);
   onSyncedRef.current = options?.onSynced;
 
+  const hasSupabaseEndpoint = Boolean(
+    settings.supabaseUrl.trim() && settings.supabaseAnonKey.trim()
+  );
+
   const isConfigured =
     (settings.syncProvider === 'supabase' &&
-      Boolean(
-        settings.supabaseUrl.trim() &&
-          settings.supabaseAnonKey.trim() &&
-          settings.supabaseProfileId.trim().length >= MIN_SYNC_KEY_LENGTH
-      )) ||
+      hasSupabaseEndpoint &&
+      (authMode === 'account'
+        ? Boolean(authSession?.access_token && authSession?.user?.id)
+        : settings.supabaseProfileId.trim().length >= MIN_SYNC_KEY_LENGTH)) ||
     (settings.syncProvider === 'gist' && Boolean(settings.gistToken.trim()));
 
   useEffect(() => {
     if (settings.lastSyncedAt && settings.lastSyncedAt > lastCompletedAtRef.current) {
       lastCompletedAtRef.current = settings.lastSyncedAt;
     }
-    if (status === 'idle' && settings.syncProvider !== 'none' && settings.lastSyncedAt) {
+    if (status === 'idle' && isConfigured && settings.lastSyncedAt) {
       setStatus('synced');
+    } else if (!isConfigured && status === 'synced') {
+      setStatus('idle');
     }
-  }, [settings.syncProvider, settings.lastSyncedAt, status]);
+  }, [isConfigured, settings.lastSyncedAt, status]);
 
   const runSync = useCallback(
     async (mode: SyncMode): Promise<boolean> => {
@@ -91,10 +108,31 @@ export function useSync(
         ]);
 
         if (settings.syncProvider === 'supabase') {
-          const res = await syncWithSupabase(settings, { words, reviewLogs });
-          await mergeAndCommitSyncedData(res.words, res.reviewLogs);
-          await updateSettings({ lastSyncedAt: res.syncedAt });
-          lastCompletedAtRef.current = res.syncedAt;
+          if (authMode === 'account') {
+            const client = getSupabaseClient(settings.supabaseUrl, settings.supabaseAnonKey);
+            const latestSession = client
+              ? (await client.auth.getSession()).data.session ?? authSession
+              : authSession;
+            if (!latestSession?.access_token || !latestSession.user?.id) {
+              throw new Error('请先在「设置 → 同步与数据」登录用户名后再同步');
+            }
+            const res = await syncWithSupabaseAccount(
+              settings,
+              { words, reviewLogs },
+              {
+                accessToken: latestSession.access_token,
+                userId: latestSession.user.id,
+              }
+            );
+            await mergeAndCommitSyncedData(res.words, res.reviewLogs);
+            await updateSettings({ lastSyncedAt: res.syncedAt });
+            lastCompletedAtRef.current = res.syncedAt;
+          } else {
+            const res = await syncWithSupabase(settings, { words, reviewLogs });
+            await mergeAndCommitSyncedData(res.words, res.reviewLogs);
+            await updateSettings({ lastSyncedAt: res.syncedAt });
+            lastCompletedAtRef.current = res.syncedAt;
+          }
         } else if (settings.syncProvider === 'gist') {
           const res = await syncWithGist(settings, { words, reviewLogs });
           await mergeAndCommitSyncedData(res.words, res.reviewLogs);
@@ -127,17 +165,31 @@ export function useSync(
 
       return ok;
     },
-    [settings, isConfigured, updateSettings]
+    [settings, authMode, authSession, isConfigured, updateSettings]
   );
 
   const triggerSync = useCallback(() => runSync('manual'), [runSync]);
 
-  // 1. 启动后自动同步一次，保证手机/电脑打开即自动拉取最新学习进度
+  // 1. 启动完成或刚完成用户名登录时，自动静默同步一次
+  const syncIdentityKey =
+    settings.syncProvider === 'supabase'
+      ? authMode === 'account'
+        ? authSession?.user?.id
+          ? `account:${authSession.user.id}`
+          : null
+        : settings.supabaseProfileId.trim().length >= MIN_SYNC_KEY_LENGTH
+        ? `passphrase:${settings.supabaseProfileId.trim()}`
+        : null
+      : settings.syncProvider === 'gist' && settings.gistToken.trim()
+      ? `gist:${settings.gistId || 'new'}`
+      : null;
+
   useEffect(() => {
-    if (!options?.autoSyncReady || !isConfigured || autoSyncedRef.current) return;
-    autoSyncedRef.current = true;
+    if (!options?.autoSyncReady || !isConfigured || !syncIdentityKey) return;
+    if (autoSyncedKeyRef.current === syncIdentityKey) return;
+    autoSyncedKeyRef.current = syncIdentityKey;
     void runSync('startup');
-  }, [options?.autoSyncReady, isConfigured, runSync]);
+  }, [options?.autoSyncReady, isConfigured, syncIdentityKey, runSync]);
 
   // 2. 背词、改助记、编辑词库后：4 秒防抖自动静默上传；本轮背完最后一个词时立即上传
   useEffect(() => {

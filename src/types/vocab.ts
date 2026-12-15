@@ -8,6 +8,8 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 
 export type SyncProvider = 'none' | 'supabase' | 'gist';
 
+export type SupabaseAuthMode = 'account' | 'passphrase';
+
 export type IntervalPresetId = 'standard' | 'relaxed' | 'intensive' | 'custom';
 
 export type TabKey = 'study' | 'vocab' | 'stats' | 'settings';
@@ -96,6 +98,7 @@ export interface UserSettings {
   /** 桌面端自定义快捷键映射（使用 KeyboardEvent.code） */
   shortcuts: ShortcutMap;
   syncProvider: SyncProvider;
+  supabaseAuthMode: SupabaseAuthMode;
   supabaseUrl: string;
   supabaseAnonKey: string;
   supabaseTable: string;

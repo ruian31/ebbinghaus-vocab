@@ -109,6 +109,12 @@ export async function loadSettings(): Promise<UserSettings> {
     merged.supabaseProfileId = DEFAULT_SETTINGS.supabaseProfileId;
   }
 
+  // 老用户如果之前已保存 >=12 位同步口令且未显式选过模式，默认延续口令模式不打断使用
+  if (!saved.supabaseAuthMode) {
+    merged.supabaseAuthMode =
+      merged.supabaseProfileId.trim().length >= 12 ? 'passphrase' : 'account';
+  }
+
   return merged;
 }
 

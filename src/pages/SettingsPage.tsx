@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Cloud, Keyboard, RotateCcw, Sliders } from 'lucide-react';
 import type { SyncPayload, UserSettings } from '../types/vocab';
 import type { SyncStatus } from '../hooks/useSync';
+import type { SupabaseAuthState } from '../hooks/useSupabaseAuth';
 import { db, replaceAllData, resetLearningProgress } from '../lib/db';
 import { mergeSyncData } from '../lib/sync';
 import { SPRING_SNAPPY } from '../lib/motion';
@@ -15,6 +16,7 @@ export type SettingsSection = 'plan' | 'shortcuts' | 'sync';
 
 interface SettingsPageProps {
   settings: UserSettings;
+  auth: SupabaseAuthState;
   section: SettingsSection;
   onSectionChange: (section: SettingsSection) => void;
   syncStatus: SyncStatus;
@@ -43,6 +45,7 @@ const SECTION_INDEX: Record<SettingsSection, number> = {
 
 export function SettingsPage({
   settings,
+  auth,
   section,
   onSectionChange,
   syncStatus,
@@ -211,6 +214,7 @@ export function SettingsPage({
           <>
             <SyncSettingsCard
               settings={settings}
+              auth={auth}
               syncStatus={syncStatus}
               errorMessage={syncError}
               onUpdate={onUpdateSettings}

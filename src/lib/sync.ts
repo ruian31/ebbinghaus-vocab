@@ -87,7 +87,25 @@ export function generateSyncPassphrase(): string {
   return `ev-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}-${chars.slice(8, 12).join('')}-${chars.slice(12, 16).join('')}`;
 }
 
-export const SUPABASE_SETUP_SQL = `-- 在 Supabase Dashboard -> SQL Editor 运行一次即可（防枚举口令同步模式）：
+export const SUPABASE_SETUP_SQL = `-- 在 Supabase Dashboard -> SQL Editor 运行一次即可（同时支持用户名登录与口令同步）：
+create table if not exists public.ebbinghaus_user_sync (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  payload jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.ebbinghaus_user_sync enable row level security;
+revoke all on table public.ebbinghaus_user_sync from anon, public;
+grant usage on schema public to authenticated;
+grant select, insert, update on table public.ebbinghaus_user_sync to authenticated;
+create policy "ebbinghaus_user_sync_select_own" on public.ebbinghaus_user_sync
+  for select to authenticated using ((select auth.uid()) = user_id);
+create policy "ebbinghaus_user_sync_insert_own" on public.ebbinghaus_user_sync
+  for insert to authenticated with check ((select auth.uid()) = user_id and pg_catalog.pg_column_size(payload) <= 5242880);
+create policy "ebbinghaus_user_sync_update_own" on public.ebbinghaus_user_sync
+  for update to authenticated using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id and pg_catalog.pg_column_size(payload) <= 5242880);
+
+-- 可选：防枚举口令同步模式（免注册）
 create table if not exists public.ebbinghaus_sync (
   id text primary key,
   payload jsonb not null,
@@ -234,6 +252,85 @@ export async function syncWithSupabase(
   if (!pushRes.ok) {
     const errText = await pushRes.text();
     throw new Error(`Supabase 写入失败 (${pushRes.status}): ${errText.slice(0, 120)}`);
+  }
+
+  return { ...merged, syncedAt: now };
+}
+
+/**
+ * 通过 Supabase Auth 登录会话双向同步（严格基于 auth.uid() RLS，每人仅读写自己的一行数据）
+ */
+export async function syncWithSupabaseAccount(
+  settings: UserSettings,
+  localData: { words: WordItem[]; reviewLogs: ReviewLog[] },
+  auth: { accessToken: string; userId: string }
+): Promise<{ words: WordItem[]; reviewLogs: ReviewLog[]; syncedAt: number }> {
+  const baseUrl = normalizeBaseUrl(settings.supabaseUrl);
+  const apiKey = settings.supabaseAnonKey.trim();
+
+  if (!baseUrl || !apiKey) {
+    throw new Error('请先填写 Supabase Project URL 和 Publishable / Anon Key');
+  }
+  if (!auth.accessToken || !auth.userId) {
+    throw new Error('请先登录用户名后再同步云端数据');
+  }
+
+  const headers: Record<string, string> = {
+    apikey: apiKey,
+    Authorization: `Bearer ${auth.accessToken}`,
+    'Content-Type': 'application/json',
+  };
+
+  // 1. 拉取当前登录用户专属记录
+  const getRes = await fetch(
+    `${baseUrl}/rest/v1/ebbinghaus_user_sync?user_id=eq.${encodeURIComponent(auth.userId)}&select=payload`,
+    { headers }
+  );
+  if (!getRes.ok) {
+    const errText = await getRes.text();
+    throw new Error(`Supabase 账号读取失败 (${getRes.status}): ${errText.slice(0, 120)}`);
+  }
+
+  const rows = (await getRes.json()) as Array<{ payload?: SyncPayload }>;
+  const remotePayload = rows[0]?.payload;
+  const merged =
+    remotePayload && typeof remotePayload === 'object'
+      ? mergeSyncData(localData, {
+          words: remotePayload.words || [],
+          reviewLogs: remotePayload.reviewLogs || [],
+        })
+      : localData;
+
+  // 2. 写回合并后的最新快照（仅上传瘦身后的学习进度与自定义词）
+  const now = Date.now();
+  const nextPayload: SyncPayload = {
+    version: 1,
+    exportedAt: now,
+    words: extractSyncableWords(merged.words),
+    reviewLogs: merged.reviewLogs,
+    installedBookIds: settings.installedBookIds,
+    activeBookId: settings.activeBookId,
+  };
+
+  const pushBody = JSON.stringify({
+    user_id: auth.userId,
+    payload: nextPayload,
+    updated_at: new Date(now).toISOString(),
+  });
+
+  const upsertRes = await fetch(`${baseUrl}/rest/v1/ebbinghaus_user_sync`, {
+    method: 'POST',
+    headers: {
+      ...headers,
+      Prefer: 'resolution=merge-duplicates',
+    },
+    body: pushBody,
+    keepalive: pushBody.length < 48_000,
+  });
+
+  if (!upsertRes.ok) {
+    const errText = await upsertRes.text();
+    throw new Error(`Supabase 账号写入失败 (${upsertRes.status}): ${errText.slice(0, 120)}`);
   }
 
   return { ...merged, syncedAt: now };
