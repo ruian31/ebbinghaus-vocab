@@ -178,11 +178,6 @@ export function PlanSettingsCard({
           </motion.button>
         </div>
       </div>
-
-      {/* Automatic Anti-Avalanche Note */}
-      <div className="border-t border-[var(--border-subtle)] pt-3.5 text-[12px] text-[var(--text-muted)]">
-        若断签产生超限积压复习词，系统将自动按每日上限分批消化、优先抢救即将遗忘的词并暂缓新词，无需手动调整。
-      </div>
     </section>
   );
 }
