@@ -28,6 +28,7 @@ export function StudyPage({
   isActive,
 }: StudyPageProps) {
   const {
+    loading,
     currentWord,
     revealed,
     exitDirection,
@@ -71,7 +72,9 @@ export function StudyPage({
   });
 
   const retention = currentWord ? estimateRetention(currentWord) : 100;
-  const headerStageTitle = currentWord
+  const headerStageTitle = loading
+    ? '正在加载...'
+    : currentWord
     ? currentWord.inSessionRetry
       ? '本轮短期巩固 · 防止遗忘'
       : currentWord.stage === 0
@@ -80,7 +83,7 @@ export function StudyPage({
     : '今日计划已完成';
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex h-full flex-col">
       {/* Desktop Top Status Header */}
       <header className="hidden md:flex h-[58px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-md px-7">
         <div className="flex items-center gap-3 min-w-0">
@@ -117,7 +120,7 @@ export function StudyPage({
       </header>
 
       {/* Main Centered Study Stage */}
-      <div className="relative flex flex-1 flex-col items-center justify-center overflow-x-clip px-4 py-5 md:px-8 md:py-10">
+      <div className="relative flex flex-1 flex-col items-center justify-center overflow-y-auto overflow-x-clip px-4 py-5 md:px-8 md:py-10">
         {/* Mobile Active Book Quick Switch Pill */}
         <button
           type="button"
@@ -152,7 +155,11 @@ export function StudyPage({
         </AnimatePresence>
 
         <div className="w-full max-w-[580px] space-y-5 md:space-y-6">
-          {currentWord ? (
+          {loading ? (
+            <div className="flex h-[388px] md:h-[420px] w-full items-center justify-center text-[13.5px] text-[var(--text-muted)]">
+              正在准备今日复习计划...
+            </div>
+          ) : currentWord ? (
             <>
               <div className="grid w-full h-[388px] md:h-[420px]">
                 <AnimatePresence mode="wait" custom={exitDirection} initial={false}>

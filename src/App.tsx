@@ -22,13 +22,13 @@ export function App() {
   const [showBookModal, setShowBookModal] = useState(false);
   const { settings, loaded: settingsLoaded, updateSettings } = useSettings();
 
-  useTheme(settings.theme);
+  useTheme(settings.theme, settingsLoaded);
 
   useEffect(() => {
     ensureInitialized().then(() => setReady(true));
   }, []);
 
-  const session = useStudySession(settings);
+  const session = useStudySession(settings, ready && settingsLoaded);
   const dict = useDictCatalog(settings, updateSettings);
   const auth = useSupabaseAuth(
     settings.supabaseUrl,
@@ -59,12 +59,8 @@ export function App() {
     void sync.triggerSync();
   };
 
-  if (!ready) {
-    return (
-      <div className="flex h-full w-full items-center justify-center bg-[var(--bg-canvas)] text-[14px] text-[var(--text-muted)]">
-        正在加载词库...
-      </div>
-    );
+  if (!ready || !settingsLoaded || session.loading) {
+    return <div className="h-full w-full bg-[var(--bg-canvas)]" />;
   }
 
   return (
@@ -83,10 +79,10 @@ export function App() {
       >
         <motion.div
           key={activeTab}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
           transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-          className="min-h-full"
+          className={activeTab === 'study' ? 'h-full' : 'min-h-full'}
         >
           {activeTab === 'study' && (
             <StudyPage

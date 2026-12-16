@@ -25,14 +25,20 @@ export interface StudyToast {
   tone: 'neutral' | 'warn' | 'success';
 }
 
-export function useStudySession(settings: UserSettings) {
-  const words = useLiveQuery(() => db.words.toArray(), [], [] as WordItem[]);
+const EMPTY_WORDS: WordItem[] = [];
+const EMPTY_LOGS: ReviewLog[] = [];
+
+export function useStudySession(settings: UserSettings, dataReady: boolean = true) {
+  const wordsQuery = useLiveQuery(() => db.words.toArray(), []);
   const todayKey = getDateKey();
-  const todayLogs = useLiveQuery(
+  const todayLogsQuery = useLiveQuery(
     () => db.reviewLogs.where('dateKey').equals(todayKey).toArray(),
-    [todayKey],
-    [] as ReviewLog[]
+    [todayKey]
   );
+
+  const words = wordsQuery ?? EMPTY_WORDS;
+  const todayLogs = todayLogsQuery ?? EMPTY_LOGS;
+  const allDataLoaded = dataReady && wordsQuery !== undefined && todayLogsQuery !== undefined;
 
   const [queue, setQueue] = useState<WordItem[]>([]);
   const [initialized, setInitialized] = useState(false);
@@ -82,9 +88,9 @@ export function useStudySession(settings: UserSettings) {
     );
   }, [words, settings, extraNewCount, todayStats.newCompleted, todayStats.reviewCompleted]);
 
-  // 初次加载或切换词书后，自动重建当前学习队列
+  // 必须等 settings、词库、今日打卡日志三者全部从 IndexedDB 读齐后，才执行首次队列构建，杜绝刷新闪烁
   useEffect(() => {
-    if (!initialized && words.length > 0) {
+    if (!initialized && allDataLoaded) {
       setQueue(queueMeta.queue);
       setInitialized(true);
       prevBookIdRef.current = settings.activeBookId;
@@ -96,7 +102,7 @@ export function useStudySession(settings: UserSettings) {
       setQueue(queueMeta.queue);
       setRevealed(false);
     }
-  }, [initialized, words.length, settings.activeBookId, queueMeta.queue]);
+  }, [initialized, allDataLoaded, settings.activeBookId, queueMeta.queue]);
 
   // 同步外部词库编辑与静默回填结果到当前队列
   useEffect(() => {
@@ -203,9 +209,32 @@ export function useStudySession(settings: UserSettings) {
   );
 
   const refreshQueue = useCallback(() => {
-    setQueue(queueMeta.queue);
-    setRevealed(false);
-  }, [queueMeta.queue]);
+    void (async () => {
+      const [freshWords, freshLogs] = await Promise.all([
+        db.words.toArray(),
+        db.reviewLogs.where('dateKey').equals(todayKey).toArray(),
+      ]);
+      const newCompleted = new Set(
+        freshLogs.filter((l) => l.prevStage === 0).map((l) => l.wordId)
+      ).size;
+      const reviewCompleted = new Set(
+        freshLogs.filter((l) => l.prevStage > 0).map((l) => l.wordId)
+      ).size;
+      const effectiveSettings: UserSettings = {
+        ...settings,
+        dailyNewLimit: settings.dailyNewLimit + extraNewCount,
+      };
+      const rebuilt = buildTodayQueue(
+        freshWords,
+        effectiveSettings,
+        newCompleted,
+        reviewCompleted
+      );
+      setQueue(rebuilt.queue);
+      setInitialized(true);
+      setRevealed(false);
+    })();
+  }, [todayKey, settings, extraNewCount]);
 
   const handlePostponeOverdue = useCallback(async () => {
     const postponed = postponeOverdueWords(words, settings.dailyReviewLimit);
@@ -276,6 +305,7 @@ export function useStudySession(settings: UserSettings) {
   ).length;
 
   return {
+    loading: !initialized,
     currentWord,
     queueLength: queue.length,
     revealed,
