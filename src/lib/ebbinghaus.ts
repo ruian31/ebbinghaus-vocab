@@ -327,6 +327,8 @@ export interface BuildTodayQueueOptions {
   ignoreBacklogNewPause?: boolean;
 }
 
+export type ExtraQueueMode = 'extra-new' | 'extra-due' | 'ahead';
+
 function belongsToActiveBook(word: WordItem, activeBookId: string): boolean {
   if (!activeBookId || activeBookId === 'all') return true;
   const ids =
@@ -444,6 +446,58 @@ export function buildAheadReviewQueue(
     )
     .sort((a, b) => a.nextReviewAt - b.nextReviewAt)
     .slice(0, Math.max(1, limit));
+}
+
+/**
+ * 后台同步刷新队列时，保留用户主动通过「加练新词 / 多复习积压词 / 提前复习」载入的队列：
+ * - 更新每个词条的最新字段
+ * - 过滤掉已删除、不再属于当前词书，或已在其他设备完成复习/学习的词条
+ * - 避免云同步回调把用户刚载入的加练队列冲回“今日已完成”页
+ */
+export function reconcileActiveExtraQueue(
+  currentQueue: WordItem[],
+  freshWords: WordItem[],
+  activeBookId: string,
+  mode: ExtraQueueMode,
+  now: number = Date.now()
+): WordItem[] {
+  if (currentQueue.length === 0) return [];
+  const byId = new Map(freshWords.map((w) => [w.id, w]));
+  const next: WordItem[] = [];
+
+  for (const item of currentQueue) {
+    const fresh = byId.get(item.id);
+    if (!fresh || fresh.deleted || !belongsToActiveBook(fresh, activeBookId)) {
+      continue;
+    }
+
+    if (mode === 'extra-new') {
+      if (fresh.status === 'new' || fresh.inSessionRetry) {
+        next.push(fresh);
+      }
+      continue;
+    }
+
+    if (mode === 'extra-due') {
+      if (fresh.inSessionRetry || isWordDueForStudy(fresh, now)) {
+        next.push(fresh);
+      }
+      continue;
+    }
+
+    // ahead：仅当该词未被其他设备更近一次复习推进时继续保留在本轮提前复习队列中
+    if (
+      fresh.inSessionRetry ||
+      fresh.lastReviewedAt === item.lastReviewedAt ||
+      (fresh.lastReviewedAt !== null &&
+        item.lastReviewedAt !== null &&
+        fresh.lastReviewedAt <= item.lastReviewedAt)
+    ) {
+      next.push(fresh);
+    }
+  }
+
+  return next;
 }
 
 /**

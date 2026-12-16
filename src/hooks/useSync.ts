@@ -31,8 +31,8 @@ interface UseSyncOptions {
   autoSyncReady?: boolean;
   /** Supabase 用户名登录会话（仅 account 模式使用） */
   authSession?: Session | null;
-  /** 同步写入本地数据库后回调（用于刷新学习队列等视图） */
-  onSynced?: () => void;
+  /** 同步写入本地数据库后回调（用于刷新学习队列等视图；force 表示需强制重置当前加练队列） */
+  onSynced?: (options?: { force?: boolean }) => void;
 }
 
 export function useSync(
@@ -200,21 +200,31 @@ export function useSync(
           await updateSettings(settingsPatch);
           lastCompletedAtRef.current = syncResult.syncedAt;
 
+          const activeBookAffectedByRemoval =
+            removedIds.length > 0 &&
+            (effectiveSettings.activeBookId === 'all' ||
+              removedIds.includes(effectiveSettings.activeBookId));
+
           const stateChanged =
             syncResult.activeBookId !== effectiveSettings.activeBookId ||
             effectiveResetAt > (effectiveSettings.progressResetAt || 0) ||
             removedIds.length > 0;
 
+          const forceRefreshQueue =
+            syncResult.activeBookId !== effectiveSettings.activeBookId ||
+            effectiveResetAt > (effectiveSettings.progressResetAt || 0) ||
+            activeBookAffectedByRemoval;
+
           // 背词过程中的后台推送不重置当前卡片队列；启动/手动/回前台或词书/重置状态变化时刷新队列
           if (mode !== 'auto-push' || stateChanged) {
-            onSyncedRef.current?.();
+            onSyncedRef.current?.({ force: forceRefreshQueue });
           }
 
           // 后台静默补齐本机缺失的远端已选词书，下载完成后刷新待学队列
           if (missingIds.length > 0) {
             void downloadMissingSyncedBooks(missingIds).then((installed) => {
               if (mountedRef.current && installed.length > 0) {
-                onSyncedRef.current?.();
+                onSyncedRef.current?.({ force: false });
               }
             });
           }
@@ -241,7 +251,10 @@ export function useSync(
     [settings, authMode, authSession, isConfigured, updateSettings]
   );
 
-  const triggerSync = useCallback(() => runSync('manual'), [runSync]);
+  const runSyncRef = useRef(runSync);
+  runSyncRef.current = runSync;
+
+  const triggerSync = useCallback(() => runSyncRef.current('manual'), []);
 
   // 1. 启动完成或刚完成用户名登录时，自动静默同步一次
   const syncIdentityKey =
@@ -261,8 +274,8 @@ export function useSync(
     if (!options?.autoSyncReady || !isConfigured || !syncIdentityKey) return;
     if (autoSyncedKeyRef.current === syncIdentityKey) return;
     autoSyncedKeyRef.current = syncIdentityKey;
-    void runSync('startup');
-  }, [options?.autoSyncReady, isConfigured, syncIdentityKey, runSync]);
+    void runSyncRef.current('startup');
+  }, [options?.autoSyncReady, isConfigured, syncIdentityKey]);
 
   // 2. 背词、改助记、编辑词库后：4 秒防抖自动静默上传；本轮背完最后一个词时立即上传
   useEffect(() => {
@@ -276,11 +289,11 @@ export function useSync(
       }
 
       if (immediate) {
-        void runSync('auto-push');
+        void runSyncRef.current('auto-push');
       } else {
         debounceTimerRef.current = window.setTimeout(() => {
           debounceTimerRef.current = null;
-          void runSync('auto-push');
+          void runSyncRef.current('auto-push');
         }, AUTO_SYNC_DEBOUNCE_MS);
       }
     });
@@ -292,7 +305,7 @@ export function useSync(
         debounceTimerRef.current = null;
       }
     };
-  }, [isConfigured, runSync]);
+  }, [isConfigured]);
 
   // 3. 切后台/锁屏时若还有未上传进度立即同步；切回前台超过 30 秒自动拉取远端进度；断网恢复自动补传
   useEffect(() => {
@@ -301,19 +314,19 @@ export function useSync(
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         if (dirtyRef.current) {
-          void runSync('auto-push');
+          void runSyncRef.current('auto-push');
         }
       } else if (document.visibilityState === 'visible') {
         const elapsed = Date.now() - lastCompletedAtRef.current;
         if (dirtyRef.current || elapsed >= RESUME_PULL_COOLDOWN_MS) {
-          void runSync('resume');
+          void runSyncRef.current('resume');
         }
       }
     };
 
     const handleOnline = () => {
       if (dirtyRef.current) {
-        void runSync('auto-push');
+        void runSyncRef.current('auto-push');
       }
     };
 
@@ -323,7 +336,7 @@ export function useSync(
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('online', handleOnline);
     };
-  }, [isConfigured, runSync]);
+  }, [isConfigured]);
 
   const providerLabel =
     settings.syncProvider === 'supabase'

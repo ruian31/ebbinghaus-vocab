@@ -117,7 +117,7 @@ export function App() {
               syncError={sync.errorMessage}
               onUpdateSettings={updateSettings}
               onTriggerSync={sync.triggerSync}
-              onRefreshQueue={session.refreshQueue}
+              onRefreshQueue={() => session.refreshQueue({ force: true })}
             />
           )}
         </motion.div>

@@ -14,6 +14,7 @@ import {
   getStudyDayStart,
   insertBackIntoQueue,
   isWordDueForStudy,
+  reconcileActiveExtraQueue,
   scheduleNextReview,
 } from '../ebbinghaus';
 
@@ -284,5 +285,82 @@ describe('Ebbinghaus adaptive scheduler', () => {
       today08
     );
     expect(ahead.map((w) => w.id)).toEqual(['soon', 'later']);
+  });
+
+  it('reconciles active extra queues during background sync without reverting to empty completion state', () => {
+    const baseNew1 = makeWord({ id: 'n1', word: 'alpha', bookIds: ['starter-core'], status: 'new' });
+    const baseNew2 = makeWord({ id: 'n2', word: 'beta', bookIds: ['starter-core'], status: 'new' });
+    const baseNew3 = makeWord({ id: 'n3', word: 'gamma', bookIds: ['starter-core'], status: 'new' });
+
+    // 后台同步回来：n1 更新了助记，n2 在另一设备已被学过，n3 仍为新词
+    const freshAfterSync = [
+      { ...baseNew1, mnemonic: 'synced-mnemonic' },
+      { ...baseNew2, status: 'learning' as const, stage: 1, nextReviewAt: now + 12 * HOUR_MS, lastReviewedAt: now },
+      baseNew3,
+    ];
+    const preservedNew = reconcileActiveExtraQueue(
+      [baseNew1, baseNew2, baseNew3],
+      freshAfterSync,
+      'starter-core',
+      'extra-new',
+      now
+    );
+    expect(preservedNew.map((w) => w.id)).toEqual(['n1', 'n3']);
+    expect(preservedNew[0].mnemonic).toBe('synced-mnemonic');
+
+    // 存在积压时传入 ignoreBacklogNewPause 仍允许加练新词
+    const overdue1 = makeWord({
+      id: 'd1',
+      bookIds: ['starter-core'],
+      status: 'learning',
+      stage: 1,
+      lastReviewedAt: now - 48 * HOUR_MS,
+      nextReviewAt: now - 24 * HOUR_MS,
+    });
+    const overdue2 = makeWord({
+      id: 'd2',
+      bookIds: ['starter-core'],
+      status: 'learning',
+      stage: 1,
+      lastReviewedAt: now - 48 * HOUR_MS,
+      nextReviewAt: now - 12 * HOUR_MS,
+    });
+    const extraNewRes = buildTodayQueue(
+      [overdue1, overdue2, baseNew1],
+      { ...DEFAULT_SETTINGS, activeBookId: 'starter-core', dailyReviewLimit: 1, dailyNewLimit: 10 },
+      0,
+      1,
+      now,
+      { ignoreBacklogNewPause: true }
+    );
+    expect(extraNewRes.backlogCount).toBe(2);
+    expect(extraNewRes.newWordsPausedByBacklog).toBe(false);
+    expect(extraNewRes.queue.map((w) => w.id)).toEqual(['n1']);
+
+    // 提前复习队列：保留未被其他设备更近复习过的词，剔除已被另一设备复习的词
+    const ahead1 = makeWord({
+      id: 'a1',
+      bookIds: ['starter-core'],
+      status: 'learning',
+      stage: 2,
+      lastReviewedAt: now - 5 * HOUR_MS,
+      nextReviewAt: now + 20 * HOUR_MS,
+    });
+    const ahead2 = makeWord({
+      id: 'a2',
+      bookIds: ['starter-core'],
+      status: 'learning',
+      stage: 2,
+      lastReviewedAt: now - 5 * HOUR_MS,
+      nextReviewAt: now + 24 * HOUR_MS,
+    });
+    const preservedAhead = reconcileActiveExtraQueue(
+      [ahead1, ahead2],
+      [ahead1, { ...ahead2, lastReviewedAt: now, stage: 3, nextReviewAt: now + 48 * HOUR_MS }],
+      'starter-core',
+      'ahead',
+      now
+    );
+    expect(preservedAhead.map((w) => w.id)).toEqual(['a1']);
   });
 });
