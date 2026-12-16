@@ -193,10 +193,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               className="flex h-full min-h-[140px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]/60 py-4 text-center"
             >
               <span className="text-[14px] font-medium text-[var(--text-secondary)]">
-                先回想词义，点击卡片或按 {revealKey} 翻开
-              </span>
-              <span className="mt-1 text-[12px] text-[var(--text-muted)]">
-                按 {speakKey} 可听发音辅助回忆
+                点击或按 {revealKey} 翻开
               </span>
             </motion.div>
           )}

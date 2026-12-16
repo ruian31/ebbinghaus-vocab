@@ -52,14 +52,13 @@ export const SHORTCUT_PRESETS: Array<{
 export const SHORTCUT_META: Array<{
   action: ShortcutAction;
   label: string;
-  hint: string;
 }> = [
-  { action: 'reveal', label: '翻卡 / 揭晓释义', hint: '翻开后再次按下可朗读发音' },
-  { action: 'speak', label: '朗读发音', hint: '随时重听当前单词发音' },
-  { action: 'rate1', label: '评分 · 忘记', hint: '放回本轮队列稍后巩固' },
-  { action: 'rate2', label: '评分 · 模糊', hint: '本轮末尾再次确认' },
-  { action: 'rate3', label: '评分 · 记得', hint: '进入下一个艾宾浩斯阶段' },
-  { action: 'rate4', label: '评分 · 简单', hint: '跳阶加速进入长期记忆' },
+  { action: 'reveal', label: '翻卡 / 揭晓释义' },
+  { action: 'speak', label: '朗读发音' },
+  { action: 'rate1', label: '评分 · 忘记' },
+  { action: 'rate2', label: '评分 · 模糊' },
+  { action: 'rate3', label: '评分 · 记得' },
+  { action: 'rate4', label: '评分 · 简单' },
 ];
 
 const SPECIAL_LABELS: Record<string, string> = {

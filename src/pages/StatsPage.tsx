@@ -57,9 +57,6 @@ export function StatsPage({ settings }: StatsPageProps) {
     <div className="mx-auto w-full max-w-4xl px-4 py-5 md:px-8 md:py-7 space-y-5">
       <div>
         <h2 className="text-[20px] font-semibold tracking-tight">数据统计</h2>
-        <p className="text-[12.5px] text-[var(--text-muted)]">
-          追踪艾宾浩斯遗忘曲线、未来复习压力与每日坚持节奏
-        </p>
       </div>
 
       {/* Staggered KPI Cards */}
@@ -93,8 +90,6 @@ export function StatsPage({ settings }: StatsPageProps) {
 
       <ForecastAndHeatmap
         forecast7Days={summary.forecast7Days}
-        hasSmoothedBacklog={summary.hasSmoothedBacklog}
-        remainingBacklogAfter7Days={summary.remainingBacklogAfter7Days}
         heatmapCells={summary.heatmapCells}
       />
     </div>

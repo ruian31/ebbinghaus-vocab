@@ -11,14 +11,9 @@ export function ForgettingCurveChart({ intervalsHours }: ForgettingCurveChartPro
   return (
     <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--card-shadow)]">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
-            艾宾浩斯遗忘与巩固曲线
-          </h3>
-          <p className="text-[12px] text-[var(--text-muted)]">
-            按当前自定义间隔及时复习，记忆保持率会逐轮抬升至长期记忆
-          </p>
-        </div>
+        <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
+          艾宾浩斯遗忘与巩固曲线
+        </h3>
         <div className="flex items-center gap-3 text-[12px] text-[var(--text-secondary)]">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#2563EB]" />

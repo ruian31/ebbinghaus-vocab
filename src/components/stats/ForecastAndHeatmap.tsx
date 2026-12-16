@@ -4,8 +4,6 @@ import { SPRING_FLUID } from '../../lib/motion';
 
 interface ForecastAndHeatmapProps {
   forecast7Days: DailyForecastPoint[];
-  hasSmoothedBacklog?: boolean;
-  remainingBacklogAfter7Days?: number;
   heatmapCells: HeatmapCell[];
 }
 
@@ -19,27 +17,17 @@ const HEATMAP_COLORS = [
 
 export function ForecastAndHeatmap({
   forecast7Days,
-  hasSmoothedBacklog = false,
-  remainingBacklogAfter7Days = 0,
   heatmapCells,
 }: ForecastAndHeatmapProps) {
   const maxCount = Math.max(1, ...forecast7Days.map((d) => d.count));
-  const forecastHint = hasSmoothedBacklog
-    ? remainingBacklogAfter7Days > 0
-      ? `已按每日上限自动分摊积压复习量（7 天后仍余 ${remainingBacklogAfter7Days} 词）`
-      : '已按每日上限自动分摊积压复习量，按节奏打卡即可平滑消化'
-    : '提前掌握复习压力，合理安排每日新词上限';
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* 7-Day Forecast Bar Chart */}
       <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--card-shadow)]">
-        <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
+        <h3 className="mb-4 text-[15px] font-semibold text-[var(--text-primary)]">
           未来 7 天复习量预测
         </h3>
-        <p className="mb-4 text-[12px] text-[var(--text-muted)]">
-          {forecastHint}
-        </p>
 
         <div className="flex h-[140px] items-end justify-between gap-2.5 pt-4">
           {forecast7Days.map((day, idx) => {
@@ -68,7 +56,7 @@ export function ForecastAndHeatmap({
 
       {/* 8-Week Heatmap */}
       <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--card-shadow)]">
-        <div className="flex items-center justify-between mb-1">
+        <div className="flex items-center justify-between mb-4">
           <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
             近 8 周学习热力图
           </h3>
@@ -80,9 +68,6 @@ export function ForecastAndHeatmap({
             <span>多</span>
           </div>
         </div>
-        <p className="mb-4 text-[12px] text-[var(--text-muted)]">
-          每一格代表 1 天的有效复习打卡强度
-        </p>
 
         <div className="grid grid-cols-14 gap-1.5">
           {heatmapCells.map((cell) => (

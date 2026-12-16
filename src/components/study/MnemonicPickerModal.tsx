@@ -66,15 +66,10 @@ export function MnemonicPickerModal({
       >
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
-          <div className="min-w-0">
-            <h3 className="flex items-center gap-2 text-[15.5px] font-semibold text-[var(--text-primary)]">
-              <Lightbulb className="h-4 w-4 shrink-0 text-amber-500" />
-              <span className="text-trim truncate py-[3px]">{word.word} · 选择助记</span>
-            </h3>
-            <p className="mt-1 text-[12px] text-[var(--text-muted)]">
-              点击任意一条即可设为该词的首选助记，共 {list.length} 条可选
-            </p>
-          </div>
+          <h3 className="flex min-w-0 items-center gap-2 text-[15.5px] font-semibold text-[var(--text-primary)]">
+            <Lightbulb className="h-4 w-4 shrink-0 text-amber-500" />
+            <span className="text-trim truncate py-[3px]">{word.word} · 选择助记</span>
+          </h3>
           <motion.button
             type="button"
             whileTap={{ scale: 0.9 }}

@@ -226,14 +226,9 @@ export function SettingsPage({
 
               {/* Backup / Restore Row */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
-                    本地备份
-                  </h4>
-                  <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                    导出或恢复本地备份文件
-                  </p>
-                </div>
+                <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
+                  本地备份
+                </h4>
                 <div className="flex items-center gap-2">
                   <motion.button
                     type="button"
@@ -324,8 +319,8 @@ export function SettingsPage({
         {showDevConfirm && (
           <ConfirmDialog
             title="开启开发者模式？"
-            description="开发者模式仅用于自建 Supabase 服务器、切换 GitHub Gist 或复制建表 SQL。普通用户无需开启，以免误改配置导致同步中断（即使改乱也可随时一键恢复默认服务器）。"
-            confirmLabel="我是开发者，确认开启"
+            description="用于自建 Supabase、切换 GitHub Gist 或复制建表 SQL。"
+            confirmLabel="确认开启"
             onCancel={() => setShowDevConfirm(false)}
             onConfirm={async () => {
               setShowDevConfirm(false);

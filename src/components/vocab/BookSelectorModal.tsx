@@ -108,15 +108,10 @@ export function BookSelectorModal({
         >
           {/* Header */}
           <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
-            <div>
-              <h3 className="flex items-center gap-2 text-[16.5px] font-semibold">
-                <BookMarked className="h-4.5 w-4.5 text-[var(--accent)]" />
-                选择词书（共 {catalog.length} 本分级词库）
-              </h3>
-              <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                点击任意词书卡片可预览词表 · 不同词书间重复单词自动共享记忆进度
-              </p>
-            </div>
+            <h3 className="flex items-center gap-2 text-[16.5px] font-semibold">
+              <BookMarked className="h-4.5 w-4.5 text-[var(--accent)]" />
+              选择词书（共 {catalog.length} 本）
+            </h3>
             <motion.button
               type="button"
               whileTap={{ scale: 0.9 }}

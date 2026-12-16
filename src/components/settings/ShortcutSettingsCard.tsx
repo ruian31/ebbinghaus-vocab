@@ -154,9 +154,6 @@ export function ShortcutSettingsCard({ shortcuts, onChange }: ShortcutSettingsCa
                 <div className="text-[13.5px] font-medium text-[var(--text-primary)]">
                   {item.label}
                 </div>
-                <div className="truncate text-[11.5px] text-[var(--text-muted)]">
-                  {item.hint}
-                </div>
               </div>
 
               <motion.button

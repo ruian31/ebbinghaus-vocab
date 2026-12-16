@@ -184,35 +184,30 @@ export function DeveloperSyncCard({
             </label>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-            <span className="text-[11.5px] text-[var(--text-muted)]">
-              修改后点击「保存配置」生效
-            </span>
-            <div className="flex items-center gap-2">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.95 }}
-                onClick={() => void handleCopySql()}
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-              >
-                {copiedSql ? (
-                  <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5 shrink-0" />
-                )}
-                <span className="text-trim">{copiedSql ? '已复制 SQL' : '复制建表 SQL'}</span>
-              </motion.button>
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.95 }}
-                disabled={!hasUnsavedChanges}
-                onClick={() => void handleSaveServer()}
-                className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-white hover:opacity-92 disabled:opacity-40 cursor-pointer"
-              >
-                <Save className="h-3.5 w-3.5 shrink-0" />
-                <span className="text-trim">保存配置</span>
-              </motion.button>
-            </div>
+          <div className="flex items-center justify-end gap-2 pt-0.5">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              onClick={() => void handleCopySql()}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              {copiedSql ? (
+                <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span className="text-trim">{copiedSql ? '已复制 SQL' : '复制建表 SQL'}</span>
+            </motion.button>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              disabled={!hasUnsavedChanges}
+              onClick={() => void handleSaveServer()}
+              className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-white hover:opacity-92 disabled:opacity-40 cursor-pointer"
+            >
+              <Save className="h-3.5 w-3.5 shrink-0" />
+              <span className="text-trim">保存配置</span>
+            </motion.button>
           </div>
         </div>
       )}
