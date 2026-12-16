@@ -10,13 +10,13 @@ import {
 } from '../lib/mnemonics';
 import {
   buildAheadReviewQueue,
+  buildExtraDueReviewQueue,
   buildTodayQueue,
   getDateKey,
   getMsUntilNextStudyDay,
   getStudyDayStart,
   insertBackIntoQueue,
   isWordDueForStudy,
-  postponeOverdueWords,
   scheduleNextReview,
 } from '../lib/ebbinghaus';
 import { speakWord } from '../lib/speech';
@@ -212,22 +212,40 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
 
   const loadMoreNewWords = useCallback(
     (count: number = 10) => {
-      const nextExtra = extraNewCount + count;
-      setExtraNewCount(nextExtra);
-      const effectiveSettings: UserSettings = {
-        ...settings,
-        dailyNewLimit: settings.dailyNewLimit + nextExtra,
-      };
-      const rebuilt = buildTodayQueue(
-        words,
-        effectiveSettings,
-        todayStats.newCompleted,
-        todayStats.reviewCompleted
-      );
-      setQueue(rebuilt.queue);
+      const extraNew = words
+        .filter(
+          (w) =>
+            !w.deleted &&
+            w.status === 'new' &&
+            !w.inSessionRetry &&
+            isWordInBook(w, settings.activeBookId)
+        )
+        .sort((a, b) => a.createdAt - b.createdAt)
+        .slice(0, Math.max(1, count));
+      if (extraNew.length === 0) {
+        showToast('当前词书已无更多新词', 'neutral');
+        return;
+      }
+      setExtraNewCount((prev) => prev + extraNew.length);
+      setQueue(extraNew);
       setRevealed(false);
+      showToast(`已载入 ${extraNew.length} 个新词`, 'success');
     },
-    [extraNewCount, settings, words, todayStats.newCompleted, todayStats.reviewCompleted]
+    [words, settings.activeBookId, showToast]
+  );
+
+  const loadMoreDueReviews = useCallback(
+    (count: number = 20) => {
+      const extraDue = buildExtraDueReviewQueue(words, settings, count);
+      if (extraDue.length === 0) {
+        showToast('当前没有待消化的积压词', 'neutral');
+        return;
+      }
+      setQueue(extraDue);
+      setRevealed(false);
+      showToast(`已载入 ${extraDue.length} 个积压复习词`, 'success');
+    },
+    [words, settings, showToast]
   );
 
   const loadAheadReviews = useCallback(
@@ -276,18 +294,6 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setRevealed(false);
     })();
   }, [extraNewCount]);
-
-  const handlePostponeOverdue = useCallback(async () => {
-    const postponed = postponeOverdueWords(words, settings.dailyReviewLimit);
-    if (postponed.length === 0) {
-      showToast('当前没有超出上限的积压词', 'neutral');
-      return 0;
-    }
-    await db.words.bulkPut(postponed);
-    notifyLocalDataChanged();
-    showToast(`已将 ${postponed.length} 个积压词平滑顺延至未来几天`, 'success');
-    return postponed.length;
-  }, [words, settings.dailyReviewLimit, showToast]);
 
   const handleSelectMnemonicIndex = useCallback(
     async (wordId: string, nextIndex: number) => {
@@ -355,7 +361,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     completedCount,
     totalSessionPlanned,
     progressPercent,
-    overdueCount: queueMeta.overdueCount,
+    backlogCount: queueMeta.backlogCount,
+    newWordsPausedByBacklog: queueMeta.newWordsPausedByBacklog,
     remainingNewAvailable: words.filter(
       (w) => !w.deleted && w.status === 'new' && isWordInBook(w, settings.activeBookId)
     ).length,
@@ -366,8 +373,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     handleAppendMnemonic,
     handleEditMnemonicAt,
     loadMoreNewWords,
+    loadMoreDueReviews,
     loadAheadReviews,
     refreshQueue,
-    handlePostponeOverdue,
   };
 }

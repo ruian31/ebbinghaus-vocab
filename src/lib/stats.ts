@@ -28,6 +28,10 @@ export interface StatsSummary {
   streakDays: number;
   todayReviews: number;
   forecast7Days: DailyForecastPoint[];
+  /** 预测图是否按每日复习上限自动分摊了超限积压词 */
+  hasSmoothedBacklog: boolean;
+  /** 未来 7 天按每日上限消化后仍剩余的积压词数 */
+  remainingBacklogAfter7Days: number;
   heatmapCells: HeatmapCell[];
 }
 
@@ -36,7 +40,8 @@ const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 export function computeStats(
   words: WordItem[],
   logs: ReviewLog[],
-  now: number = Date.now()
+  now: number = Date.now(),
+  dailyReviewLimit?: number
 ): StatsSummary {
   const active = words.filter((w) => !w.deleted);
   const masteredWords = active.filter((w) => w.status === 'mastered').length;
@@ -77,14 +82,19 @@ export function computeStats(
     }
   }
 
-  // 未来 7 个学习日复习量预测（严格对齐 04:00 学习日与 isWordDueForStudy 口径）
+  // 未来 7 个学习日复习量预测（严格对齐 04:00 学习日；当传入 dailyReviewLimit 时按每日上限视觉平滑分摊积压词）
+  const cap =
+    typeof dailyReviewLimit === 'number' && dailyReviewLimit > 0 ? dailyReviewLimit : Infinity;
+  let carry = 0;
+  let hasSmoothedBacklog = false;
+
   const forecast7Days: DailyForecastPoint[] = [];
   for (let d = 0; d < 7; d++) {
     const dayStart = addStudyDays(todayStart, d);
     const dayEnd = addStudyDays(todayStart, d + 1);
     const dt = new Date(dayStart);
     const label = d === 0 ? '今天' : d === 1 ? '明天' : `周${WEEKDAYS[dt.getDay()]}`;
-    const count = active.filter((w) => {
+    const rawCount = active.filter((w) => {
       if (d === 0) {
         if (w.inSessionRetry) return true;
         if (isWordDueForStudy(w, now)) return true;
@@ -94,10 +104,21 @@ export function computeStats(
       if (isWordDueForStudy(w, now)) return false;
       return w.nextReviewAt >= dayStart && w.nextReviewAt < dayEnd;
     }).length;
+
+    const total = rawCount + carry;
+    let displayCount = total;
+    if (total > cap) {
+      hasSmoothedBacklog = true;
+      displayCount = cap;
+      carry = total - cap;
+    } else {
+      carry = 0;
+    }
+
     forecast7Days.push({
       dateKey: getDateKey(dayStart),
       label,
-      count,
+      count: displayCount,
     });
   }
 
@@ -124,6 +145,8 @@ export function computeStats(
     streakDays,
     todayReviews,
     forecast7Days,
+    hasSmoothedBacklog,
+    remainingBacklogAfter7Days: carry,
     heatmapCells,
   };
 }

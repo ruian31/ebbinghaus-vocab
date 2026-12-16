@@ -35,7 +35,7 @@ export function StudyPage({
     toast,
     completedCount,
     totalSessionPlanned,
-    overdueCount,
+    backlogCount,
     remainingNewAvailable,
     upcomingReviewCount,
     handleReveal,
@@ -44,8 +44,8 @@ export function StudyPage({
     handleAppendMnemonic,
     handleEditMnemonicAt,
     loadMoreNewWords,
+    loadMoreDueReviews,
     loadAheadReviews,
-    handlePostponeOverdue,
   } = session;
 
   const handleSpeak = () => {
@@ -194,10 +194,10 @@ export function StudyPage({
               completedCount={completedCount}
               remainingNewAvailable={remainingNewAvailable}
               upcomingReviewCount={upcomingReviewCount}
-              overdueCount={overdueCount}
+              backlogCount={backlogCount}
               onLoadMoreNew={() => loadMoreNewWords(10)}
+              onLoadMoreDueReviews={() => loadMoreDueReviews(20)}
               onLoadAheadReviews={() => loadAheadReviews(15)}
-              onPostponeOverdue={() => void handlePostponeOverdue()}
             />
           )}
         </div>

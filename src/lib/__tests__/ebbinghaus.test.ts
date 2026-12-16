@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { WordItem } from '../../types/vocab';
 import {
-  DAY_MS,
   DEFAULT_SETTINGS,
   HOUR_MS,
   INTERVAL_PRESETS,
   buildAheadReviewQueue,
+  buildExtraDueReviewQueue,
   buildTodayQueue,
   computeNextReviewAt,
   estimateRetention,
@@ -14,7 +14,6 @@ import {
   getStudyDayStart,
   insertBackIntoQueue,
   isWordDueForStudy,
-  postponeOverdueWords,
   scheduleNextReview,
 } from '../ebbinghaus';
 
@@ -140,19 +139,57 @@ describe('Ebbinghaus adaptive scheduler', () => {
     expect(next.map((w) => w.id)).toEqual(['2', '3', '1']);
   });
 
-  it('postpones excess overdue words across future days to prevent avalanche', () => {
-    const overdue = Array.from({ length: 25 }, (_, i) =>
-      makeWord({
-        id: `d-${i}`,
-        status: 'learning',
-        stage: 2,
-        nextReviewAt: now - (30 - i) * HOUR_MS,
-      })
+  it('automatically caps due backlog, pauses new words, and prioritizes rescuable words without mutating timestamps', () => {
+    const rescuable = makeWord({
+      id: 'rescuable',
+      bookIds: ['starter-core'],
+      status: 'learning',
+      stage: 3,
+      stabilityHours: 96,
+      lastReviewedAt: now - 30 * HOUR_MS,
+      nextReviewAt: now - HOUR_MS,
+    });
+    const stale = makeWord({
+      id: 'stale',
+      bookIds: ['starter-core'],
+      status: 'learning',
+      stage: 1,
+      stabilityHours: 12,
+      lastReviewedAt: now - 240 * HOUR_MS,
+      nextReviewAt: now - 200 * HOUR_MS,
+    });
+    const medium = makeWord({
+      id: 'medium',
+      bookIds: ['starter-core'],
+      status: 'learning',
+      stage: 2,
+      stabilityHours: 48,
+      lastReviewedAt: now - 72 * HOUR_MS,
+      nextReviewAt: now - 24 * HOUR_MS,
+    });
+    const newWord = makeWord({ id: 'new-1', bookIds: ['starter-core'], status: 'new' });
+
+    const result = buildTodayQueue(
+      [stale, medium, rescuable, newWord],
+      { ...DEFAULT_SETTINGS, activeBookId: 'starter-core', dailyReviewLimit: 2, dailyNewLimit: 5 },
+      0,
+      0,
+      now
     );
-    const moved = postponeOverdueWords(overdue, 10, now);
-    expect(moved.length).toBe(15);
-    expect(moved[0].nextReviewAt).toBe(now + DAY_MS);
-    expect(moved[10].nextReviewAt).toBe(now + 2 * DAY_MS);
+
+    expect(result.backlogCount).toBe(1);
+    expect(result.newWordsPausedByBacklog).toBe(true);
+    expect(result.newCount).toBe(0);
+    // 积压抢救模式：高保持率词优先于彻底遗忘的旧词，且自动暂缓新词
+    expect(result.queue.map((w) => w.id)).toEqual(['rescuable', 'medium']);
+
+    const extraDue = buildExtraDueReviewQueue(
+      [stale, medium, rescuable],
+      { ...DEFAULT_SETTINGS, activeBookId: 'starter-core' },
+      2,
+      now
+    );
+    expect(extraDue.map((w) => w.id)).toEqual(['rescuable', 'medium']);
   });
 
   it('unlocks overnight 12h reviews at 04:00 next morning so 22:00 study appears at 08:00 next day', () => {

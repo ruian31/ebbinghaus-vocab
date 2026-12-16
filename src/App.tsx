@@ -114,7 +114,6 @@ export function App() {
               syncError={sync.errorMessage}
               onUpdateSettings={updateSettings}
               onTriggerSync={sync.triggerSync}
-              onPostponeOverdue={session.handlePostponeOverdue}
               onRefreshQueue={session.refreshQueue}
             />
           )}

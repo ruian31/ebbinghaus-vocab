@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { CalendarClock, Sliders } from 'lucide-react';
+import { Sliders } from 'lucide-react';
 import type { IntervalPresetId, ThemeMode, UserSettings } from '../../types/vocab';
 import { INTERVAL_PRESETS, formatIntervalHours } from '../../lib/ebbinghaus';
 import { SPRING_SNAPPY } from '../../lib/motion';
@@ -9,13 +9,11 @@ import { NumberStepper, Switch } from '../ui/Controls';
 interface PlanSettingsCardProps {
   settings: UserSettings;
   onUpdate: (partial: Partial<UserSettings>) => Promise<UserSettings>;
-  onPostponeOverdue: () => Promise<void>;
 }
 
 export function PlanSettingsCard({
   settings,
   onUpdate,
-  onPostponeOverdue,
 }: PlanSettingsCardProps) {
   const [customInput, setCustomInput] = useState(
     settings.intervalsHours
@@ -181,20 +179,9 @@ export function PlanSettingsCard({
         </div>
       </div>
 
-      {/* Anti-Avalanche Action */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
-        <span className="text-[12.5px] text-[var(--text-muted)]">
-          将堆积的超限复习词分散到未来几天
-        </span>
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.97 }}
-          onClick={() => void onPostponeOverdue()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-        >
-          <CalendarClock className="h-4 w-4" />
-          一键顺延超限积压词
-        </motion.button>
+      {/* Automatic Anti-Avalanche Note */}
+      <div className="border-t border-[var(--border-subtle)] pt-3.5 text-[12px] text-[var(--text-muted)]">
+        若断签产生超限积压复习词，系统将自动按每日上限分批消化、优先抢救即将遗忘的词并暂缓新词，无需手动调整。
       </div>
     </section>
   );

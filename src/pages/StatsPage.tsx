@@ -17,7 +17,10 @@ export function StatsPage({ settings }: StatsPageProps) {
   const words = useLiveQuery(() => db.words.toArray(), [], [] as WordItem[]);
   const logs = useLiveQuery(() => db.reviewLogs.toArray(), [], [] as ReviewLog[]);
 
-  const summary = useMemo(() => computeStats(words, logs), [words, logs]);
+  const summary = useMemo(
+    () => computeStats(words, logs, Date.now(), settings.dailyReviewLimit),
+    [words, logs, settings.dailyReviewLimit]
+  );
 
   const metrics = [
     {
@@ -90,6 +93,8 @@ export function StatsPage({ settings }: StatsPageProps) {
 
       <ForecastAndHeatmap
         forecast7Days={summary.forecast7Days}
+        hasSmoothedBacklog={summary.hasSmoothedBacklog}
+        remainingBacklogAfter7Days={summary.remainingBacklogAfter7Days}
         heatmapCells={summary.heatmapCells}
       />
     </div>

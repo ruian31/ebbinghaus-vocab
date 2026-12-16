@@ -24,7 +24,6 @@ interface SettingsPageProps {
   syncError: string | null;
   onUpdateSettings: (partial: Partial<UserSettings>) => Promise<UserSettings>;
   onTriggerSync: () => Promise<boolean>;
-  onPostponeOverdue: () => Promise<number>;
   onRefreshQueue: () => void;
 }
 
@@ -53,7 +52,6 @@ export function SettingsPage({
   syncError,
   onUpdateSettings,
   onTriggerSync,
-  onPostponeOverdue,
   onRefreshQueue,
 }: SettingsPageProps) {
   const [notice, setNotice] = useState<string | null>(null);
@@ -118,13 +116,6 @@ export function SettingsPage({
     } catch (err) {
       flashNotice(err instanceof Error ? err.message : '导入失败');
     }
-  };
-
-  const handlePostpone = async () => {
-    const moved = await onPostponeOverdue();
-    flashNotice(
-      moved > 0 ? `已将 ${moved} 个超限积压词顺延至未来几天` : '目前没有超出每日上限的积压词'
-    );
   };
 
   const handleConfirmReset = async () => {
@@ -204,7 +195,6 @@ export function SettingsPage({
           <PlanSettingsCard
             settings={settings}
             onUpdate={onUpdateSettings}
-            onPostponeOverdue={handlePostpone}
           />
         )}
 

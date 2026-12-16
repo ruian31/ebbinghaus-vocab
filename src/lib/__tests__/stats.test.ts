@@ -85,4 +85,28 @@ describe('computeStats (unified 04:00 study day boundary)', () => {
     expect(summary.forecast7Days[0]).toMatchObject({ dateKey: '2026-12-16', label: '今天', count: 3 });
     expect(summary.forecast7Days[1]).toMatchObject({ dateKey: '2026-12-17', label: '明天', count: 1 });
   });
+
+  it('smoothly distributes overdue backlog across future days using dailyReviewLimit without mutating words', () => {
+    const now = new Date(2026, 11, 16, 10, 0, 0).getTime();
+    const tomorrow04 = new Date(2026, 11, 17, 4, 0, 0).getTime();
+
+    const backlogWords: WordItem[] = Array.from({ length: 25 }, (_, i) =>
+      makeWord({
+        id: `due-${i}`,
+        nextReviewAt: now - 3600 * 1000,
+      })
+    );
+    const tomorrowWords: WordItem[] = Array.from({ length: 3 }, (_, i) =>
+      makeWord({
+        id: `tmr-${i}`,
+        lastReviewedAt: now,
+        nextReviewAt: tomorrow04,
+      })
+    );
+
+    const summary = computeStats([...backlogWords, ...tomorrowWords], [], now, 10);
+    expect(summary.hasSmoothedBacklog).toBe(true);
+    expect(summary.remainingBacklogAfter7Days).toBe(0);
+    expect(summary.forecast7Days.map((d) => d.count)).toEqual([10, 10, 8, 0, 0, 0, 0]);
+  });
 });

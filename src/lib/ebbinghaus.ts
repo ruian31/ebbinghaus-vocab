@@ -315,8 +315,16 @@ export function previewNextInterval(
 export interface TodayQueueResult {
   queue: WordItem[];
   dueTotal: number;
-  overdueCount: number;
+  /** 超出今日复习上限、将留待后续几天按上限自动消化的积压词数 */
+  backlogCount: number;
+  /** 是否因存在积压复习词而自动暂缓了今日新词 */
+  newWordsPausedByBacklog: boolean;
   newCount: number;
+}
+
+export interface BuildTodayQueueOptions {
+  /** 用户主动点击“再加练新词”时，跳过积压自动暂缓新词限制 */
+  ignoreBacklogNewPause?: boolean;
 }
 
 function belongsToActiveBook(word: WordItem, activeBookId: string): boolean {
@@ -328,11 +336,24 @@ function belongsToActiveBook(word: WordItem, activeBookId: string): boolean {
   return ids.includes(activeBookId);
 }
 
+function sortDueWordsForRescue(words: WordItem[], now: number): WordItem[] {
+  return [...words].sort((a, b) => {
+    const retDiff = estimateRetention(b, now) - estimateRetention(a, now);
+    if (retDiff !== 0) return retDiff;
+    if (b.stage !== a.stage) return b.stage - a.stage;
+    return b.nextReviewAt - a.nextReviewAt;
+  });
+}
+
 /**
- * 构建今日待学队列：
+ * 构建今日待学队列（内置全自动防“复习雪崩”）：
  * 1) 按当前选中的词书 activeBookId 过滤（'all' 表示全部已选词书）
  * 2) 上次中途退出残留的 inSessionRetry 词优先排最前
- * 3) 已到期的复习词（按记忆保持率从低到高排序，最快要忘的先复习）
+ * 3) 已到期的复习词：
+ *    - 正常情况：按记忆保持率从低到高排序（最快要忘的先复习）
+ *    - 出现超限积压（dueWords > 剩余每日复习上限）：自动切为「抢救模式」，
+ *      按保持率从高到低优先复习还来得及记住的词，并自动暂缓今日新词配额（止血），
+ *      超出上限的词自然留待次日及后续几天按每日上限分批消化。
  * 4) 当日新词（受 dailyNewLimit 限制）
  */
 export function buildTodayQueue(
@@ -340,7 +361,8 @@ export function buildTodayQueue(
   settings: UserSettings,
   todayNewCompletedCount: number,
   todayReviewCompletedCount: number,
-  now: number = Date.now()
+  now: number = Date.now(),
+  options?: BuildTodayQueueOptions
 ): TodayQueueResult {
   const active = allWords.filter(
     (w) => !w.deleted && belongsToActiveBook(w, settings.activeBookId)
@@ -350,31 +372,55 @@ export function buildTodayQueue(
     .filter((w) => w.inSessionRetry)
     .sort((a, b) => a.updatedAt - b.updatedAt);
 
-  const dueWords = active
-    .filter((w) => isWordDueForStudy(w, now))
-    .sort((a, b) => estimateRetention(a, now) - estimateRetention(b, now));
-
-  const overdueThreshold = now - 24 * HOUR_MS;
-  const overdueCount = dueWords.filter((w) => w.nextReviewAt < overdueThreshold).length;
-
+  const rawDueWords = active.filter((w) => isWordDueForStudy(w, now));
   const remainingReviewSlots = Math.max(
     0,
     settings.dailyReviewLimit - todayReviewCompletedCount
   );
-  const cappedDue = dueWords.slice(0, remainingReviewSlots);
+  const backlogCount = Math.max(0, rawDueWords.length - remainingReviewSlots);
+  const hasBacklog = backlogCount > 0;
 
-  const remainingNewSlots = Math.max(0, settings.dailyNewLimit - todayNewCompletedCount);
-  const newWords = active
-    .filter((w) => w.status === 'new' && !w.inSessionRetry)
-    .sort((a, b) => a.createdAt - b.createdAt)
-    .slice(0, remainingNewSlots);
+  const sortedDueWords = hasBacklog
+    ? sortDueWordsForRescue(rawDueWords, now)
+    : [...rawDueWords].sort((a, b) => estimateRetention(a, now) - estimateRetention(b, now));
+
+  const cappedDue = sortedDueWords.slice(0, remainingReviewSlots);
+
+  const newWordsPausedByBacklog = hasBacklog && !options?.ignoreBacklogNewPause;
+  const remainingNewSlots = newWordsPausedByBacklog
+    ? 0
+    : Math.max(0, settings.dailyNewLimit - todayNewCompletedCount);
+
+  const newWords =
+    remainingNewSlots > 0
+      ? active
+          .filter((w) => w.status === 'new' && !w.inSessionRetry)
+          .sort((a, b) => a.createdAt - b.createdAt)
+          .slice(0, remainingNewSlots)
+      : [];
 
   return {
     queue: [...retryWords, ...cappedDue, ...newWords],
-    dueTotal: retryWords.length + dueWords.length,
-    overdueCount,
+    dueTotal: retryWords.length + rawDueWords.length,
+    backlogCount,
+    newWordsPausedByBacklog,
     newCount: newWords.length,
   };
+}
+
+/**
+ * 构建「多复习一批积压词」队列：完成今日复习上限后，精力充沛时可自选继续消化积压到期词
+ */
+export function buildExtraDueReviewQueue(
+  allWords: WordItem[],
+  settings: UserSettings,
+  limit: number = 20,
+  now: number = Date.now()
+): WordItem[] {
+  const due = allWords.filter(
+    (w) => !w.deleted && belongsToActiveBook(w, settings.activeBookId) && isWordDueForStudy(w, now)
+  );
+  return sortDueWordsForRescue(due, now).slice(0, Math.max(1, limit));
 }
 
 /**
@@ -398,34 +444,6 @@ export function buildAheadReviewQueue(
     )
     .sort((a, b) => a.nextReviewAt - b.nextReviewAt)
     .slice(0, Math.max(1, limit));
-}
-
-/**
- * 防“复习雪崩”：将超出每日上限的积压到期词，按每天 dailyLimit 平滑顺延至未来几天
- */
-export function postponeOverdueWords(
-  allWords: WordItem[],
-  dailyLimit: number,
-  now: number = Date.now()
-): WordItem[] {
-  const safeLimit = Math.max(10, dailyLimit);
-  const due = allWords
-    .filter((w) => !w.deleted && w.status !== 'new' && w.nextReviewAt <= now && !w.inSessionRetry)
-    .sort((a, b) => a.nextReviewAt - b.nextReviewAt);
-
-  if (due.length <= safeLimit) {
-    return [];
-  }
-
-  const overflow = due.slice(safeLimit);
-  return overflow.map((word, index) => {
-    const dayOffset = Math.floor(index / safeLimit) + 1;
-    return {
-      ...word,
-      nextReviewAt: now + dayOffset * DAY_MS,
-      updatedAt: now,
-    };
-  });
 }
 
 /**

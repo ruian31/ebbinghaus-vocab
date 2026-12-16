@@ -4,6 +4,8 @@ import { SPRING_FLUID } from '../../lib/motion';
 
 interface ForecastAndHeatmapProps {
   forecast7Days: DailyForecastPoint[];
+  hasSmoothedBacklog?: boolean;
+  remainingBacklogAfter7Days?: number;
   heatmapCells: HeatmapCell[];
 }
 
@@ -17,9 +19,16 @@ const HEATMAP_COLORS = [
 
 export function ForecastAndHeatmap({
   forecast7Days,
+  hasSmoothedBacklog = false,
+  remainingBacklogAfter7Days = 0,
   heatmapCells,
 }: ForecastAndHeatmapProps) {
   const maxCount = Math.max(1, ...forecast7Days.map((d) => d.count));
+  const forecastHint = hasSmoothedBacklog
+    ? remainingBacklogAfter7Days > 0
+      ? `已按每日上限自动分摊积压复习量（7 天后仍余 ${remainingBacklogAfter7Days} 词）`
+      : '已按每日上限自动分摊积压复习量，按节奏打卡即可平滑消化'
+    : '提前掌握复习压力，合理安排每日新词上限';
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -29,7 +38,7 @@ export function ForecastAndHeatmap({
           未来 7 天复习量预测
         </h3>
         <p className="mb-4 text-[12px] text-[var(--text-muted)]">
-          提前掌握复习压力，合理安排每日新词上限
+          {forecastHint}
         </p>
 
         <div className="flex h-[140px] items-end justify-between gap-2.5 pt-4">
