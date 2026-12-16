@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { WordItem } from '../../types/vocab';
 import {
   DEFAULT_SETTINGS,
+  FORGOT_RETRY_STEPS,
+  FUZZY_RETRY_STEPS,
   HOUR_MS,
   INTERVAL_PRESETS,
   buildAheadReviewQueue,
@@ -11,6 +13,7 @@ import {
   estimateRetention,
   getDateKey,
   getMsUntilNextStudyDay,
+  getRetryProgress,
   getStudyDayStart,
   insertBackIntoQueue,
   isWordDueForStudy,
@@ -48,22 +51,69 @@ describe('Ebbinghaus adaptive scheduler', () => {
   const now = 1_700_000_000_000;
   const standard = INTERVAL_PRESETS.standard.hours;
 
-  it('requeues word into current session on Forgot (1) and sets inSessionRetry flag', () => {
+  it('requeues word into current session on Forgot (1) with 3-step stepped consolidation', () => {
     const w = makeWord({ stage: 4, status: 'learning', ease: 1.0 });
-    const res = scheduleNextReview(w, 1, standard, now);
-    expect(res.requeueOffset).toBe(3);
-    expect(res.updatedWord.inSessionRetry).toBe(true);
-    expect(res.updatedWord.stage).toBe(1);
-    expect(res.updatedWord.lapseCount).toBe(1);
-    expect(res.updatedWord.ease).toBeLessThan(1.0);
+    const forgot = scheduleNextReview(w, 1, standard, now);
+    expect(forgot.requeueOffset).toBe(3);
+    expect(forgot.updatedWord.inSessionRetry).toBe(true);
+    expect(forgot.updatedWord.retryRemaining).toBe(FORGOT_RETRY_STEPS);
+    expect(forgot.updatedWord.retryTarget).toBe(FORGOT_RETRY_STEPS);
+    expect(forgot.updatedWord.stage).toBe(1);
+    expect(forgot.updatedWord.lapseCount).toBe(1);
+    expect(forgot.updatedWord.ease).toBeLessThan(1.0);
+
+    // 第 1 次记得：1/3，间隔拉远到 +6
+    const step1 = scheduleNextReview(forgot.updatedWord, 3, standard, now + 60_000);
+    expect(step1.requeueOffset).toBe(6);
+    expect(step1.updatedWord.inSessionRetry).toBe(true);
+    expect(getRetryProgress(step1.updatedWord)).toEqual({ remaining: 2, target: 3, done: 1 });
+
+    // 第 2 次记得：2/3，间隔拉远到 +12/队尾
+    const step2 = scheduleNextReview(step1.updatedWord, 3, standard, now + 120_000);
+    expect(step2.requeueOffset).toBe(12);
+    expect(step2.updatedWord.inSessionRetry).toBe(true);
+    expect(getRetryProgress(step2.updatedWord)).toEqual({ remaining: 1, target: 3, done: 2 });
+
+    // 若中途再点忘记，进度归零重计 3 次
+    const relapse = scheduleNextReview(step2.updatedWord, 1, standard, now + 150_000);
+    expect(relapse.updatedWord.retryRemaining).toBe(3);
+    expect(relapse.updatedWord.retryTarget).toBe(3);
+
+    // 第 3 次记得：真正毕业进入跨天艾宾浩斯周期
+    const step3 = scheduleNextReview(step2.updatedWord, 3, standard, now + 180_000);
+    expect(step3.requeueOffset).toBeNull();
+    expect(step3.updatedWord.inSessionRetry).toBe(false);
+    expect(step3.updatedWord.retryRemaining).toBe(0);
+    expect(step3.updatedWord.stage).toBe(1);
+    expect(step3.updatedWord.nextReviewAt).toBeGreaterThan(now + 180_000);
+
+    // 巩固中途点简单 (4) 支持直接毕业直通，不跳阶
+    const fastPass = scheduleNextReview(step1.updatedWord, 4, standard, now + 200_000);
+    expect(fastPass.requeueOffset).toBeNull();
+    expect(fastPass.updatedWord.inSessionRetry).toBe(false);
+    expect(fastPass.updatedWord.stage).toBe(1);
   });
 
-  it('requeues word on Fuzzy (2) at +5 offset without resetting all progress', () => {
+  it('requeues word on Fuzzy (2) with 2-step consolidation without resetting all progress', () => {
     const w = makeWord({ stage: 4, status: 'learning', ease: 1.0 });
-    const res = scheduleNextReview(w, 2, standard, now);
-    expect(res.requeueOffset).toBe(5);
-    expect(res.updatedWord.inSessionRetry).toBe(true);
-    expect(res.updatedWord.stage).toBe(3);
+    const fuzzy = scheduleNextReview(w, 2, standard, now);
+    expect(fuzzy.requeueOffset).toBe(4);
+    expect(fuzzy.updatedWord.inSessionRetry).toBe(true);
+    expect(fuzzy.updatedWord.retryRemaining).toBe(FUZZY_RETRY_STEPS);
+    expect(fuzzy.updatedWord.retryTarget).toBe(FUZZY_RETRY_STEPS);
+    expect(fuzzy.updatedWord.stage).toBe(3);
+
+    // 第 1 次记得：1/2，推到 +10/队尾
+    const step1 = scheduleNextReview(fuzzy.updatedWord, 3, standard, now + 60_000);
+    expect(step1.requeueOffset).toBe(10);
+    expect(step1.updatedWord.inSessionRetry).toBe(true);
+    expect(getRetryProgress(step1.updatedWord)).toEqual({ remaining: 1, target: 2, done: 1 });
+
+    // 第 2 次记得：毕业进入阶段 3 跨天复习
+    const step2 = scheduleNextReview(step1.updatedWord, 3, standard, now + 120_000);
+    expect(step2.requeueOffset).toBeNull();
+    expect(step2.updatedWord.inSessionRetry).toBe(false);
+    expect(step2.updatedWord.stage).toBe(3);
   });
 
   it('advances stage & clears inSessionRetry on Remember (3) and accelerates on Easy (4)', () => {

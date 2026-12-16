@@ -195,6 +195,8 @@ export async function resetLearningProgress(): Promise<number> {
       reviewCount: 0,
       lapseCount: 0,
       inSessionRetry: false,
+      retryRemaining: 0,
+      retryTarget: 0,
       status: 'new',
       updatedAt: now,
     }));

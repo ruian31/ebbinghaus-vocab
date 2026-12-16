@@ -184,6 +184,8 @@ export function mergeSyncData(
         reviewCount: 0,
         lapseCount: 0,
         inSessionRetry: false,
+        retryRemaining: 0,
+        retryTarget: 0,
         status: 'new' as const,
         updatedAt: Math.max(w.updatedAt, effectiveResetAt),
       };

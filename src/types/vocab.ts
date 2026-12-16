@@ -67,6 +67,10 @@ export interface WordItem {
   lapseCount: number;
   /** 会话内短期巩固标记：忘记/模糊后若中途退出，下次打开优先出现 */
   inSessionRetry: boolean;
+  /** 本轮短期巩固剩余还需连续点「记得」的次数（忘记=3，模糊=2，兼容旧数据缺省按 1 处理） */
+  retryRemaining?: number;
+  /** 本轮短期巩固总目标次数（忘记=3，模糊=2） */
+  retryTarget?: number;
   status: WordStatus;
   createdAt: number;
   updatedAt: number;

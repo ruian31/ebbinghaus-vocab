@@ -190,8 +190,28 @@ export interface ScheduleResult {
   nextIntervalLabel: string;
 }
 
+export const FORGOT_RETRY_STEPS = 3;
+export const FUZZY_RETRY_STEPS = 2;
+
+export function getRetryProgress(word: WordItem): {
+  remaining: number;
+  target: number;
+  done: number;
+} {
+  if (!word.inSessionRetry) {
+    return { remaining: 0, target: 0, done: 0 };
+  }
+  const remaining = Math.max(1, word.retryRemaining ?? 1);
+  const target = Math.max(remaining, word.retryTarget ?? remaining);
+  return {
+    remaining,
+    target,
+    done: Math.max(0, target - remaining),
+  };
+}
+
 /**
- * 核心调度：结合会话内微循环 + 自定义艾宾浩斯节点 + 动态难度系数 ease
+ * 核心调度：结合会话内阶梯巩固（忘记 3 次 / 模糊 2 次）+ 自定义艾宾浩斯节点 + 动态难度系数 ease
  */
 export function scheduleNextReview(
   word: WordItem,
@@ -204,7 +224,7 @@ export function scheduleNextReview(
   const currentEase = clamp(word.ease || 1.0, 0.7, 1.5);
 
   if (rating === 1) {
-    // 忘记：重置回第 1 阶段，立即在本次会话 +3 词后重现；若退出，下次打开优先出现
+    // 忘记：重置回第 1 阶段，要求本轮连续确认 3 次（+3 -> +6 -> +12/队尾）才毕业
     const nextEase = clamp(Number((currentEase - 0.15).toFixed(2)), 0.7, 1.5);
     const updatedWord: WordItem = {
       ...word,
@@ -216,20 +236,27 @@ export function scheduleNextReview(
       reviewCount: word.reviewCount + 1,
       lapseCount: word.lapseCount + 1,
       inSessionRetry: true,
+      retryRemaining: FORGOT_RETRY_STEPS,
+      retryTarget: FORGOT_RETRY_STEPS,
       status: 'learning',
       updatedAt: now,
     };
     return {
       updatedWord,
       requeueOffset: 3,
-      nextIntervalLabel: '本轮稍后巩固',
+      nextIntervalLabel: `本轮巩固 · 需连续确认 ${FORGOT_RETRY_STEPS} 次`,
     };
   }
 
   if (rating === 2) {
-    // 模糊：阶段最多保持当前或回退 1 阶，本次会话 +5 词后再次确认
+    // 模糊：阶段最多保持当前或回退 1 阶，要求本轮至少确认 2 次（+4 -> +10/队尾）才毕业
     const nextStage = Math.max(1, word.stage > 1 ? word.stage - 1 : 1);
     const nextEase = clamp(Number((currentEase - 0.08).toFixed(2)), 0.7, 1.5);
+    const prevRetry = getRetryProgress(word);
+    const nextRemaining = Math.max(FUZZY_RETRY_STEPS, prevRetry.remaining);
+    const nextTarget = word.inSessionRetry
+      ? Math.max(prevRetry.target, nextRemaining)
+      : FUZZY_RETRY_STEPS;
     const updatedWord: WordItem = {
       ...word,
       stage: nextStage,
@@ -239,17 +266,51 @@ export function scheduleNextReview(
       lastReviewedAt: now,
       reviewCount: word.reviewCount + 1,
       inSessionRetry: true,
+      retryRemaining: nextRemaining,
+      retryTarget: nextTarget,
       status: 'learning',
       updatedAt: now,
     };
     return {
       updatedWord,
-      requeueOffset: 5,
-      nextIntervalLabel: '本轮末尾确认',
+      requeueOffset: 4,
+      nextIntervalLabel: word.inSessionRetry
+        ? `本轮巩固 · 还需确认 ${nextRemaining} 次`
+        : `本轮巩固 · 需确认 ${nextRemaining} 次`,
     };
   }
 
-  // 3 (记得) 或 4 (简单)：完成本轮巩固，进入跨天艾宾浩斯间隔
+  // 3 (记得) 且处于本轮阶梯巩固中：先推进巩固次数并逐步拉远队列间隔，全部确认完再进入跨天间隔
+  // 4 (简单) 保留为快速直通通道（手滑点错或确认已彻底掌握时可直接毕业）
+  if (rating === 3 && word.inSessionRetry) {
+    const prevRetry = getRetryProgress(word);
+    const nextRemaining = prevRetry.remaining - 1;
+    if (nextRemaining > 0) {
+      const done = prevRetry.target - nextRemaining;
+      const requeueOffset =
+        nextRemaining >= 2 ? 6 : prevRetry.target >= FORGOT_RETRY_STEPS ? 12 : 10;
+      const updatedWord: WordItem = {
+        ...word,
+        stage: Math.max(1, word.stage),
+        ease: currentEase,
+        nextReviewAt: now,
+        lastReviewedAt: now,
+        reviewCount: word.reviewCount + 1,
+        inSessionRetry: true,
+        retryRemaining: nextRemaining,
+        retryTarget: prevRetry.target,
+        status: 'learning',
+        updatedAt: now,
+      };
+      return {
+        updatedWord,
+        requeueOffset,
+        nextIntervalLabel: `本轮巩固 ${done}/${prevRetry.target} · 稍后再确认`,
+      };
+    }
+  }
+
+  // 3 (记得，已完成本轮巩固或常规词) 或 4 (简单)：进入跨天艾宾浩斯间隔
   const stepJump = rating === 4 ? 2 : 1;
   // 若该词刚刚在会话内重试过，先稳妥进入当前或下一阶段，避免跨度过大
   const baseStage = word.inSessionRetry ? Math.max(1, word.stage) : word.stage + stepJump;
@@ -280,6 +341,8 @@ export function scheduleNextReview(
     lastReviewedAt: now,
     reviewCount: word.reviewCount + 1,
     inSessionRetry: false,
+    retryRemaining: 0,
+    retryTarget: 0,
     status: isMastered ? 'mastered' : 'learning',
     updatedAt: now,
   };
@@ -302,7 +365,10 @@ export function previewNextInterval(
 ): string {
   const intervals = intervalsHours.length > 0 ? intervalsHours : INTERVAL_PRESETS.standard.hours;
   if (word.inSessionRetry) {
-    return '本轮巩固中';
+    const { done, target, remaining } = getRetryProgress(word);
+    return target > 1
+      ? `本轮巩固 ${done}/${target} · 还需确认 ${remaining} 次`
+      : '本轮巩固中';
   }
   if (word.status === 'new' || word.stage === 0) {
     return `新词 · ${formatIntervalHours(intervals[0])}后首轮复习`;

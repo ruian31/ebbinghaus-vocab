@@ -3,6 +3,7 @@ import { AnimatePresence, motion, type Variants } from 'motion/react';
 import { Volume2 } from 'lucide-react';
 import type { AccentType, ShortcutMap, WordItem } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
+import { getRetryProgress } from '../../lib/ebbinghaus';
 import { MnemonicBox } from './MnemonicBox';
 
 interface FlashcardProps {
@@ -70,6 +71,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
   const revealKey = formatKeyCode(safeShortcuts.reveal);
   const speakKey = formatKeyCode(safeShortcuts.speak);
 
+  const retryProgress = getRetryProgress(word);
   const stageBadge = word.inSessionRetry
     ? '本轮巩固'
     : word.stage === 0
@@ -97,8 +99,28 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
           {stageBadge} · {displayProgress}
         </span>
         {word.inSessionRetry && (
-          <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
-            短期重现
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-amber-600 dark:text-amber-400">
+            {retryProgress.target > 1 ? (
+              <>
+                <span className="inline-flex items-center gap-1">
+                  {Array.from({ length: retryProgress.target }, (_, idx) => (
+                    <span
+                      key={idx}
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        idx < retryProgress.done
+                          ? 'bg-emerald-500 dark:bg-emerald-400'
+                          : 'bg-amber-500/35 dark:bg-amber-400/35'
+                      }`}
+                    />
+                  ))}
+                </span>
+                <span>
+                  巩固 {retryProgress.done}/{retryProgress.target}
+                </span>
+              </>
+            ) : (
+              '短期重现'
+            )}
           </span>
         )}
       </div>

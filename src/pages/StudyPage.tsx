@@ -76,7 +76,7 @@ export function StudyPage({
     ? '正在加载...'
     : currentWord
     ? currentWord.inSessionRetry
-      ? '本轮短期巩固 · 防止遗忘'
+      ? previewNextInterval(currentWord, settings.intervalsHours)
       : currentWord.stage === 0
       ? previewNextInterval(currentWord, settings.intervalsHours)
       : `第 ${currentWord.stage} 阶段 · ${previewNextInterval(currentWord, settings.intervalsHours)}`
@@ -164,7 +164,7 @@ export function StudyPage({
               <div className="grid w-full h-[388px] md:h-[420px]">
                 <AnimatePresence mode="wait" custom={exitDirection} initial={false}>
                   <Flashcard
-                    key={currentWord.id}
+                    key={`${currentWord.id}-${currentWord.reviewCount}`}
                     word={currentWord}
                     completedCount={completedCount}
                     totalCount={totalSessionPlanned}
