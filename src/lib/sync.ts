@@ -1,6 +1,36 @@
 import type { ReviewLog, SyncPayload, UserSettings, WordItem } from '../types/vocab';
 
 const GIST_FILENAME = 'ebbinghaus-vocab-sync.json';
+const STARTER_BOOK_ID = 'starter-core';
+
+export interface SyncDataSnapshot {
+  words: WordItem[];
+  reviewLogs: ReviewLog[];
+  progressResetAt?: number;
+}
+
+export interface BookSyncState {
+  installedBookIds: string[];
+  activeBookId: string;
+  bookStateUpdatedAt: number;
+}
+
+export interface RemoteBookSyncState {
+  installedBookIds?: string[];
+  activeBookId?: string;
+  bookStateUpdatedAt?: number;
+  exportedAt?: number;
+}
+
+export interface SyncResult {
+  words: WordItem[];
+  reviewLogs: ReviewLog[];
+  syncedAt: number;
+  installedBookIds: string[];
+  activeBookId: string;
+  bookStateUpdatedAt: number;
+  progressResetAt: number;
+}
 
 /**
  * 瘦身过滤：云同步只上传「已学过/复习过的单词 + 用户自定义单词 + 删除墓碑」，
@@ -17,16 +47,106 @@ export function extractSyncableWords(words: WordItem[]): WordItem[] {
   );
 }
 
+function normalizeBookIds(ids?: string[]): string[] {
+  const cleaned = (ids || []).map((id) => String(id || '').trim()).filter((id) => Boolean(id) && id !== 'all');
+  return Array.from(new Set([STARTER_BOOK_ID, ...cleaned]));
+}
+
+function normalizeBookState(
+  installedBookIds: string[] | undefined,
+  activeBookId: string | undefined,
+  bookStateUpdatedAt: number
+): BookSyncState {
+  const normalizedInstalled = normalizeBookIds(installedBookIds);
+  const rawActive = (activeBookId || '').trim();
+  let normalizedActive = rawActive || STARTER_BOOK_ID;
+
+  if (normalizedActive !== 'all' && !normalizedInstalled.includes(normalizedActive)) {
+    normalizedInstalled.push(normalizedActive);
+  }
+
+  return {
+    installedBookIds: normalizedInstalled,
+    activeBookId: normalizedActive,
+    bookStateUpdatedAt: Math.max(0, bookStateUpdatedAt || 0),
+  };
+}
+
+/**
+ * 词书状态 LWW 合并（基于 bookStateUpdatedAt）：
+ * - 任一设备选用/切换/卸载词书时更新 bookStateUpdatedAt，较新的一侧胜出（支持跨端同步卸载）
+ * - 兼容旧版未携带 bookStateUpdatedAt 的云端快照：若远端含非默认词书配置且本机尚未主动修改，优先采纳远端
+ */
+export function mergeBookState(
+  local: BookSyncState,
+  remote?: RemoteBookSyncState | null
+): BookSyncState {
+  const normLocal = normalizeBookState(
+    local.installedBookIds,
+    local.activeBookId,
+    local.bookStateUpdatedAt
+  );
+
+  if (!remote || (!Array.isArray(remote.installedBookIds) && !remote.activeBookId)) {
+    return normLocal;
+  }
+
+  const remoteInstalled = normalizeBookIds(remote.installedBookIds);
+  const remoteActive = (remote.activeBookId || '').trim() || STARTER_BOOK_ID;
+  const remoteHasNonDefault =
+    remoteInstalled.some((id) => id !== STARTER_BOOK_ID) || remoteActive !== STARTER_BOOK_ID;
+
+  const localTs = normLocal.bookStateUpdatedAt;
+  const remoteTs =
+    typeof remote.bookStateUpdatedAt === 'number' && remote.bookStateUpdatedAt > 0
+      ? remote.bookStateUpdatedAt
+      : remoteHasNonDefault
+      ? Math.max(1, remote.exportedAt || 1)
+      : 0;
+
+  if (remoteTs > localTs) {
+    return normalizeBookState(remoteInstalled, remoteActive, remoteTs);
+  }
+
+  if (localTs > remoteTs) {
+    return normLocal;
+  }
+
+  // 双端均为 0（极早期旧数据且无时间戳）：取词书并集，优先保留非默认激活词书
+  if (localTs === 0 && remoteTs === 0) {
+    const unionBooks = normalizeBookIds([...normLocal.installedBookIds, ...remoteInstalled]);
+    const active =
+      normLocal.activeBookId !== STARTER_BOOK_ID ? normLocal.activeBookId : remoteActive;
+    return normalizeBookState(unionBooks, active, 0);
+  }
+
+  return normLocal;
+}
+
+function hasWordLearningProgress(w: WordItem): boolean {
+  return (
+    w.status !== 'new' ||
+    w.stage > 0 ||
+    w.reviewCount > 0 ||
+    w.lapseCount > 0 ||
+    w.inSessionRetry ||
+    w.nextReviewAt > 0 ||
+    w.lastReviewedAt !== null
+  );
+}
+
 /**
  * 单词级 Last-Write-Wins 合并：
  * - 按 id 合并，保留 updatedAt 较新的记录（含 deleted 墓碑标记，防误恢复）
  * - 合并双方的 bookIds，确保不同设备上添加的词书归属不丢失
+ * - 支持 progressResetAt 水位线：丢弃 <= effectiveResetAt 的旧复习日志，并复位重置前的旧学习进度（保留词条本身与助记）
  * - reviewLogs 按 id 去重并按 reviewedAt 排序
  */
 export function mergeSyncData(
-  local: { words: WordItem[]; reviewLogs: ReviewLog[] },
-  remote: { words: WordItem[]; reviewLogs: ReviewLog[] }
-): { words: WordItem[]; reviewLogs: ReviewLog[] } {
+  local: SyncDataSnapshot,
+  remote: SyncDataSnapshot
+): { words: WordItem[]; reviewLogs: ReviewLog[]; progressResetAt: number } {
+  const effectiveResetAt = Math.max(local.progressResetAt || 0, remote.progressResetAt || 0);
   const wordMap = new Map<string, WordItem>();
 
   for (const w of local.words) {
@@ -48,11 +168,36 @@ export function mergeSyncData(
     }
   }
 
+  const mergedWords = Array.from(wordMap.values()).map((w) => {
+    if (effectiveResetAt <= 0 || !hasWordLearningProgress(w)) {
+      return w;
+    }
+    const progressTime = w.lastReviewedAt ?? w.updatedAt;
+    if (progressTime <= effectiveResetAt) {
+      return {
+        ...w,
+        stage: 0,
+        ease: 1.0,
+        stabilityHours: 12,
+        nextReviewAt: 0,
+        lastReviewedAt: null,
+        reviewCount: 0,
+        lapseCount: 0,
+        inSessionRetry: false,
+        status: 'new' as const,
+        updatedAt: Math.max(w.updatedAt, effectiveResetAt),
+      };
+    }
+    return w;
+  });
+
   const logMap = new Map<string, ReviewLog>();
   for (const l of local.reviewLogs) {
+    if (effectiveResetAt > 0 && l.reviewedAt <= effectiveResetAt) continue;
     logMap.set(l.id, l);
   }
   for (const l of remote.reviewLogs) {
+    if (effectiveResetAt > 0 && l.reviewedAt <= effectiveResetAt) continue;
     if (!logMap.has(l.id)) {
       logMap.set(l.id, l);
     }
@@ -63,8 +208,9 @@ export function mergeSyncData(
     .slice(-5000); // 保持体积精简
 
   return {
-    words: Array.from(wordMap.values()),
+    words: mergedWords,
     reviewLogs: mergedLogs,
+    progressResetAt: effectiveResetAt,
   };
 }
 
@@ -185,13 +331,70 @@ export function buildSupabaseHeaders(apiKey: string): Record<string, string> {
   return headers;
 }
 
+function mergeWithRemotePayload(
+  settings: UserSettings,
+  localData: SyncDataSnapshot,
+  remotePayload: SyncPayload | null | undefined
+): {
+  merged: { words: WordItem[]; reviewLogs: ReviewLog[]; progressResetAt: number };
+  bookState: BookSyncState;
+  nextPayload: SyncPayload;
+  now: number;
+} {
+  const localSnapshot: SyncDataSnapshot = {
+    words: localData.words,
+    reviewLogs: localData.reviewLogs,
+    progressResetAt: localData.progressResetAt ?? settings.progressResetAt ?? 0,
+  };
+
+  const remoteSnapshot: SyncDataSnapshot =
+    remotePayload && typeof remotePayload === 'object'
+      ? {
+          words: remotePayload.words || [],
+          reviewLogs: remotePayload.reviewLogs || [],
+          progressResetAt: remotePayload.progressResetAt || 0,
+        }
+      : { words: [], reviewLogs: [], progressResetAt: 0 };
+
+  const merged = mergeSyncData(localSnapshot, remoteSnapshot);
+  const bookState = mergeBookState(
+    {
+      installedBookIds: settings.installedBookIds,
+      activeBookId: settings.activeBookId,
+      bookStateUpdatedAt: settings.bookStateUpdatedAt || 0,
+    },
+    remotePayload && typeof remotePayload === 'object'
+      ? {
+          installedBookIds: remotePayload.installedBookIds,
+          activeBookId: remotePayload.activeBookId,
+          bookStateUpdatedAt: remotePayload.bookStateUpdatedAt,
+          exportedAt: remotePayload.exportedAt,
+        }
+      : null
+  );
+
+  const now = Date.now();
+  const nextPayload: SyncPayload = {
+    version: 1,
+    exportedAt: now,
+    words: extractSyncableWords(merged.words),
+    reviewLogs: merged.reviewLogs,
+    installedBookIds: bookState.installedBookIds,
+    activeBookId: bookState.activeBookId,
+    bookStateUpdatedAt: bookState.bookStateUpdatedAt,
+    progressResetAt: merged.progressResetAt,
+  };
+
+  return { merged, bookState, nextPayload, now };
+}
+
 /**
  * 通过 Supabase 防枚举 RPC 双向同步（服务端 SHA-256 哈希口令，无法枚举其他用户数据）
  */
 export async function syncWithSupabase(
   settings: UserSettings,
-  localData: { words: WordItem[]; reviewLogs: ReviewLog[] }
-): Promise<{ words: WordItem[]; reviewLogs: ReviewLog[]; syncedAt: number }> {
+  localData: SyncDataSnapshot
+): Promise<SyncResult> {
   const baseUrl = normalizeBaseUrl(settings.supabaseUrl);
   const apiKey = settings.supabaseAnonKey.trim();
   const syncKey = settings.supabaseProfileId.trim();
@@ -217,25 +420,13 @@ export async function syncWithSupabase(
   }
 
   const remotePayload = (await pullRes.json()) as SyncPayload | null;
-  const merged =
-    remotePayload && typeof remotePayload === 'object'
-      ? mergeSyncData(localData, {
-          words: remotePayload.words || [],
-          reviewLogs: remotePayload.reviewLogs || [],
-        })
-      : localData;
+  const { merged, bookState, nextPayload, now } = mergeWithRemotePayload(
+    settings,
+    localData,
+    remotePayload
+  );
 
   // 2. 写回合并后的最新快照（仅上传瘦身后的学习进度与自定义词）
-  const now = Date.now();
-  const nextPayload: SyncPayload = {
-    version: 1,
-    exportedAt: now,
-    words: extractSyncableWords(merged.words),
-    reviewLogs: merged.reviewLogs,
-    installedBookIds: settings.installedBookIds,
-    activeBookId: settings.activeBookId,
-  };
-
   const pushBody = JSON.stringify({
     p_sync_key: syncKey,
     p_payload: nextPayload,
@@ -254,7 +445,11 @@ export async function syncWithSupabase(
     throw new Error(`Supabase 写入失败 (${pushRes.status}): ${errText.slice(0, 120)}`);
   }
 
-  return { ...merged, syncedAt: now };
+  return {
+    ...merged,
+    ...bookState,
+    syncedAt: now,
+  };
 }
 
 /**
@@ -262,9 +457,9 @@ export async function syncWithSupabase(
  */
 export async function syncWithSupabaseAccount(
   settings: UserSettings,
-  localData: { words: WordItem[]; reviewLogs: ReviewLog[] },
+  localData: SyncDataSnapshot,
   auth: { accessToken: string; userId: string }
-): Promise<{ words: WordItem[]; reviewLogs: ReviewLog[]; syncedAt: number }> {
+): Promise<SyncResult> {
   const baseUrl = normalizeBaseUrl(settings.supabaseUrl);
   const apiKey = settings.supabaseAnonKey.trim();
 
@@ -293,25 +488,13 @@ export async function syncWithSupabaseAccount(
 
   const rows = (await getRes.json()) as Array<{ payload?: SyncPayload }>;
   const remotePayload = rows[0]?.payload;
-  const merged =
-    remotePayload && typeof remotePayload === 'object'
-      ? mergeSyncData(localData, {
-          words: remotePayload.words || [],
-          reviewLogs: remotePayload.reviewLogs || [],
-        })
-      : localData;
+  const { merged, bookState, nextPayload, now } = mergeWithRemotePayload(
+    settings,
+    localData,
+    remotePayload
+  );
 
   // 2. 写回合并后的最新快照（仅上传瘦身后的学习进度与自定义词）
-  const now = Date.now();
-  const nextPayload: SyncPayload = {
-    version: 1,
-    exportedAt: now,
-    words: extractSyncableWords(merged.words),
-    reviewLogs: merged.reviewLogs,
-    installedBookIds: settings.installedBookIds,
-    activeBookId: settings.activeBookId,
-  };
-
   const pushBody = JSON.stringify({
     user_id: auth.userId,
     payload: nextPayload,
@@ -333,7 +516,11 @@ export async function syncWithSupabaseAccount(
     throw new Error(`Supabase 账号写入失败 (${upsertRes.status}): ${errText.slice(0, 120)}`);
   }
 
-  return { ...merged, syncedAt: now };
+  return {
+    ...merged,
+    ...bookState,
+    syncedAt: now,
+  };
 }
 
 /**
@@ -341,13 +528,8 @@ export async function syncWithSupabaseAccount(
  */
 export async function syncWithGist(
   settings: UserSettings,
-  localData: { words: WordItem[]; reviewLogs: ReviewLog[] }
-): Promise<{
-  words: WordItem[];
-  reviewLogs: ReviewLog[];
-  syncedAt: number;
-  gistId: string;
-}> {
+  localData: SyncDataSnapshot
+): Promise<SyncResult & { gistId: string }> {
   const token = settings.gistToken.trim();
   if (!token) {
     throw new Error('请先填写 GitHub Personal Access Token（勾选 gist 权限）');
@@ -360,7 +542,7 @@ export async function syncWithGist(
   };
 
   let gistId = settings.gistId.trim();
-  let remoteData: { words: WordItem[]; reviewLogs: ReviewLog[] } | null = null;
+  let remotePayload: SyncPayload | null = null;
 
   // 1. 如果已有 gistId，则拉取远端数据
   if (gistId) {
@@ -375,24 +557,15 @@ export async function syncWithGist(
     };
     const raw = gist.files?.[GIST_FILENAME]?.content;
     if (raw) {
-      const parsed = JSON.parse(raw) as SyncPayload;
-      remoteData = {
-        words: parsed.words || [],
-        reviewLogs: parsed.reviewLogs || [],
-      };
+      remotePayload = JSON.parse(raw) as SyncPayload;
     }
   }
 
-  const merged = remoteData ? mergeSyncData(localData, remoteData) : localData;
-  const now = Date.now();
-  const payload: SyncPayload = {
-    version: 1,
-    exportedAt: now,
-    words: extractSyncableWords(merged.words),
-    reviewLogs: merged.reviewLogs,
-    installedBookIds: settings.installedBookIds,
-    activeBookId: settings.activeBookId,
-  };
+  const { merged, bookState, nextPayload, now } = mergeWithRemotePayload(
+    settings,
+    localData,
+    remotePayload
+  );
 
   // 2. 更新或自动新建私有 Gist
   if (gistId) {
@@ -401,7 +574,7 @@ export async function syncWithGist(
       headers,
       body: JSON.stringify({
         files: {
-          [GIST_FILENAME]: { content: JSON.stringify(payload) },
+          [GIST_FILENAME]: { content: JSON.stringify(nextPayload) },
         },
       }),
     });
@@ -416,7 +589,7 @@ export async function syncWithGist(
         description: 'Ebbinghaus Vocab Sync Data',
         public: false,
         files: {
-          [GIST_FILENAME]: { content: JSON.stringify(payload) },
+          [GIST_FILENAME]: { content: JSON.stringify(nextPayload) },
         },
       }),
     });
@@ -427,5 +600,10 @@ export async function syncWithGist(
     gistId = created.id;
   }
 
-  return { ...merged, syncedAt: now, gistId };
+  return {
+    ...merged,
+    ...bookState,
+    syncedAt: now,
+    gistId,
+  };
 }

@@ -95,6 +95,10 @@ export interface UserSettings {
   activeBookId: string;
   /** 已下载/加入本地 IndexedDB 的词书 ID 列表 */
   installedBookIds: string[];
+  /** 词书选用/切换/卸载状态的最后修改时间戳 (ms)，用于跨端同步 LWW */
+  bookStateUpdatedAt: number;
+  /** 最近一次「重置全部学习进度」的时间戳 (ms)，用于跨端同步丢弃重置前的旧日志与进度 */
+  progressResetAt: number;
   /** 桌面端自定义快捷键映射（使用 KeyboardEvent.code） */
   shortcuts: ShortcutMap;
   syncProvider: SyncProvider;
@@ -117,5 +121,7 @@ export interface SyncPayload {
   reviewLogs: ReviewLog[];
   installedBookIds?: string[];
   activeBookId?: string;
+  bookStateUpdatedAt?: number;
+  progressResetAt?: number;
   settings?: Partial<UserSettings>;
 }

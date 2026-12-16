@@ -1,10 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import type { UserSettings } from '../types/vocab';
-import { db, mergeAndCommitSyncedData, subscribeLocalDataChanged } from '../lib/db';
+import {
+  db,
+  loadSettings,
+  mergeAndCommitSyncedData,
+  subscribeLocalDataChanged,
+} from '../lib/db';
+import {
+  downloadMissingSyncedBooks,
+  reconcileRemovedBooksAndFindMissing,
+} from '../lib/dictLoader';
 import { getSupabaseClient } from '../lib/supabaseClient';
 import {
   MIN_SYNC_KEY_LENGTH,
+  type SyncResult,
   syncWithGist,
   syncWithSupabase,
   syncWithSupabaseAccount,
@@ -43,8 +53,16 @@ export function useSync(
   const dirtyRef = useRef(false);
   const debounceTimerRef = useRef<number | null>(null);
   const lastCompletedAtRef = useRef<number>(settings.lastSyncedAt ?? 0);
+  const mountedRef = useRef(true);
   const onSyncedRef = useRef(options?.onSynced);
   onSyncedRef.current = options?.onSynced;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const hasSupabaseEndpoint = Boolean(
     settings.supabaseUrl.trim() && settings.supabaseAnonKey.trim()
@@ -102,51 +120,106 @@ export function useSync(
 
       let ok = false;
       try {
-        const [words, reviewLogs] = await Promise.all([
+        const [words, reviewLogs, freshSettings] = await Promise.all([
           db.words.toArray(),
           db.reviewLogs.toArray(),
+          loadSettings(),
         ]);
 
-        if (settings.syncProvider === 'supabase') {
+        const effectiveSettings: UserSettings = {
+          ...settings,
+          installedBookIds: freshSettings.installedBookIds,
+          activeBookId: freshSettings.activeBookId,
+          bookStateUpdatedAt: freshSettings.bookStateUpdatedAt,
+          progressResetAt: freshSettings.progressResetAt,
+        };
+
+        let syncResult: SyncResult | null = null;
+        let nextGistId: string | undefined;
+
+        if (effectiveSettings.syncProvider === 'supabase') {
           if (authMode === 'account') {
-            const client = getSupabaseClient(settings.supabaseUrl, settings.supabaseAnonKey);
+            const client = getSupabaseClient(
+              effectiveSettings.supabaseUrl,
+              effectiveSettings.supabaseAnonKey
+            );
             const latestSession = client
               ? (await client.auth.getSession()).data.session ?? authSession
               : authSession;
             if (!latestSession?.access_token || !latestSession.user?.id) {
               throw new Error('请先在「设置 → 同步与数据」登录用户名后再同步');
             }
-            const res = await syncWithSupabaseAccount(
-              settings,
-              { words, reviewLogs },
+            syncResult = await syncWithSupabaseAccount(
+              effectiveSettings,
+              { words, reviewLogs, progressResetAt: effectiveSettings.progressResetAt },
               {
                 accessToken: latestSession.access_token,
                 userId: latestSession.user.id,
               }
             );
-            await mergeAndCommitSyncedData(res.words, res.reviewLogs);
-            await updateSettings({ lastSyncedAt: res.syncedAt });
-            lastCompletedAtRef.current = res.syncedAt;
           } else {
-            const res = await syncWithSupabase(settings, { words, reviewLogs });
-            await mergeAndCommitSyncedData(res.words, res.reviewLogs);
-            await updateSettings({ lastSyncedAt: res.syncedAt });
-            lastCompletedAtRef.current = res.syncedAt;
+            syncResult = await syncWithSupabase(effectiveSettings, {
+              words,
+              reviewLogs,
+              progressResetAt: effectiveSettings.progressResetAt,
+            });
           }
-        } else if (settings.syncProvider === 'gist') {
-          const res = await syncWithGist(settings, { words, reviewLogs });
-          await mergeAndCommitSyncedData(res.words, res.reviewLogs);
-          await updateSettings({
-            lastSyncedAt: res.syncedAt,
-            gistId: res.gistId,
+        } else if (effectiveSettings.syncProvider === 'gist') {
+          const gistRes = await syncWithGist(effectiveSettings, {
+            words,
+            reviewLogs,
+            progressResetAt: effectiveSettings.progressResetAt,
           });
-          lastCompletedAtRef.current = res.syncedAt;
+          syncResult = gistRes;
+          nextGistId = gistRes.gistId;
         }
 
-        // 背词过程中的后台推送不重置当前卡片队列；仅启动/手动/回前台时刷新队列
-        if (mode !== 'auto-push') {
-          onSyncedRef.current?.();
+        if (syncResult) {
+          const effectiveResetAt = await mergeAndCommitSyncedData(
+            syncResult.words,
+            syncResult.reviewLogs,
+            syncResult.progressResetAt
+          );
+
+          const { removedIds, missingIds } = await reconcileRemovedBooksAndFindMissing(
+            effectiveSettings.installedBookIds,
+            syncResult.installedBookIds
+          );
+
+          const settingsPatch: Partial<UserSettings> = {
+            lastSyncedAt: syncResult.syncedAt,
+            installedBookIds: syncResult.installedBookIds,
+            activeBookId: syncResult.activeBookId,
+            bookStateUpdatedAt: syncResult.bookStateUpdatedAt,
+            progressResetAt: effectiveResetAt,
+          };
+          if (nextGistId !== undefined) {
+            settingsPatch.gistId = nextGistId;
+          }
+
+          await updateSettings(settingsPatch);
+          lastCompletedAtRef.current = syncResult.syncedAt;
+
+          const stateChanged =
+            syncResult.activeBookId !== effectiveSettings.activeBookId ||
+            effectiveResetAt > (effectiveSettings.progressResetAt || 0) ||
+            removedIds.length > 0;
+
+          // 背词过程中的后台推送不重置当前卡片队列；启动/手动/回前台或词书/重置状态变化时刷新队列
+          if (mode !== 'auto-push' || stateChanged) {
+            onSyncedRef.current?.();
+          }
+
+          // 后台静默补齐本机缺失的远端已选词书，下载完成后刷新待学队列
+          if (missingIds.length > 0) {
+            void downloadMissingSyncedBooks(missingIds).then((installed) => {
+              if (mountedRef.current && installed.length > 0) {
+                onSyncedRef.current?.();
+              }
+            });
+          }
         }
+
         setErrorMessage(null);
         setStatus('synced');
         ok = true;

@@ -141,45 +141,81 @@ export async function replaceAllData(
 
 /**
  * 事务级安全合并写入：同步网络请求返回时，与本地最新 IndexedDB 再做一次 LWW 合并，
- * 避免后台自动同步期间用户刚刚点击评分的记录被旧快照覆盖。
+ * 避免后台自动同步期间用户刚刚点击评分的记录被旧快照覆盖；
+ * 同时基于 progressResetAt 水位线清理重置前的旧日志，防止历史记录复活。
  */
 export async function mergeAndCommitSyncedData(
   syncedWords: WordItem[],
-  syncedLogs: ReviewLog[]
-): Promise<void> {
-  await db.transaction('rw', db.words, db.reviewLogs, async () => {
-    const [freshWords, freshLogs] = await Promise.all([
+  syncedLogs: ReviewLog[],
+  remoteProgressResetAt: number = 0
+): Promise<number> {
+  let effectiveResetAt = Math.max(0, remoteProgressResetAt || 0);
+
+  await db.transaction('rw', db.words, db.reviewLogs, db.meta, async () => {
+    const [freshWords, freshLogs, settingsRow] = await Promise.all([
       db.words.toArray(),
       db.reviewLogs.toArray(),
+      db.meta.get(SETTINGS_KEY),
     ]);
+    const localResetAt =
+      settingsRow && settingsRow.value && typeof settingsRow.value === 'object'
+        ? Number((settingsRow.value as Partial<UserSettings>).progressResetAt || 0)
+        : 0;
+
     const merged = mergeSyncData(
-      { words: freshWords, reviewLogs: freshLogs },
-      { words: syncedWords, reviewLogs: syncedLogs }
+      { words: freshWords, reviewLogs: freshLogs, progressResetAt: localResetAt },
+      { words: syncedWords, reviewLogs: syncedLogs, progressResetAt: remoteProgressResetAt }
     );
+    effectiveResetAt = merged.progressResetAt;
+
+    if (effectiveResetAt > 0) {
+      await db.reviewLogs.where('reviewedAt').belowOrEqual(effectiveResetAt).delete();
+    }
     if (merged.words.length > 0) await db.words.bulkPut(merged.words);
     if (merged.reviewLogs.length > 0) await db.reviewLogs.bulkPut(merged.reviewLogs);
   });
+
+  return effectiveResetAt;
 }
 
-export async function resetLearningProgress(): Promise<void> {
+export async function resetLearningProgress(): Promise<number> {
   const now = Date.now();
-  const all = await db.words.toArray();
-  const resetWords: WordItem[] = all.map((w) => ({
-    ...w,
-    stage: 0,
-    ease: 1.0,
-    stabilityHours: 12,
-    nextReviewAt: 0,
-    lastReviewedAt: null,
-    reviewCount: 0,
-    lapseCount: 0,
-    inSessionRetry: false,
-    status: 'new',
-    updatedAt: now,
-  }));
-  await db.transaction('rw', db.words, db.reviewLogs, async () => {
-    await db.words.bulkPut(resetWords);
+  await db.transaction('rw', db.words, db.reviewLogs, db.meta, async () => {
+    const [all, settingsRow] = await Promise.all([
+      db.words.toArray(),
+      db.meta.get(SETTINGS_KEY),
+    ]);
+    const resetWords: WordItem[] = all.map((w) => ({
+      ...w,
+      stage: 0,
+      ease: 1.0,
+      stabilityHours: 12,
+      nextReviewAt: 0,
+      lastReviewedAt: null,
+      reviewCount: 0,
+      lapseCount: 0,
+      inSessionRetry: false,
+      status: 'new',
+      updatedAt: now,
+    }));
+    if (resetWords.length > 0) {
+      await db.words.bulkPut(resetWords);
+    }
     await db.reviewLogs.clear();
+
+    const savedSettings =
+      settingsRow && settingsRow.value && typeof settingsRow.value === 'object'
+        ? (settingsRow.value as Partial<UserSettings>)
+        : {};
+    await db.meta.put({
+      key: SETTINGS_KEY,
+      value: {
+        ...DEFAULT_SETTINGS,
+        ...savedSettings,
+        progressResetAt: now,
+      },
+    });
   });
   notifyLocalDataChanged({ immediate: true });
+  return now;
 }

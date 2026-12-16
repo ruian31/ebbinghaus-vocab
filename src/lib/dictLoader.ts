@@ -39,6 +39,35 @@ interface CompactDictEntry {
 let catalogCache: DictBookMeta[] | null = null;
 const previewCache = new Map<string, PreviewWordEntry[]>();
 const backfilledBooks = new Set<string>();
+const installingBooks = new Map<string, Promise<{ added: number; linked: number }>>();
+const MATERIALIZED_BOOKS_KEY = 'materialized_books_v1';
+
+async function getMaterializedBookSet(seedIfEmpty: string[] = []): Promise<Set<string>> {
+  const row = await db.meta.get(MATERIALIZED_BOOKS_KEY);
+  if (row && Array.isArray(row.value)) {
+    return new Set([STARTER_BOOK_ID, ...(row.value as string[])]);
+  }
+  const initial = new Set([STARTER_BOOK_ID, ...seedIfEmpty.filter((id) => id && id !== 'all')]);
+  await db.meta.put({ key: MATERIALIZED_BOOKS_KEY, value: Array.from(initial) });
+  return initial;
+}
+
+async function markBookMaterialized(bookId: string): Promise<void> {
+  if (!bookId || bookId === 'all') return;
+  const set = await getMaterializedBookSet();
+  if (!set.has(bookId)) {
+    set.add(bookId);
+    await db.meta.put({ key: MATERIALIZED_BOOKS_KEY, value: Array.from(set) });
+  }
+}
+
+async function unmarkBookMaterialized(bookId: string): Promise<void> {
+  if (!bookId || bookId === STARTER_BOOK_ID) return;
+  const row = await db.meta.get(MATERIALIZED_BOOKS_KEY);
+  if (!row || !Array.isArray(row.value)) return;
+  const next = (row.value as string[]).filter((id) => id !== bookId);
+  await db.meta.put({ key: MATERIALIZED_BOOKS_KEY, value: next });
+}
 
 function extractEntryMnemonics(entry: CompactDictEntry): string[] {
   if (Array.isArray(entry.rs) && entry.rs.length > 0) {
@@ -131,105 +160,120 @@ export async function installBookIntoDB(
     return { added: 0, linked: 0 };
   }
 
-  const res = await fetch(book.file);
-  if (!res.ok) {
-    throw new Error(`下载词书「${book.name}」失败 (HTTP ${res.status})`);
-  }
-  const entries = (await res.json()) as CompactDictEntry[];
-  const now = Date.now();
-
-  const existingAll = await db.words.toArray();
-  const byLowerWord = new Map<string, WordItem>();
-  for (const w of existingAll) {
-    byLowerWord.set(w.word.trim().toLowerCase(), w);
+  const inflight = installingBooks.get(book.id);
+  if (inflight) {
+    return inflight;
   }
 
-  const toPut: WordItem[] = [];
-  let added = 0;
-  let linked = 0;
+  const task = (async () => {
+    const res = await fetch(book.file);
+    if (!res.ok) {
+      throw new Error(`下载词书「${book.name}」失败 (HTTP ${res.status})`);
+    }
+    const entries = (await res.json()) as CompactDictEntry[];
+    const now = Date.now();
 
-  for (let i = 0; i < entries.length; i++) {
-    const entry = entries[i];
-    const wordText = String(entry.w || '').trim();
-    const meaning = String(entry.m || '').trim();
-    if (!wordText || !meaning) continue;
-
-    const entryMnemonics = extractEntryMnemonics(entry);
-    const lower = wordText.toLowerCase();
-    const existing = byLowerWord.get(lower);
-
-    if (existing) {
-      const currentBooks = getWordBookIds(existing);
-      const currentMnemonics = getWordMnemonics(existing);
-      const mergedMnemonics = mergeMnemonicCandidates(currentMnemonics, entryMnemonics);
-
-      const needsLink = !currentBooks.includes(book.id) || existing.deleted;
-      const needsMeta =
-        mergedMnemonics.length > currentMnemonics.length ||
-        (!existing.example && Boolean(entry.e)) ||
-        (!existing.phonetic && Boolean(entry.p));
-
-      if (needsLink || needsMeta) {
-        const nextBooks = currentBooks.includes(book.id)
-          ? currentBooks
-          : [...currentBooks, book.id];
-        const activeIdx = existing.activeMnemonicIndex ?? 0;
-        const updated: WordItem = {
-          ...existing,
-          bookIds: nextBooks,
-          phonetic: existing.phonetic || entry.p || '',
-          pos: existing.pos || entry.s || '',
-          mnemonics: mergedMnemonics,
-          activeMnemonicIndex: Math.min(activeIdx, Math.max(0, mergedMnemonics.length - 1)),
-          mnemonic: existing.mnemonic || mergedMnemonics[0] || '',
-          example: existing.example || entry.e || '',
-          exampleCn: existing.exampleCn || entry.ec || '',
-          deleted: false,
-        };
-        byLowerWord.set(lower, updated);
-        toPut.push(updated);
-        linked++;
-      }
-      continue;
+    const existingAll = await db.words.toArray();
+    const byLowerWord = new Map<string, WordItem>();
+    for (const w of existingAll) {
+      byLowerWord.set(w.word.trim().toLowerCase(), w);
     }
 
-    const safeSlug = lower.replace(/[^a-z0-9-]+/g, '_').replace(/^_+|_+$/g, '');
-    const id = `dict-${safeSlug || i}`;
-    const created: WordItem = {
-      id,
-      word: wordText,
-      phonetic: entry.p || '',
-      pos: entry.s || '',
-      meaning,
-      mnemonic: entryMnemonics[0] || '',
-      mnemonics: entryMnemonics,
-      activeMnemonicIndex: 0,
-      example: entry.e || '',
-      exampleCn: entry.ec || '',
-      bookIds: [book.id],
-      stage: 0,
-      ease: 1.0,
-      stabilityHours: 12,
-      nextReviewAt: 0,
-      lastReviewedAt: null,
-      reviewCount: 0,
-      lapseCount: 0,
-      inSessionRetry: false,
-      status: 'new',
-      createdAt: now + i,
-      updatedAt: now,
-    };
-    byLowerWord.set(lower, created);
-    toPut.push(created);
-    added++;
-  }
+    const toPut: WordItem[] = [];
+    let added = 0;
+    let linked = 0;
 
-  if (toPut.length > 0) {
-    await db.words.bulkPut(toPut);
-  }
-  backfilledBooks.add(book.id);
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      const wordText = String(entry.w || '').trim();
+      const meaning = String(entry.m || '').trim();
+      if (!wordText || !meaning) continue;
 
-  return { added, linked };
+      const entryMnemonics = extractEntryMnemonics(entry);
+      const lower = wordText.toLowerCase();
+      const existing = byLowerWord.get(lower);
+
+      if (existing) {
+        const currentBooks = getWordBookIds(existing);
+        const currentMnemonics = getWordMnemonics(existing);
+        const mergedMnemonics = mergeMnemonicCandidates(currentMnemonics, entryMnemonics);
+
+        const needsLink = !currentBooks.includes(book.id) || existing.deleted;
+        const needsMeta =
+          mergedMnemonics.length > currentMnemonics.length ||
+          (!existing.example && Boolean(entry.e)) ||
+          (!existing.phonetic && Boolean(entry.p));
+
+        if (needsLink || needsMeta) {
+          const nextBooks = currentBooks.includes(book.id)
+            ? currentBooks
+            : [...currentBooks, book.id];
+          const activeIdx = existing.activeMnemonicIndex ?? 0;
+          const updated: WordItem = {
+            ...existing,
+            bookIds: nextBooks,
+            phonetic: existing.phonetic || entry.p || '',
+            pos: existing.pos || entry.s || '',
+            mnemonics: mergedMnemonics,
+            activeMnemonicIndex: Math.min(activeIdx, Math.max(0, mergedMnemonics.length - 1)),
+            mnemonic: existing.mnemonic || mergedMnemonics[0] || '',
+            example: existing.example || entry.e || '',
+            exampleCn: existing.exampleCn || entry.ec || '',
+            deleted: false,
+          };
+          byLowerWord.set(lower, updated);
+          toPut.push(updated);
+          linked++;
+        }
+        continue;
+      }
+
+      const safeSlug = lower.replace(/[^a-z0-9-]+/g, '_').replace(/^_+|_+$/g, '');
+      const id = `dict-${safeSlug || i}`;
+      const created: WordItem = {
+        id,
+        word: wordText,
+        phonetic: entry.p || '',
+        pos: entry.s || '',
+        meaning,
+        mnemonic: entryMnemonics[0] || '',
+        mnemonics: entryMnemonics,
+        activeMnemonicIndex: 0,
+        example: entry.e || '',
+        exampleCn: entry.ec || '',
+        bookIds: [book.id],
+        stage: 0,
+        ease: 1.0,
+        stabilityHours: 12,
+        nextReviewAt: 0,
+        lastReviewedAt: null,
+        reviewCount: 0,
+        lapseCount: 0,
+        inSessionRetry: false,
+        status: 'new',
+        createdAt: now + i,
+        updatedAt: now,
+      };
+      byLowerWord.set(lower, created);
+      toPut.push(created);
+      added++;
+    }
+
+    if (toPut.length > 0) {
+      await db.words.bulkPut(toPut);
+    }
+    backfilledBooks.add(book.id);
+    await markBookMaterialized(book.id);
+
+    return { added, linked };
+  })();
+
+  installingBooks.set(book.id, task);
+  try {
+    return await task;
+  } finally {
+    installingBooks.delete(book.id);
+  }
 }
 
 /**
@@ -312,4 +356,56 @@ export async function uninstallBookFromDB(bookId: string): Promise<void> {
     if (toPut.length > 0) await db.words.bulkPut(toPut);
     if (toDelete.length > 0) await db.words.bulkDelete(toDelete);
   });
+  await unmarkBookMaterialized(bookId);
+}
+
+/**
+ * 同步后对账本地词书：
+ * 1) 立即移除已在远端被卸载的词书（仅清理未学词条，绝不丢失已学进度）
+ * 2) 计算出本机尚未下载完整的远端词书 ID 列表，供后台静默补齐下载
+ */
+export async function reconcileRemovedBooksAndFindMissing(
+  prevInstalledBookIds: string[],
+  nextInstalledBookIds: string[]
+): Promise<{ removedIds: string[]; missingIds: string[] }> {
+  const materialized = await getMaterializedBookSet(prevInstalledBookIds);
+  const nextSet = new Set([STARTER_BOOK_ID, ...nextInstalledBookIds]);
+
+  const candidateToRemove = new Set([...prevInstalledBookIds, ...materialized]);
+  const removedIds: string[] = [];
+  for (const id of candidateToRemove) {
+    if (id && id !== STARTER_BOOK_ID && id !== 'all' && !nextSet.has(id)) {
+      await uninstallBookFromDB(id);
+      removedIds.push(id);
+    }
+  }
+
+  const missingIds = Array.from(nextSet).filter(
+    (id) => id && id !== STARTER_BOOK_ID && id !== 'all' && !materialized.has(id)
+  );
+
+  return { removedIds, missingIds };
+}
+
+/**
+ * 后台按需补齐下载本机缺失的远端已选词书（单本失败不影响其他词书与同步状态）
+ */
+export async function downloadMissingSyncedBooks(missingIds: string[]): Promise<string[]> {
+  if (missingIds.length === 0) return [];
+  const catalog = await fetchDictCatalog();
+  const byId = new Map(catalog.map((b) => [b.id, b]));
+  const installed: string[] = [];
+
+  for (const id of missingIds) {
+    const meta = byId.get(id);
+    if (!meta || meta.builtIn || !meta.file) continue;
+    try {
+      await installBookIntoDB(meta);
+      installed.push(id);
+    } catch {
+      // 网络暂不可用或单本拉取失败时静默跳过，下次同步自动重试
+    }
+  }
+
+  return installed;
 }

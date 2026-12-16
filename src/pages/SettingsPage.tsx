@@ -58,6 +58,7 @@ export function SettingsPage({
 }: SettingsPageProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [showDevConfirm, setShowDevConfirm] = useState(false);
   const prevIndexRef = useRef(SECTION_INDEX[section]);
   const [slideDir, setSlideDir] = useState<1 | -1>(1);
@@ -127,10 +128,17 @@ export function SettingsPage({
   };
 
   const handleConfirmReset = async () => {
+    if (resetting) return;
     setShowResetConfirm(false);
-    await resetLearningProgress();
-    onRefreshQueue();
-    flashNotice('已重置全部学习进度');
+    setResetting(true);
+    try {
+      const resetAt = await resetLearningProgress();
+      await onUpdateSettings({ progressResetAt: resetAt });
+      onRefreshQueue();
+      flashNotice('已重置全部学习进度');
+    } finally {
+      setResetting(false);
+    }
   };
 
   return (
@@ -279,11 +287,12 @@ export function SettingsPage({
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.96 }}
+                  disabled={resetting}
                   onClick={() => setShowResetConfirm(true)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-[12.5px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/16 cursor-pointer"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-[12.5px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/16 disabled:opacity-50 cursor-pointer"
                 >
                   <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                  <span className="text-trim">重置进度</span>
+                  <span className="text-trim">{resetting ? '重置中...' : '重置进度'}</span>
                 </motion.button>
               </div>
             </section>

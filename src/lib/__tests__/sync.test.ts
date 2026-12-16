@@ -4,6 +4,7 @@ import {
   buildSupabaseHeaders,
   extractSyncableWords,
   generateSyncPassphrase,
+  mergeBookState,
   mergeSyncData,
   MIN_SYNC_KEY_LENGTH,
 } from '../sync';
@@ -66,6 +67,134 @@ describe('mergeSyncData (Last-Write-Wins)', () => {
 
     const syncable = extractSyncableWords([untouchedDict, studiedDict, customNew, deletedDict]);
     expect(syncable.map((w) => w.id)).toEqual(['dict-banana', 'custom-myword', 'dict-old']);
+  });
+
+  it('drops pre-reset review logs and resets stale word progress across devices via progressResetAt watermark', () => {
+    const resetAt = 5000;
+    const preResetWord: WordItem = {
+      ...word('dict-apple', 3000, 3),
+      lastReviewedAt: 3000,
+      nextReviewAt: 9000,
+      mnemonic: 'custom mnemonic',
+      bookIds: ['cet4-core'],
+    };
+    const postResetWord: WordItem = {
+      ...word('dict-banana', 6000, 1),
+      lastReviewedAt: 6000,
+      nextReviewAt: 12000,
+    };
+
+    const merged = mergeSyncData(
+      {
+        words: [{ ...preResetWord, stage: 0, status: 'new', reviewCount: 0, lastReviewedAt: null, nextReviewAt: 0, updatedAt: resetAt }],
+        reviewLogs: [],
+        progressResetAt: resetAt,
+      },
+      {
+        words: [preResetWord, postResetWord],
+        reviewLogs: [
+          { id: 'old-log', wordId: 'dict-apple', rating: 3, prevStage: 2, nextStage: 3, reviewedAt: 3000, dateKey: '2026-12-14' },
+          { id: 'new-log', wordId: 'dict-banana', rating: 3, prevStage: 0, nextStage: 1, reviewedAt: 6000, dateKey: '2026-12-15' },
+        ],
+        progressResetAt: 0,
+      }
+    );
+
+    expect(merged.progressResetAt).toBe(resetAt);
+    expect(merged.reviewLogs.map((l) => l.id)).toEqual(['new-log']);
+
+    const byId = new Map(merged.words.map((w) => [w.id, w]));
+    expect(byId.get('dict-apple')?.status).toBe('new');
+    expect(byId.get('dict-apple')?.stage).toBe(0);
+    expect(byId.get('dict-apple')?.mnemonic).toBe('custom mnemonic');
+    expect(byId.get('dict-apple')?.bookIds).toEqual(['cet4-core']);
+    expect(byId.get('dict-banana')?.stage).toBe(1);
+    expect(byId.get('dict-banana')?.status).toBe('learning');
+  });
+
+  it('propagates remote progressResetAt to reset local pre-reset words even if remote omitted untouched dict words', () => {
+    const resetAt = 5000;
+    const localStudied: WordItem = {
+      ...word('dict-apple', 3000, 4),
+      lastReviewedAt: 3000,
+      nextReviewAt: 9000,
+    };
+    const merged = mergeSyncData(
+      {
+        words: [localStudied],
+        reviewLogs: [
+          { id: 'l-old', wordId: 'dict-apple', rating: 3, prevStage: 3, nextStage: 4, reviewedAt: 3000, dateKey: '2026-12-14' },
+        ],
+        progressResetAt: 0,
+      },
+      {
+        words: [],
+        reviewLogs: [],
+        progressResetAt: resetAt,
+      }
+    );
+
+    expect(merged.progressResetAt).toBe(resetAt);
+    expect(merged.reviewLogs).toEqual([]);
+    expect(merged.words[0].status).toBe('new');
+    expect(merged.words[0].stage).toBe(0);
+    expect(merged.words[0].reviewCount).toBe(0);
+  });
+});
+
+describe('mergeBookState', () => {
+  it('applies newer remote book selection and uninstalls via bookStateUpdatedAt LWW', () => {
+    const local = {
+      installedBookIds: ['starter-core', 'cet4-core', 'ielts-core'],
+      activeBookId: 'ielts-core',
+      bookStateUpdatedAt: 1000,
+    };
+    const remote = {
+      installedBookIds: ['starter-core', 'cet4-core'],
+      activeBookId: 'cet4-core',
+      bookStateUpdatedAt: 2000,
+    };
+
+    const merged = mergeBookState(local, remote);
+    expect(merged).toEqual({
+      installedBookIds: ['starter-core', 'cet4-core'],
+      activeBookId: 'cet4-core',
+      bookStateUpdatedAt: 2000,
+    });
+  });
+
+  it('keeps newer local book state over older remote state', () => {
+    const local = {
+      installedBookIds: ['starter-core', 'gre-3000'],
+      activeBookId: 'all',
+      bookStateUpdatedAt: 5000,
+    };
+    const remote = {
+      installedBookIds: ['starter-core', 'cet4-core'],
+      activeBookId: 'cet4-core',
+      bookStateUpdatedAt: 2000,
+    };
+
+    const merged = mergeBookState(local, remote);
+    expect(merged).toEqual(local);
+  });
+
+  it('migrates legacy remote payload without bookStateUpdatedAt onto a fresh device', () => {
+    const freshLocal = {
+      installedBookIds: ['starter-core'],
+      activeBookId: 'starter-core',
+      bookStateUpdatedAt: 0,
+    };
+    const legacyRemote = {
+      installedBookIds: ['starter-core', 'cet6-core'],
+      activeBookId: 'cet6-core',
+      exportedAt: 1700000000000,
+    };
+
+    const merged = mergeBookState(freshLocal, legacyRemote);
+    expect(merged.installedBookIds).toEqual(['starter-core', 'cet6-core']);
+    expect(merged.activeBookId).toBe('cet6-core');
+    expect(merged.bookStateUpdatedAt).toBe(1700000000000);
   });
 });
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DictBookMeta, UserSettings } from '../types/vocab';
+import { notifyLocalDataChanged } from '../lib/db';
 import {
   STARTER_BOOK,
   STARTER_BOOK_ID,
@@ -65,7 +66,11 @@ export function useDictCatalog(
     async (book: DictBookMeta) => {
       setError(null);
       if (book.id === 'all') {
-        await updateSettings({ activeBookId: 'all' });
+        await updateSettings({
+          activeBookId: 'all',
+          bookStateUpdatedAt: Date.now(),
+        });
+        notifyLocalDataChanged();
         onBookActivated?.();
         return;
       }
@@ -89,7 +94,9 @@ export function useDictCatalog(
       await updateSettings({
         activeBookId: book.id,
         installedBookIds: nextInstalled,
+        bookStateUpdatedAt: Date.now(),
       });
+      notifyLocalDataChanged();
       onBookActivated?.();
     },
     [installedSet, updateSettings, onBookActivated]
@@ -107,7 +114,9 @@ export function useDictCatalog(
         await updateSettings({
           installedBookIds: nextInstalled,
           activeBookId: nextActive,
+          bookStateUpdatedAt: Date.now(),
         });
+        notifyLocalDataChanged();
         onBookActivated?.();
       } finally {
         setLoadingBookId(null);

@@ -104,6 +104,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   intervalsHours: [...INTERVAL_PRESETS.standard.hours],
   activeBookId: 'starter-core',
   installedBookIds: ['starter-core'],
+  bookStateUpdatedAt: 0,
+  progressResetAt: 0,
   shortcuts: { ...DEFAULT_SHORTCUTS },
   syncProvider: 'none',
   supabaseAuthMode: 'account',
