@@ -105,7 +105,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   activeBookId: 'starter-core',
   installedBookIds: ['starter-core'],
   shortcuts: { ...DEFAULT_SHORTCUTS },
-  syncProvider: HAS_ENV_SUPABASE ? 'supabase' : 'none',
+  syncProvider: 'none',
   supabaseAuthMode: 'account',
   developerMode: false,
   supabaseUrl: ENV_SUPABASE_URL,

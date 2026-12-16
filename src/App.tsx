@@ -69,9 +69,10 @@ export function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         progressPercent={session.progressPercent}
+        cloudSyncEnabled={settings.syncProvider !== 'none'}
         syncStatus={sync.status}
         providerLabel={sync.providerLabel}
-        accountName={auth.displayName || undefined}
+        accountName={settings.syncProvider !== 'none' ? auth.displayName || undefined : undefined}
         onSyncClick={handleSyncClick}
         onAccountClick={handleOpenSyncSettings}
         theme={settings.theme}

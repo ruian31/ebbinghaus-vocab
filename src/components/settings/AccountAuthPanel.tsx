@@ -129,17 +129,14 @@ export function AccountAuthPanel({
     );
   }
 
-  // 未登录：极简表单
+  // 未登录：极简表单（外层卡片已有「云端同步」标题，这里不重复堆标题）
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col justify-between gap-3.5">
-      <div>
-        <h3 className="text-[16px] font-semibold tracking-tight text-[var(--text-primary)]">
-          {mode === 'login' ? '登录以开启云同步' : '注册新用户名'}
-        </h3>
-        <p className="mt-0.5 text-[12.5px] text-[var(--text-muted)]">
-          {mode === 'login' ? '多端自动同步学习进度' : '创建用户名和密码即可跨设备同步'}
-        </p>
-      </div>
+      {mode === 'register' && (
+        <div className="text-[13px] font-medium text-[var(--text-primary)]">
+          注册新用户名
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="block">

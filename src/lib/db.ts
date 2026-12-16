@@ -89,23 +89,19 @@ export async function loadSettings(): Promise<UserSettings> {
     },
   };
 
-  // 若本地尚未配置任何云端凭据且环境变量已预置 Supabase，则自动接管为默认同步配置
-  const shouldHydrateEnvSupabase =
-    DEFAULT_SETTINGS.syncProvider === 'supabase' &&
-    (!saved.syncProvider || saved.syncProvider === 'none') &&
+  // 若本地尚未填过 Supabase 地址与密钥且环境变量已预置，则静默补齐默认端点（不强制开启云同步）
+  if (
+    DEFAULT_SETTINGS.supabaseUrl &&
+    DEFAULT_SETTINGS.supabaseAnonKey &&
     !saved.supabaseUrl?.trim() &&
-    !saved.supabaseAnonKey?.trim();
-
-  if (shouldHydrateEnvSupabase) {
-    merged.syncProvider = 'supabase';
+    !saved.supabaseAnonKey?.trim()
+  ) {
     merged.supabaseUrl = DEFAULT_SETTINGS.supabaseUrl;
     merged.supabaseAnonKey = DEFAULT_SETTINGS.supabaseAnonKey;
     merged.supabaseTable = saved.supabaseTable?.trim() || DEFAULT_SETTINGS.supabaseTable;
-    merged.supabaseProfileId =
-      !saved.supabaseProfileId?.trim() || saved.supabaseProfileId === 'personal-default'
-        ? DEFAULT_SETTINGS.supabaseProfileId
-        : saved.supabaseProfileId;
-  } else if (merged.supabaseProfileId === 'personal-default') {
+  }
+
+  if (merged.supabaseProfileId === 'personal-default') {
     merged.supabaseProfileId = DEFAULT_SETTINGS.supabaseProfileId;
   }
 

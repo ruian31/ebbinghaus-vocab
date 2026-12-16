@@ -18,6 +18,7 @@ interface AppShellProps {
   activeTab: TabKey;
   onTabChange: (tab: TabKey) => void;
   progressPercent: number;
+  cloudSyncEnabled: boolean;
   syncStatus: SyncStatus;
   providerLabel: string;
   accountName?: string;
@@ -44,6 +45,7 @@ export function AppShell({
   activeTab,
   onTabChange,
   progressPercent,
+  cloudSyncEnabled,
   syncStatus,
   providerLabel,
   accountName,
@@ -55,25 +57,25 @@ export function AppShell({
 }: AppShellProps) {
   const isDark = theme === 'dark';
 
-  const statusDotColor =
-    syncStatus === 'synced'
-      ? 'bg-emerald-500'
-      : syncStatus === 'syncing'
-      ? 'bg-blue-500 animate-pulse'
-      : syncStatus === 'error'
-      ? 'bg-rose-500'
-      : 'bg-slate-400';
+  const statusDotColor = !cloudSyncEnabled
+    ? 'bg-slate-400/70'
+    : syncStatus === 'synced'
+    ? 'bg-emerald-500'
+    : syncStatus === 'syncing'
+    ? 'bg-blue-500 animate-pulse'
+    : syncStatus === 'error'
+    ? 'bg-rose-500'
+    : 'bg-slate-400';
 
-  const statusText =
-    syncStatus === 'syncing'
-      ? '正在同步...'
-      : syncStatus === 'synced'
-      ? `已同步 (${providerLabel})`
-      : syncStatus === 'error'
-      ? '同步异常'
-      : providerLabel === '本地离线'
-      ? '本地离线（点击配置同步）'
-      : `待同步 (${providerLabel})`;
+  const statusText = !cloudSyncEnabled
+    ? '本地使用'
+    : syncStatus === 'syncing'
+    ? '正在同步...'
+    : syncStatus === 'synced'
+    ? `已同步 (${providerLabel})`
+    : syncStatus === 'error'
+    ? '同步异常'
+    : `待同步 (${providerLabel})`;
 
   return (
     <div className="flex h-full w-full flex-col md:flex-row bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden">
@@ -114,47 +116,75 @@ export function AppShell({
         </nav>
 
         <div className="border-t border-[var(--border-subtle)] px-3 py-3 space-y-1">
-          <button
-            type="button"
-            onClick={onSyncClick}
-            title="点击立即同步"
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
-          >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center">
-              <span className={`h-2 w-2 rounded-full ${statusDotColor}`} />
-            </span>
-            <span className="truncate py-[4px] text-trim">{statusText}</span>
-          </button>
+          {cloudSyncEnabled ? (
+            <>
+              <button
+                type="button"
+                onClick={onSyncClick}
+                title="点击立即同步"
+                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+              >
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+                  <span className={`h-2 w-2 rounded-full ${statusDotColor}`} />
+                </span>
+                <span className="truncate py-[4px] text-trim">{statusText}</span>
+              </button>
 
-          <div className="flex items-center justify-between gap-1">
-            <button
-              type="button"
-              onClick={onAccountClick}
-              title={accountName ? `当前用户：${accountName}` : '点击登录用户名开启云同步'}
-              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-            >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--text-secondary)]">
-                {accountName ? (
-                  <span className="text-trim">{accountName.slice(0, 1).toUpperCase()}</span>
-                ) : (
-                  <User className="h-3.5 w-3.5" />
-                )}
-              </span>
-              <span className="truncate py-[4px] text-trim">
-                {accountName || '点击登录'}
-              </span>
-            </button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.92 }}
-              onClick={onToggleTheme}
-              aria-label="切换深浅色主题"
-              title={isDark ? '切换到浅色模式' : '切换到深色模式'}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-            >
-              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </motion.button>
-          </div>
+              <div className="flex items-center justify-between gap-1">
+                <button
+                  type="button"
+                  onClick={onAccountClick}
+                  title={accountName ? `当前用户：${accountName}` : '点击登录用户名开启云同步'}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--text-secondary)]">
+                    {accountName ? (
+                      <span className="text-trim">{accountName.slice(0, 1).toUpperCase()}</span>
+                    ) : (
+                      <User className="h-3.5 w-3.5" />
+                    )}
+                  </span>
+                  <span className="truncate py-[4px] text-trim">
+                    {accountName || '点击登录'}
+                  </span>
+                </button>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  onClick={onToggleTheme}
+                  aria-label="切换深浅色主题"
+                  title={isDark ? '切换到浅色模式' : '切换到深色模式'}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                >
+                  {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                </motion.button>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center justify-between gap-1">
+              <button
+                type="button"
+                onClick={onAccountClick}
+                title="本地使用中（可前往设置开启云端同步）"
+                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-secondary)] transition-colors cursor-pointer"
+              >
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+                  <span className={`h-2 w-2 rounded-full ${statusDotColor}`} />
+                </span>
+                <span className="truncate py-[4px] text-trim">{statusText}</span>
+              </button>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.92 }}
+                onClick={onToggleTheme}
+                aria-label="切换深浅色主题"
+                title={isDark ? '切换到浅色模式' : '切换到深色模式'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              >
+                {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </motion.button>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -174,17 +204,19 @@ export function AppShell({
             >
               {isDark ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
             </motion.button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.9 }}
-              onClick={onSyncClick}
-              aria-label="立即同步"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] active:bg-[var(--bg-subtle)]"
-            >
-              <RefreshCw
-                className={`h-[17px] w-[17px] ${syncStatus === 'syncing' ? 'animate-spin text-[var(--accent)]' : ''}`}
-              />
-            </motion.button>
+            {cloudSyncEnabled && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.9 }}
+                onClick={onSyncClick}
+                aria-label="立即同步"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] active:bg-[var(--bg-subtle)]"
+              >
+                <RefreshCw
+                  className={`h-[17px] w-[17px] ${syncStatus === 'syncing' ? 'animate-spin text-[var(--accent)]' : ''}`}
+                />
+              </motion.button>
+            )}
           </div>
         </div>
         {/* Smooth Progress Bar under Mobile Header */}
