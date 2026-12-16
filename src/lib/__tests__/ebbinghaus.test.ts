@@ -9,6 +9,8 @@ import {
   buildTodayQueue,
   computeNextReviewAt,
   estimateRetention,
+  getDateKey,
+  getMsUntilNextStudyDay,
   getStudyDayStart,
   insertBackIntoQueue,
   isWordDueForStudy,
@@ -194,9 +196,13 @@ describe('Ebbinghaus adaptive scheduler', () => {
     // 凌晨 1:30 归属于前一个学习日，凌晨 2:30 仍属同一学习日；过凌晨 4:00 后次日 08:00 解锁
     const late0130 = new Date(2026, 11, 16, 1, 30, 0).getTime();
     const late0230 = new Date(2026, 11, 16, 2, 30, 0).getTime();
+    const next0400 = new Date(2026, 11, 16, 4, 0, 0).getTime();
     expect(getStudyDayStart(late0130)).toBe(new Date(2026, 11, 15, 4, 0, 0).getTime());
+    expect(getDateKey(late0130)).toBe('2026-12-15');
+    expect(getDateKey(next0400)).toBe('2026-12-16');
+    expect(getMsUntilNextStudyDay(late0130)).toBe(2.5 * HOUR_MS);
     const lateNext = computeNextReviewAt(late0130, 12);
-    expect(lateNext).toBe(new Date(2026, 11, 16, 4, 0, 0).getTime());
+    expect(lateNext).toBe(next0400);
     expect(lateNext <= late0230).toBe(false);
     expect(lateNext <= morning08).toBe(true);
   });

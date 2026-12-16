@@ -24,6 +24,24 @@ export function getStudyDayStart(timestamp: number = Date.now()): number {
 }
 
 /**
+ * 基于某个学习日起始时间戳按自然日偏移 N 天，始终对齐到凌晨 04:00（避免夏令时偏移误差）
+ */
+export function addStudyDays(studyDayStart: number, days: number): number {
+  const d = new Date(studyDayStart);
+  d.setDate(d.getDate() + days);
+  d.setHours(STUDY_DAY_CUTOFF_HOUR, 0, 0, 0);
+  return d.getTime();
+}
+
+/**
+ * 计算距离下一个「学习日」分界（次日凌晨 04:00）的剩余毫秒数
+ */
+export function getMsUntilNextStudyDay(now: number = Date.now()): number {
+  const nextStart = addStudyDays(getStudyDayStart(now), 1);
+  return Math.max(1000, nextStart - now);
+}
+
+/**
  * 计算下次复习时间（按学习日对齐）：
  * - 若间隔跨过凌晨 4:00 进入未来的新学习日（含昨晚 22:00 背的 12h 词，以及所有 ≥1 天词），
  *   对齐到目标学习日的 04:00，用户第二天任何时间上线都能立刻复习，无需苦等固定钟点。
@@ -134,8 +152,12 @@ export function formatIntervalHours(hours: number): string {
   return `${Number.isInteger(days) ? days : days.toFixed(1)}天`;
 }
 
+/**
+ * 获取时间戳所属「学习日」的日期键 (YYYY-MM-DD)，统一按凌晨 04:00 分界：
+ * 例如 12 月 16 日 01:30 仍归属 2026-12-15，与 getStudyDayStart 口径完全一致。
+ */
 export function getDateKey(timestamp: number = Date.now()): string {
-  const d = new Date(timestamp);
+  const d = new Date(getStudyDayStart(timestamp));
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');

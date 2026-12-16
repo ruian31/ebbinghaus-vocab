@@ -1,5 +1,11 @@
 import type { ReviewLog, WordItem } from '../types/vocab';
-import { DAY_MS, estimateRetention, getDateKey } from './ebbinghaus';
+import {
+  addStudyDays,
+  estimateRetention,
+  getDateKey,
+  getStudyDayStart,
+  isWordDueForStudy,
+} from './ebbinghaus';
 
 export interface DailyForecastPoint {
   dateKey: string;
@@ -45,23 +51,25 @@ export function computeStats(
         )
       : 0;
 
-  // 按日聚合复习次数
+  // 按「学习日」（凌晨 04:00 分界）聚合复习次数；优先从 reviewedAt 推导，兼容历史记录
   const countByDate = new Map<string, number>();
   for (const log of logs) {
-    countByDate.set(log.dateKey, (countByDate.get(log.dateKey) || 0) + 1);
+    const key = log.reviewedAt > 0 ? getDateKey(log.reviewedAt) : log.dateKey;
+    countByDate.set(key, (countByDate.get(key) || 0) + 1);
   }
 
-  const todayKey = getDateKey(now);
+  const todayStart = getStudyDayStart(now);
+  const todayKey = getDateKey(todayStart);
   const todayReviews = countByDate.get(todayKey) || 0;
 
   // 计算连续打卡天数（今天未背也从昨天算起，避免上午清零）
   let streakDays = 0;
-  let cursor = now;
+  let cursorStart = todayStart;
   if ((countByDate.get(todayKey) || 0) === 0) {
-    cursor = now - DAY_MS;
+    cursorStart = addStudyDays(todayStart, -1);
   }
   for (let i = 0; i < 365; i++) {
-    const key = getDateKey(cursor - i * DAY_MS);
+    const key = getDateKey(addStudyDays(cursorStart, -i));
     if ((countByDate.get(key) || 0) > 0) {
       streakDays++;
     } else {
@@ -69,20 +77,21 @@ export function computeStats(
     }
   }
 
-  // 未来 7 天复习量预测
-  const startOfToday = new Date(now);
-  startOfToday.setHours(0, 0, 0, 0);
-  const baseMs = startOfToday.getTime();
-
+  // 未来 7 个学习日复习量预测（严格对齐 04:00 学习日与 isWordDueForStudy 口径）
   const forecast7Days: DailyForecastPoint[] = [];
   for (let d = 0; d < 7; d++) {
-    const dayStart = baseMs + d * DAY_MS;
-    const dayEnd = dayStart + DAY_MS;
+    const dayStart = addStudyDays(todayStart, d);
+    const dayEnd = addStudyDays(todayStart, d + 1);
     const dt = new Date(dayStart);
     const label = d === 0 ? '今天' : d === 1 ? '明天' : `周${WEEKDAYS[dt.getDay()]}`;
     const count = active.filter((w) => {
-      if (w.status === 'new' || w.nextReviewAt <= 0) return false;
-      if (d === 0) return w.nextReviewAt < dayEnd; // 今天包含所有已到期/逾期词
+      if (d === 0) {
+        if (w.inSessionRetry) return true;
+        if (isWordDueForStudy(w, now)) return true;
+        return w.status !== 'new' && w.nextReviewAt > 0 && w.nextReviewAt < dayEnd;
+      }
+      if (w.status === 'new' || w.inSessionRetry || w.nextReviewAt <= 0) return false;
+      if (isWordDueForStudy(w, now)) return false;
       return w.nextReviewAt >= dayStart && w.nextReviewAt < dayEnd;
     }).length;
     forecast7Days.push({
@@ -92,10 +101,10 @@ export function computeStats(
     });
   }
 
-  // 近 8 周（56 天）打卡热力图
+  // 近 8 周（56 个学习日）打卡热力图
   const heatmapCells: HeatmapCell[] = [];
   for (let i = 55; i >= 0; i--) {
-    const ts = baseMs - i * DAY_MS;
+    const ts = addStudyDays(todayStart, -i);
     const key = getDateKey(ts);
     const count = countByDate.get(key) || 0;
     let level: 0 | 1 | 2 | 3 | 4 = 0;

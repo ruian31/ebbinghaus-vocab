@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { ReviewLog, ReviewRating, UserSettings, WordItem } from '../types/vocab';
-import { db, notifyLocalDataChanged } from '../lib/db';
+import { db, loadSettings, notifyLocalDataChanged } from '../lib/db';
 import { isWordInBook } from '../lib/dictLoader';
 import {
   appendMnemonicOnWord,
@@ -12,6 +12,8 @@ import {
   buildAheadReviewQueue,
   buildTodayQueue,
   getDateKey,
+  getMsUntilNextStudyDay,
+  getStudyDayStart,
   insertBackIntoQueue,
   isWordDueForStudy,
   postponeOverdueWords,
@@ -29,11 +31,12 @@ const EMPTY_WORDS: WordItem[] = [];
 const EMPTY_LOGS: ReviewLog[] = [];
 
 export function useStudySession(settings: UserSettings, dataReady: boolean = true) {
+  const [studyDayStart, setStudyDayStart] = useState<number>(() => getStudyDayStart());
   const wordsQuery = useLiveQuery(() => db.words.toArray(), []);
-  const todayKey = getDateKey();
+  // 按凌晨 04:00 学习日起始时间戳查询今日日志，自动兼容历史 dateKey
   const todayLogsQuery = useLiveQuery(
-    () => db.reviewLogs.where('dateKey').equals(todayKey).toArray(),
-    [todayKey]
+    () => db.reviewLogs.where('reviewedAt').aboveOrEqual(studyDayStart).toArray(),
+    [studyDayStart]
   );
 
   const words = wordsQuery ?? EMPTY_WORDS;
@@ -47,7 +50,29 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const [toast, setToast] = useState<StudyToast | null>(null);
   const [extraNewCount, setExtraNewCount] = useState(0);
   const prevBookIdRef = useRef<string>(settings.activeBookId);
+  const prevStudyDayStartRef = useRef<number>(studyDayStart);
+  const ratingInFlightRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
+
+  // 跨过凌晨 04:00 学习日分界或从后台切回时，自动更新 studyDayStart 并清空当日追加新词配额
+  useEffect(() => {
+    const syncStudyDay = () => {
+      const currentStart = getStudyDayStart();
+      setStudyDayStart((prev) => (prev === currentStart ? prev : currentStart));
+    };
+
+    const timerId = window.setTimeout(syncStudyDay, getMsUntilNextStudyDay() + 500);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncStudyDay();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [studyDayStart]);
 
   const showToast = useCallback((text: string, tone: StudyToast['tone'] = 'neutral') => {
     if (toastTimerRef.current) {
@@ -94,15 +119,21 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setQueue(queueMeta.queue);
       setInitialized(true);
       prevBookIdRef.current = settings.activeBookId;
+      prevStudyDayStartRef.current = studyDayStart;
       return;
     }
-    if (initialized && prevBookIdRef.current !== settings.activeBookId) {
+    if (
+      initialized &&
+      (prevBookIdRef.current !== settings.activeBookId ||
+        prevStudyDayStartRef.current !== studyDayStart)
+    ) {
       prevBookIdRef.current = settings.activeBookId;
+      prevStudyDayStartRef.current = studyDayStart;
       setExtraNewCount(0);
       setQueue(queueMeta.queue);
       setRevealed(false);
     }
-  }, [initialized, allDataLoaded, settings.activeBookId, queueMeta.queue]);
+  }, [initialized, allDataLoaded, settings.activeBookId, studyDayStart, queueMeta.queue]);
 
   // 同步外部词库编辑与静默回填结果到当前队列
   useEffect(() => {
@@ -129,47 +160,52 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
 
   const handleRate = useCallback(
     async (rating: ReviewRating) => {
-      if (!currentWord) return;
-      const now = Date.now();
-      const result = scheduleNextReview(
-        currentWord,
-        rating,
-        settings.intervalsHours,
-        now
-      );
+      if (!currentWord || ratingInFlightRef.current) return;
+      ratingInFlightRef.current = true;
+      try {
+        const now = Date.now();
+        const result = scheduleNextReview(
+          currentWord,
+          rating,
+          settings.intervalsHours,
+          now
+        );
 
-      setExitDirection(rating <= 2 ? -1 : 1);
+        setExitDirection(rating <= 2 ? -1 : 1);
 
-      const log: ReviewLog = {
-        id: `log-${now}-${Math.random().toString(36).slice(2, 7)}`,
-        wordId: currentWord.id,
-        rating,
-        prevStage: currentWord.stage,
-        nextStage: result.updatedWord.stage,
-        reviewedAt: now,
-        dateKey: getDateKey(now),
-      };
+        const log: ReviewLog = {
+          id: `log-${now}-${Math.random().toString(36).slice(2, 7)}`,
+          wordId: currentWord.id,
+          rating,
+          prevStage: currentWord.stage,
+          nextStage: result.updatedWord.stage,
+          reviewedAt: now,
+          dateKey: getDateKey(now),
+        };
 
-      await db.transaction('rw', db.words, db.reviewLogs, async () => {
-        await db.words.put(result.updatedWord);
-        await db.reviewLogs.put(log);
-      });
+        await db.transaction('rw', db.words, db.reviewLogs, async () => {
+          await db.words.put(result.updatedWord);
+          await db.reviewLogs.put(log);
+        });
 
-      const isRoundComplete = result.requeueOffset === null && queue.length <= 1;
+        const isRoundComplete = result.requeueOffset === null && queue.length <= 1;
 
-      setQueue((prev) => {
-        if (result.requeueOffset !== null) {
-          return insertBackIntoQueue(prev, result.updatedWord, result.requeueOffset);
-        }
-        return prev.filter((w) => w.id !== currentWord.id);
-      });
+        setQueue((prev) => {
+          if (result.requeueOffset !== null) {
+            return insertBackIntoQueue(prev, result.updatedWord, result.requeueOffset);
+          }
+          return prev.filter((w) => w.id !== currentWord.id);
+        });
 
-      setRevealed(false);
-      showToast(
-        result.nextIntervalLabel,
-        rating === 1 ? 'warn' : rating >= 3 ? 'success' : 'neutral'
-      );
-      notifyLocalDataChanged({ immediate: isRoundComplete });
+        setRevealed(false);
+        showToast(
+          result.nextIntervalLabel,
+          rating === 1 ? 'warn' : rating >= 3 ? 'success' : 'neutral'
+        );
+        notifyLocalDataChanged({ immediate: isRoundComplete });
+      } finally {
+        ratingInFlightRef.current = false;
+      }
     },
     [currentWord, queue.length, settings.intervalsHours, showToast]
   );
@@ -210,9 +246,12 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
 
   const refreshQueue = useCallback(() => {
     void (async () => {
-      const [freshWords, freshLogs] = await Promise.all([
+      const currentDayStart = getStudyDayStart();
+      setStudyDayStart((prev) => (prev === currentDayStart ? prev : currentDayStart));
+      const [freshWords, freshLogs, freshSettings] = await Promise.all([
         db.words.toArray(),
-        db.reviewLogs.where('dateKey').equals(todayKey).toArray(),
+        db.reviewLogs.where('reviewedAt').aboveOrEqual(currentDayStart).toArray(),
+        loadSettings(),
       ]);
       const newCompleted = new Set(
         freshLogs.filter((l) => l.prevStage === 0).map((l) => l.wordId)
@@ -221,8 +260,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         freshLogs.filter((l) => l.prevStage > 0).map((l) => l.wordId)
       ).size;
       const effectiveSettings: UserSettings = {
-        ...settings,
-        dailyNewLimit: settings.dailyNewLimit + extraNewCount,
+        ...freshSettings,
+        dailyNewLimit: freshSettings.dailyNewLimit + extraNewCount,
       };
       const rebuilt = buildTodayQueue(
         freshWords,
@@ -230,11 +269,13 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         newCompleted,
         reviewCompleted
       );
+      prevBookIdRef.current = freshSettings.activeBookId;
+      prevStudyDayStartRef.current = currentDayStart;
       setQueue(rebuilt.queue);
       setInitialized(true);
       setRevealed(false);
     })();
-  }, [todayKey, settings, extraNewCount]);
+  }, [extraNewCount]);
 
   const handlePostponeOverdue = useCallback(async () => {
     const postponed = postponeOverdueWords(words, settings.dailyReviewLimit);
