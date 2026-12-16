@@ -25,6 +25,10 @@ export function useKeyboardShortcuts({
     const activeShortcuts = shortcuts ?? DEFAULT_SHORTCUTS;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || e.isComposing) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (
         target &&

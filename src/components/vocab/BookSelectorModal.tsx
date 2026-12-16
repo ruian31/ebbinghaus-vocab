@@ -84,6 +84,8 @@ export function BookSelectorModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-3 md:p-5"
     >
       <motion.div
+        role="dialog"
+        aria-modal="true"
         initial={{ opacity: 0, scale: 0.96, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 6 }}

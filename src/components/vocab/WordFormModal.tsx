@@ -58,6 +58,8 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-[2px] p-4"
     >
       <motion.div
+        role="dialog"
+        aria-modal="true"
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 8 }}
