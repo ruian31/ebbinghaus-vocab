@@ -15,6 +15,7 @@ import {
   insertBackIntoQueue,
   isWordDueForStudy,
   reconcileActiveExtraQueue,
+  restorePersistedExtraQueue,
   scheduleNextReview,
 } from '../ebbinghaus';
 
@@ -362,5 +363,50 @@ describe('Ebbinghaus adaptive scheduler', () => {
       now
     );
     expect(preservedAhead.map((w) => w.id)).toEqual(['a1']);
+  });
+
+  it('restores persisted extra queue only for matching book & study day and filters completed words', () => {
+    const dayStart = getStudyDayStart(now);
+    const nextDayStart = dayStart + 24 * HOUR_MS;
+    const w1 = makeWord({ id: 'e1', word: 'one', bookIds: ['starter-core'], status: 'new' });
+    const w2 = makeWord({
+      id: 'e2',
+      word: 'two',
+      bookIds: ['starter-core'],
+      status: 'learning',
+      stage: 1,
+      inSessionRetry: true,
+      lastReviewedAt: now,
+    });
+    const w3 = makeWord({
+      id: 'e3',
+      word: 'three',
+      bookIds: ['starter-core'],
+      status: 'learning',
+      stage: 1,
+      inSessionRetry: false,
+      lastReviewedAt: now,
+      nextReviewAt: now + 12 * HOUR_MS,
+    });
+
+    const snapshot = {
+      mode: 'extra-new' as const,
+      bookId: 'starter-core',
+      studyDayStart: dayStart,
+      items: [
+        { id: 'e1', lastReviewedAt: null },
+        { id: 'e2', lastReviewedAt: now },
+        { id: 'e3', lastReviewedAt: null },
+      ],
+    };
+
+    // 同一学习日与词书：保留未学词 e1 与会话内巩固词 e2，过滤已完成词 e3
+    const restored = restorePersistedExtraQueue(snapshot, [w1, w2, w3], 'starter-core', dayStart, now);
+    expect(restored?.mode).toBe('extra-new');
+    expect(restored?.queue.map((w) => w.id)).toEqual(['e1', 'e2']);
+
+    // 跨过凌晨 4:00 新学习日或切换词书后自动失效
+    expect(restorePersistedExtraQueue(snapshot, [w1, w2, w3], 'starter-core', nextDayStart, now)).toBeNull();
+    expect(restorePersistedExtraQueue(snapshot, [w1, w2, w3], 'cet4-core', dayStart, now)).toBeNull();
   });
 });

@@ -329,6 +329,18 @@ export interface BuildTodayQueueOptions {
 
 export type ExtraQueueMode = 'extra-new' | 'extra-due' | 'ahead';
 
+export interface QueueWordRef {
+  id: string;
+  lastReviewedAt: number | null;
+}
+
+export interface PersistedExtraQueue {
+  mode: ExtraQueueMode;
+  bookId: string;
+  studyDayStart: number;
+  items: QueueWordRef[];
+}
+
 function belongsToActiveBook(word: WordItem, activeBookId: string): boolean {
   if (!activeBookId || activeBookId === 'all') return true;
   const ids =
@@ -455,7 +467,7 @@ export function buildAheadReviewQueue(
  * - 避免云同步回调把用户刚载入的加练队列冲回“今日已完成”页
  */
 export function reconcileActiveExtraQueue(
-  currentQueue: WordItem[],
+  currentQueue: QueueWordRef[],
   freshWords: WordItem[],
   activeBookId: string,
   mode: ExtraQueueMode,
@@ -498,6 +510,41 @@ export function reconcileActiveExtraQueue(
   }
 
   return next;
+}
+
+/**
+ * 刷新页面后恢复本机尚未背完的加练队列（校验学习日与当前词书一致，并过滤已删除/已完成的词）
+ */
+export function restorePersistedExtraQueue(
+  snapshot: PersistedExtraQueue | null | undefined,
+  allWords: WordItem[],
+  activeBookId: string,
+  studyDayStart: number,
+  now: number = Date.now()
+): { mode: ExtraQueueMode; queue: WordItem[] } | null {
+  if (
+    !snapshot ||
+    snapshot.bookId !== activeBookId ||
+    snapshot.studyDayStart !== studyDayStart ||
+    !Array.isArray(snapshot.items) ||
+    snapshot.items.length === 0
+  ) {
+    return null;
+  }
+
+  const restored = reconcileActiveExtraQueue(
+    snapshot.items,
+    allWords,
+    activeBookId,
+    snapshot.mode,
+    now
+  );
+  if (restored.length === 0) return null;
+
+  return {
+    mode: snapshot.mode,
+    queue: restored,
+  };
 }
 
 /**

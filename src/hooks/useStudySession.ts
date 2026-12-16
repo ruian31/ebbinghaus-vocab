@@ -10,6 +10,7 @@ import {
 } from '../lib/mnemonics';
 import {
   type ExtraQueueMode,
+  type PersistedExtraQueue,
   buildAheadReviewQueue,
   buildExtraDueReviewQueue,
   buildTodayQueue,
@@ -19,6 +20,7 @@ import {
   insertBackIntoQueue,
   isWordDueForStudy,
   reconcileActiveExtraQueue,
+  restorePersistedExtraQueue,
   scheduleNextReview,
 } from '../lib/ebbinghaus';
 import { speakWord } from '../lib/speech';
@@ -31,6 +33,60 @@ export interface StudyToast {
 
 const EMPTY_WORDS: WordItem[] = [];
 const EMPTY_LOGS: ReviewLog[] = [];
+const EXTRA_QUEUE_STORAGE_KEY = 'ebbinghaus-extra-queue-v1';
+
+function isValidExtraQueueMode(value: unknown): value is ExtraQueueMode {
+  return value === 'extra-new' || value === 'extra-due' || value === 'ahead';
+}
+
+function loadPersistedExtraQueue(): PersistedExtraQueue | null {
+  try {
+    const raw = localStorage.getItem(EXTRA_QUEUE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedExtraQueue> | null;
+    if (
+      !parsed ||
+      !isValidExtraQueueMode(parsed.mode) ||
+      typeof parsed.bookId !== 'string' ||
+      typeof parsed.studyDayStart !== 'number' ||
+      !Array.isArray(parsed.items)
+    ) {
+      return null;
+    }
+    const items = parsed.items
+      .filter(
+        (item): item is { id: string; lastReviewedAt: number | null } =>
+          Boolean(item) &&
+          typeof item.id === 'string' &&
+          (item.lastReviewedAt === null || typeof item.lastReviewedAt === 'number')
+      );
+    if (items.length === 0) return null;
+    return {
+      mode: parsed.mode,
+      bookId: parsed.bookId,
+      studyDayStart: parsed.studyDayStart,
+      items,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function savePersistedExtraQueue(snapshot: PersistedExtraQueue): void {
+  try {
+    localStorage.setItem(EXTRA_QUEUE_STORAGE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearPersistedExtraQueue(): void {
+  try {
+    localStorage.removeItem(EXTRA_QUEUE_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function useStudySession(settings: UserSettings, dataReady: boolean = true) {
   const [studyDayStart, setStudyDayStart] = useState<number>(() => getStudyDayStart());
@@ -125,8 +181,34 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   // 必须等 settings、词库、今日打卡日志三者全部从 IndexedDB 读齐后，才执行首次队列构建，杜绝刷新闪烁
   useEffect(() => {
     if (!initialized && allDataLoaded) {
-      queueRef.current = queueMeta.queue;
-      setQueue(queueMeta.queue);
+      const persisted = loadPersistedExtraQueue();
+      const restored = restorePersistedExtraQueue(
+        persisted,
+        words,
+        settings.activeBookId,
+        studyDayStart
+      );
+
+      if (restored) {
+        extraQueueModeRef.current = restored.mode;
+        if (restored.mode === 'extra-new') {
+          const neededExtra = Math.max(
+            0,
+            todayStats.newCompleted + restored.queue.length - settings.dailyNewLimit
+          );
+          extraNewCountRef.current = neededExtra;
+          setExtraNewCount(neededExtra);
+        }
+        queueRef.current = restored.queue;
+        setQueue(restored.queue);
+      } else {
+        if (persisted) {
+          clearPersistedExtraQueue();
+        }
+        queueRef.current = queueMeta.queue;
+        setQueue(queueMeta.queue);
+      }
+
       setInitialized(true);
       prevBookIdRef.current = settings.activeBookId;
       prevStudyDayStartRef.current = studyDayStart;
@@ -142,6 +224,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       extraQueueModeRef.current = null;
       extraNewCountRef.current = 0;
       setExtraNewCount(0);
+      clearPersistedExtraQueue();
       const resetQueue = buildTodayQueue(
         words,
         settings,
@@ -162,6 +245,22 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     studyDayStart,
     queueMeta.queue,
   ]);
+
+  // 持久化本机未完成的加练队列（支持刷新断点续背；背完/切词书/跨学习日后自动清空）
+  useEffect(() => {
+    if (!initialized) return;
+    const mode = extraQueueModeRef.current;
+    if (mode && queue.length > 0) {
+      savePersistedExtraQueue({
+        mode,
+        bookId: settings.activeBookId,
+        studyDayStart,
+        items: queue.map((w) => ({ id: w.id, lastReviewedAt: w.lastReviewedAt })),
+      });
+    } else {
+      clearPersistedExtraQueue();
+    }
+  }, [initialized, queue, settings.activeBookId, studyDayStart]);
 
   // 同步外部词库编辑与静默回填结果到当前队列
   useEffect(() => {
@@ -272,11 +371,24 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setExtraNewCount(nextExtraCount);
       extraQueueModeRef.current = 'extra-new';
       queueRef.current = extraNew;
+      savePersistedExtraQueue({
+        mode: 'extra-new',
+        bookId: settings.activeBookId,
+        studyDayStart,
+        items: extraNew.map((w) => ({ id: w.id, lastReviewedAt: w.lastReviewedAt })),
+      });
       setQueue(extraNew);
       setRevealed(false);
       showToast(`已载入 ${extraNew.length} 个新词`, 'success');
     },
-    [words, settings.activeBookId, settings.dailyNewLimit, todayStats.newCompleted, showToast]
+    [
+      words,
+      settings.activeBookId,
+      settings.dailyNewLimit,
+      todayStats.newCompleted,
+      studyDayStart,
+      showToast,
+    ]
   );
 
   const loadMoreDueReviews = useCallback(
@@ -288,11 +400,17 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       }
       extraQueueModeRef.current = 'extra-due';
       queueRef.current = extraDue;
+      savePersistedExtraQueue({
+        mode: 'extra-due',
+        bookId: settings.activeBookId,
+        studyDayStart,
+        items: extraDue.map((w) => ({ id: w.id, lastReviewedAt: w.lastReviewedAt })),
+      });
       setQueue(extraDue);
       setRevealed(false);
       showToast(`已载入 ${extraDue.length} 个积压复习词`, 'success');
     },
-    [words, settings, showToast]
+    [words, settings, studyDayStart, showToast]
   );
 
   const loadAheadReviews = useCallback(
@@ -304,11 +422,17 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       }
       extraQueueModeRef.current = 'ahead';
       queueRef.current = ahead;
+      savePersistedExtraQueue({
+        mode: 'ahead',
+        bookId: settings.activeBookId,
+        studyDayStart,
+        items: ahead.map((w) => ({ id: w.id, lastReviewedAt: w.lastReviewedAt })),
+      });
       setQueue(ahead);
       setRevealed(false);
       showToast(`已载入 ${ahead.length} 个即将到期的词`, 'success');
     },
-    [words, settings, showToast]
+    [words, settings, studyDayStart, showToast]
   );
 
   const refreshQueue = useCallback((options?: { force?: boolean }) => {
@@ -336,6 +460,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         extraQueueModeRef.current = null;
         extraNewCountRef.current = 0;
         setExtraNewCount(0);
+        clearPersistedExtraQueue();
       } else if (extraQueueModeRef.current && prevQueue.length > 0) {
         const preserved = reconcileActiveExtraQueue(
           prevQueue,
@@ -345,6 +470,12 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         );
         if (preserved.length > 0) {
           queueRef.current = preserved;
+          savePersistedExtraQueue({
+            mode: extraQueueModeRef.current,
+            bookId: freshSettings.activeBookId,
+            studyDayStart: currentDayStart,
+            items: preserved.map((w) => ({ id: w.id, lastReviewedAt: w.lastReviewedAt })),
+          });
           setQueue(preserved);
           setInitialized(true);
           if (preserved[0]?.id !== prevTopId) {
@@ -353,6 +484,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           return;
         }
         extraQueueModeRef.current = null;
+        clearPersistedExtraQueue();
       }
 
       const newCompleted = new Set(
