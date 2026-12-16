@@ -1,20 +1,24 @@
 import { motion } from 'motion/react';
-import { CalendarClock, CheckCircle2, PlusCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle2, PlusCircle, RotateCw } from 'lucide-react';
 import { SPRING_FLUID } from '../../lib/motion';
 
 interface SessionCompleteProps {
   completedCount: number;
   remainingNewAvailable: number;
+  upcomingReviewCount: number;
   overdueCount: number;
   onLoadMoreNew: () => void;
+  onLoadAheadReviews: () => void;
   onPostponeOverdue: () => void;
 }
 
 export function SessionComplete({
   completedCount,
   remainingNewAvailable,
+  upcomingReviewCount,
   overdueCount,
   onLoadMoreNew,
+  onLoadAheadReviews,
   onPostponeOverdue,
 }: SessionCompleteProps) {
   return (
@@ -42,8 +46,22 @@ export function SessionComplete({
             onClick={onLoadMoreNew}
             className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-[14px] font-medium text-white hover:opacity-92 transition-opacity cursor-pointer"
           >
-            <PlusCircle className="h-4 w-4" />
-            再加练 10 个新词（剩余 {remainingNewAvailable}）
+            <PlusCircle className="h-4 w-4 shrink-0" />
+            <span className="text-trim">再加练 10 个新词（剩余 {remainingNewAvailable}）</span>
+          </motion.button>
+        )}
+
+        {upcomingReviewCount > 0 && (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={onLoadAheadReviews}
+            className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 py-2.5 text-[14px] font-medium text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+          >
+            <RotateCw className="h-4 w-4 shrink-0" />
+            <span className="text-trim">
+              提前复习快到期词（{Math.min(15, upcomingReviewCount)}）
+            </span>
           </motion.button>
         )}
 
@@ -54,8 +72,8 @@ export function SessionComplete({
             onClick={onPostponeOverdue}
             className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-2.5 text-[14px] font-medium text-[var(--text-primary)] hover:opacity-90 transition-opacity cursor-pointer"
           >
-            <CalendarClock className="h-4 w-4" />
-            平滑顺延积压词（{overdueCount}）
+            <CalendarClock className="h-4 w-4 shrink-0" />
+            <span className="text-trim">平滑顺延积压词（{overdueCount}）</span>
           </motion.button>
         )}
       </div>

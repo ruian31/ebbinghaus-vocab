@@ -9,9 +9,11 @@ import {
   selectMnemonicOnWord,
 } from '../lib/mnemonics';
 import {
+  buildAheadReviewQueue,
   buildTodayQueue,
   getDateKey,
   insertBackIntoQueue,
+  isWordDueForStudy,
   postponeOverdueWords,
   scheduleNextReview,
 } from '../lib/ebbinghaus';
@@ -186,6 +188,20 @@ export function useStudySession(settings: UserSettings) {
     [extraNewCount, settings, words, todayStats.newCompleted, todayStats.reviewCompleted]
   );
 
+  const loadAheadReviews = useCallback(
+    (count: number = 15) => {
+      const ahead = buildAheadReviewQueue(words, settings, count);
+      if (ahead.length === 0) {
+        showToast('当前没有可提前复习的单词', 'neutral');
+        return;
+      }
+      setQueue(ahead);
+      setRevealed(false);
+      showToast(`已载入 ${ahead.length} 个即将到期的词`, 'success');
+    },
+    [words, settings, showToast]
+  );
+
   const refreshQueue = useCallback(() => {
     setQueue(queueMeta.queue);
     setRevealed(false);
@@ -248,6 +264,17 @@ export function useStudySession(settings: UserSettings) {
       ? Math.min(100, Math.round((completedCount / totalSessionPlanned) * 100))
       : 100;
 
+  const nowForCount = Date.now();
+  const upcomingReviewCount = words.filter(
+    (w) =>
+      !w.deleted &&
+      w.status !== 'new' &&
+      !w.inSessionRetry &&
+      w.nextReviewAt > 0 &&
+      isWordInBook(w, settings.activeBookId) &&
+      !isWordDueForStudy(w, nowForCount)
+  ).length;
+
   return {
     currentWord,
     queueLength: queue.length,
@@ -261,12 +288,14 @@ export function useStudySession(settings: UserSettings) {
     remainingNewAvailable: words.filter(
       (w) => !w.deleted && w.status === 'new' && isWordInBook(w, settings.activeBookId)
     ).length,
+    upcomingReviewCount,
     handleReveal,
     handleRate,
     handleSelectMnemonicIndex,
     handleAppendMnemonic,
     handleEditMnemonicAt,
     loadMoreNewWords,
+    loadAheadReviews,
     refreshQueue,
     handlePostponeOverdue,
   };

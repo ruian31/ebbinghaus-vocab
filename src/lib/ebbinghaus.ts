@@ -8,6 +8,54 @@ import { DEFAULT_SHORTCUTS } from './shortcuts';
 
 export const HOUR_MS = 3600 * 1000;
 export const DAY_MS = 24 * HOUR_MS;
+/** 每日凌晨 4:00 作为新「学习日」分界，兼顾熬夜背词与次日早起随时复习 */
+export const STUDY_DAY_CUTOFF_HOUR = 4;
+
+/**
+ * 获取时间戳所属「学习日」的起始时刻（本地时间当天 04:00，若在 00:00~03:59 则归属前一日 04:00）
+ */
+export function getStudyDayStart(timestamp: number = Date.now()): number {
+  const d = new Date(timestamp);
+  if (d.getHours() < STUDY_DAY_CUTOFF_HOUR) {
+    d.setDate(d.getDate() - 1);
+  }
+  d.setHours(STUDY_DAY_CUTOFF_HOUR, 0, 0, 0);
+  return d.getTime();
+}
+
+/**
+ * 计算下次复习时间（按学习日对齐）：
+ * - 若间隔跨过凌晨 4:00 进入未来的新学习日（含昨晚 22:00 背的 12h 词，以及所有 ≥1 天词），
+ *   对齐到目标学习日的 04:00，用户第二天任何时间上线都能立刻复习，无需苦等固定钟点。
+ * - 若落在同一学习日内（如早 8:00 背的 12h 词 → 今晚 20:00），保留真实小时，避免短时间内重复弹出。
+ */
+export function computeNextReviewAt(now: number, scheduledHours: number): number {
+  const rawNext = now + scheduledHours * HOUR_MS;
+  const nowDayStart = getStudyDayStart(now);
+  const rawNextDayStart = getStudyDayStart(rawNext);
+  if (rawNextDayStart > nowDayStart) {
+    return rawNextDayStart;
+  }
+  return rawNext;
+}
+
+/**
+ * 判断复习词在当前上线时刻是否已就绪可复习（兼容历史已写入的精确时间戳记录）
+ */
+export function isWordDueForStudy(word: WordItem, now: number = Date.now()): boolean {
+  if (word.deleted || word.status === 'new' || word.inSessionRetry) return false;
+  if (word.nextReviewAt <= 0) return false;
+  if (word.nextReviewAt <= now) return true;
+  if (word.lastReviewedAt !== null) {
+    const todayStart = getStudyDayStart(now);
+    const lastDayStart = getStudyDayStart(word.lastReviewedAt);
+    const targetDayStart = getStudyDayStart(word.nextReviewAt);
+    if (lastDayStart < todayStart && targetDayStart <= todayStart) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * 三套可切换的艾宾浩斯跨天基准间隔（单位：小时）
@@ -195,12 +243,16 @@ export function scheduleNextReview(
     : intervals[intervalIndex];
   const scheduledHours = Math.max(1, Math.round(rawHours * nextEase));
 
+  const nextReviewAt = computeNextReviewAt(now, scheduledHours);
+  const crossedToTomorrow =
+    scheduledHours < 24 && getStudyDayStart(nextReviewAt) > getStudyDayStart(now);
+
   const updatedWord: WordItem = {
     ...word,
     stage: isMastered ? maxStage : nextStage,
     ease: nextEase,
     stabilityHours: scheduledHours,
-    nextReviewAt: now + scheduledHours * HOUR_MS,
+    nextReviewAt,
     lastReviewedAt: now,
     reviewCount: word.reviewCount + 1,
     inSessionRetry: false,
@@ -211,7 +263,9 @@ export function scheduleNextReview(
   return {
     updatedWord,
     requeueOffset: null,
-    nextIntervalLabel: `${formatIntervalHours(scheduledHours)}后复习`,
+    nextIntervalLabel: crossedToTomorrow
+      ? '明天上线可复习'
+      : `${formatIntervalHours(scheduledHours)}后复习`,
   };
 }
 
@@ -273,13 +327,7 @@ export function buildTodayQueue(
     .sort((a, b) => a.updatedAt - b.updatedAt);
 
   const dueWords = active
-    .filter(
-      (w) =>
-        !w.inSessionRetry &&
-        w.status !== 'new' &&
-        w.nextReviewAt > 0 &&
-        w.nextReviewAt <= now
-    )
+    .filter((w) => isWordDueForStudy(w, now))
     .sort((a, b) => estimateRetention(a, now) - estimateRetention(b, now));
 
   const overdueThreshold = now - 24 * HOUR_MS;
@@ -303,6 +351,29 @@ export function buildTodayQueue(
     overdueCount,
     newCount: newWords.length,
   };
+}
+
+/**
+ * 构建「提前复习」队列：拉取当前词书中尚未到期、但距离下次复习最近的已学单词
+ */
+export function buildAheadReviewQueue(
+  allWords: WordItem[],
+  settings: UserSettings,
+  limit: number = 15,
+  now: number = Date.now()
+): WordItem[] {
+  return allWords
+    .filter(
+      (w) =>
+        !w.deleted &&
+        belongsToActiveBook(w, settings.activeBookId) &&
+        w.status !== 'new' &&
+        !w.inSessionRetry &&
+        w.nextReviewAt > 0 &&
+        !isWordDueForStudy(w, now)
+    )
+    .sort((a, b) => a.nextReviewAt - b.nextReviewAt)
+    .slice(0, Math.max(1, limit));
 }
 
 /**

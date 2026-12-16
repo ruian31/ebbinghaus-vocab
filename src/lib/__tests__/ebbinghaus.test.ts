@@ -5,9 +5,13 @@ import {
   DEFAULT_SETTINGS,
   HOUR_MS,
   INTERVAL_PRESETS,
+  buildAheadReviewQueue,
   buildTodayQueue,
+  computeNextReviewAt,
   estimateRetention,
+  getStudyDayStart,
   insertBackIntoQueue,
+  isWordDueForStudy,
   postponeOverdueWords,
   scheduleNextReview,
 } from '../ebbinghaus';
@@ -147,5 +151,95 @@ describe('Ebbinghaus adaptive scheduler', () => {
     expect(moved.length).toBe(15);
     expect(moved[0].nextReviewAt).toBe(now + DAY_MS);
     expect(moved[10].nextReviewAt).toBe(now + 2 * DAY_MS);
+  });
+
+  it('unlocks overnight 12h reviews at 04:00 next morning so 22:00 study appears at 08:00 next day', () => {
+    const night22 = new Date(2026, 11, 15, 22, 0, 0).getTime();
+    const nextMorning08 = new Date(2026, 11, 16, 8, 0, 0).getTime();
+    const nextDay04 = new Date(2026, 11, 16, 4, 0, 0).getTime();
+
+    const apple = makeWord({ id: 'apple', word: 'apple', bookIds: ['starter-core'], status: 'new', stage: 0 });
+    const res = scheduleNextReview(apple, 3, standard, night22);
+
+    expect(res.updatedWord.nextReviewAt).toBe(nextDay04);
+    expect(res.nextIntervalLabel).toBe('明天上线可复习');
+    expect(isWordDueForStudy(res.updatedWord, nextMorning08)).toBe(true);
+
+    const { queue } = buildTodayQueue(
+      [res.updatedWord],
+      { ...DEFAULT_SETTINGS, activeBookId: 'starter-core' },
+      0,
+      0,
+      nextMorning08
+    );
+    expect(queue.map((w) => w.id)).toEqual(['apple']);
+  });
+
+  it('keeps same-day short intervals intact (08:00 + 12h waits until 20:00) and respects 04:00 late-night cutoff', () => {
+    const morning08 = new Date(2026, 11, 16, 8, 0, 0).getTime();
+    const morning0820 = new Date(2026, 11, 16, 8, 20, 0).getTime();
+    const evening20 = new Date(2026, 11, 16, 20, 0, 0).getTime();
+
+    expect(computeNextReviewAt(morning08, 12)).toBe(evening20);
+    const w = makeWord({
+      id: 'same-day',
+      status: 'learning',
+      stage: 1,
+      lastReviewedAt: morning08,
+      nextReviewAt: evening20,
+    });
+    expect(isWordDueForStudy(w, morning0820)).toBe(false);
+    expect(isWordDueForStudy(w, evening20)).toBe(true);
+
+    // 凌晨 1:30 归属于前一个学习日，凌晨 2:30 仍属同一学习日；过凌晨 4:00 后次日 08:00 解锁
+    const late0130 = new Date(2026, 11, 16, 1, 30, 0).getTime();
+    const late0230 = new Date(2026, 11, 16, 2, 30, 0).getTime();
+    expect(getStudyDayStart(late0130)).toBe(new Date(2026, 11, 15, 4, 0, 0).getTime());
+    const lateNext = computeNextReviewAt(late0130, 12);
+    expect(lateNext).toBe(new Date(2026, 11, 16, 4, 0, 0).getTime());
+    expect(lateNext <= late0230).toBe(false);
+    expect(lateNext <= morning08).toBe(true);
+  });
+
+  it('unlocks legacy exact-timestamp words on their target study day and builds ahead review queue by earliest due', () => {
+    const yesterday22 = new Date(2026, 11, 15, 22, 0, 0).getTime();
+    const today08 = new Date(2026, 11, 16, 8, 0, 0).getTime();
+    const today22 = new Date(2026, 11, 16, 22, 0, 0).getTime();
+    const tomorrow04 = new Date(2026, 11, 17, 4, 0, 0).getTime();
+    const dayAfter04 = new Date(2026, 11, 18, 4, 0, 0).getTime();
+
+    const legacyDueToday = makeWord({
+      id: 'legacy-today',
+      bookIds: ['starter-core'],
+      status: 'learning',
+      stage: 2,
+      lastReviewedAt: yesterday22,
+      nextReviewAt: today22,
+    });
+    const upcomingSoon = makeWord({
+      id: 'soon',
+      bookIds: ['starter-core'],
+      status: 'learning',
+      stage: 2,
+      lastReviewedAt: today08,
+      nextReviewAt: tomorrow04,
+    });
+    const upcomingLater = makeWord({
+      id: 'later',
+      bookIds: ['starter-core'],
+      status: 'learning',
+      stage: 3,
+      lastReviewedAt: today08,
+      nextReviewAt: dayAfter04,
+    });
+
+    expect(isWordDueForStudy(legacyDueToday, today08)).toBe(true);
+    const ahead = buildAheadReviewQueue(
+      [legacyDueToday, upcomingLater, upcomingSoon],
+      { ...DEFAULT_SETTINGS, activeBookId: 'starter-core' },
+      10,
+      today08
+    );
+    expect(ahead.map((w) => w.id)).toEqual(['soon', 'later']);
   });
 });

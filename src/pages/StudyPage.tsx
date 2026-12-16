@@ -36,12 +36,14 @@ export function StudyPage({
     totalSessionPlanned,
     overdueCount,
     remainingNewAvailable,
+    upcomingReviewCount,
     handleReveal,
     handleRate,
     handleSelectMnemonicIndex,
     handleAppendMnemonic,
     handleEditMnemonicAt,
     loadMoreNewWords,
+    loadAheadReviews,
     handlePostponeOverdue,
   } = session;
 
@@ -184,8 +186,10 @@ export function StudyPage({
             <SessionComplete
               completedCount={completedCount}
               remainingNewAvailable={remainingNewAvailable}
+              upcomingReviewCount={upcomingReviewCount}
               overdueCount={overdueCount}
               onLoadMoreNew={() => loadMoreNewWords(10)}
+              onLoadAheadReviews={() => loadAheadReviews(15)}
               onPostponeOverdue={() => void handlePostponeOverdue()}
             />
           )}
