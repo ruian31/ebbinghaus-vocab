@@ -14,6 +14,8 @@ export type IntervalPresetId = 'standard' | 'relaxed' | 'intensive' | 'custom';
 
 export type TabKey = 'study' | 'vocab' | 'stats' | 'settings';
 
+export type SettingsSection = 'plan' | 'shortcuts' | 'sync';
+
 export type ShortcutAction = 'reveal' | 'speak' | 'rate1' | 'rate2' | 'rate3' | 'rate4';
 
 export interface ShortcutMap {

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import type { TabKey } from './types/vocab';
 import { ensureInitialized } from './lib/db';
 import { useSettings } from './hooks/useSettings';
 import { useTheme } from './hooks/useTheme';
@@ -8,17 +7,22 @@ import { useSupabaseAuth } from './hooks/useSupabaseAuth';
 import { useSync } from './hooks/useSync';
 import { useStudySession } from './hooks/useStudySession';
 import { useDictCatalog } from './hooks/useDictCatalog';
+import { useRouteState } from './hooks/useRouteState';
 import { AppShell } from './components/layout/AppShell';
 import { BookSelectorModal } from './components/vocab/BookSelectorModal';
 import { StudyPage } from './pages/StudyPage';
 import { VocabPage } from './pages/VocabPage';
 import { StatsPage } from './pages/StatsPage';
-import { SettingsPage, type SettingsSection } from './pages/SettingsPage';
+import { SettingsPage } from './pages/SettingsPage';
 
 export function App() {
   const [ready, setReady] = useState(false);
-  const [activeTab, setActiveTab] = useState<TabKey>('study');
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>('plan');
+  const {
+    activeTab,
+    settingsSection,
+    navigateToTab,
+    navigateToSettingsSection,
+  } = useRouteState();
   const [showBookModal, setShowBookModal] = useState(false);
   const { settings, loaded: settingsLoaded, updateSettings } = useSettings();
 
@@ -47,8 +51,7 @@ export function App() {
   };
 
   const handleOpenSyncSettings = () => {
-    setSettingsSection('sync');
-    setActiveTab('settings');
+    navigateToSettingsSection('sync');
   };
 
   const handleSyncClick = () => {
@@ -67,7 +70,7 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <AppShell
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={navigateToTab}
         progressPercent={session.progressPercent}
         cloudSyncEnabled={settings.syncProvider !== 'none'}
         syncStatus={sync.status}
@@ -109,7 +112,7 @@ export function App() {
               settings={settings}
               auth={auth}
               section={settingsSection}
-              onSectionChange={setSettingsSection}
+              onSectionChange={navigateToSettingsSection}
               syncStatus={sync.status}
               syncError={sync.errorMessage}
               onUpdateSettings={updateSettings}

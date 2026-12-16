@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Cloud, Code2, Download, HardDrive, Keyboard, RotateCcw, Sliders, Upload } from 'lucide-react';
-import type { SyncPayload, UserSettings } from '../types/vocab';
+import type { SettingsSection, SyncPayload, UserSettings } from '../types/vocab';
 import type { SyncStatus } from '../hooks/useSync';
 import type { SupabaseAuthState } from '../hooks/useSupabaseAuth';
 import { db, replaceAllData, resetLearningProgress } from '../lib/db';
@@ -13,7 +13,7 @@ import { PlanSettingsCard } from '../components/settings/PlanSettingsCard';
 import { ShortcutSettingsCard } from '../components/settings/ShortcutSettingsCard';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 
-export type SettingsSection = 'plan' | 'shortcuts' | 'sync';
+export type { SettingsSection };
 
 interface SettingsPageProps {
   settings: UserSettings;
@@ -58,13 +58,15 @@ export function SettingsPage({
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [showDevConfirm, setShowDevConfirm] = useState(false);
-  const prevIndexRef = useRef(SECTION_INDEX[section]);
+  const [prevSection, setPrevSection] = useState<SettingsSection>(section);
   const [slideDir, setSlideDir] = useState<1 | -1>(1);
 
+  if (prevSection !== section) {
+    setSlideDir(SECTION_INDEX[section] >= SECTION_INDEX[prevSection] ? 1 : -1);
+    setPrevSection(section);
+  }
+
   const handleSelectSection = (next: SettingsSection) => {
-    const nextIdx = SECTION_INDEX[next];
-    setSlideDir(nextIdx >= prevIndexRef.current ? 1 : -1);
-    prevIndexRef.current = nextIdx;
     onSectionChange(next);
   };
 
