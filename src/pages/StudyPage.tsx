@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, ChevronDown, Undo2 } from 'lucide-react';
 import type { ReviewRating, UserSettings } from '../types/vocab';
-import { estimateRetention, previewNextInterval } from '../lib/ebbinghaus';
+import { previewNextInterval } from '../lib/ebbinghaus';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../lib/shortcuts';
 import { speakWord } from '../lib/speech';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
@@ -99,7 +99,6 @@ export function StudyPage({
     ? `撤销上次评分：「${lastUndoAction.word}」（原评分：${RATING_LABELS[lastUndoAction.rating]}）· ${undoKeyLabel} / Ctrl+Z`
     : `暂无可撤销的评分（${undoKeyLabel} / Ctrl+Z）`;
 
-  const retention = currentWord ? estimateRetention(currentWord) : 100;
   const headerStageTitle = loading
     ? '正在加载...'
     : currentWord
@@ -154,14 +153,6 @@ export function StudyPage({
               {completedCount} / {totalSessionPlanned}
             </strong>
           </span>
-          {currentWord && currentWord.status !== 'new' && (
-            <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg bg-[var(--bg-subtle)] px-3 font-medium text-[var(--text-secondary)]">
-              <span className="text-trim">估算保持率</span>
-              <strong className="text-trim font-semibold tabular-nums text-[var(--text-primary)]">
-                {retention}%
-              </strong>
-            </span>
-          )}
         </div>
       </header>
 
