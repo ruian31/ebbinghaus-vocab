@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { Check, Code2, Copy, RotateCcw, Save, X } from 'lucide-react';
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { SyncProvider, UserSettings } from '../../types/vocab';
 import { DEFAULT_SETTINGS, HAS_ENV_SUPABASE } from '../../lib/ebbinghaus';
 import { SUPABASE_SETUP_SQL } from '../../lib/sync';
+import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { SecretInput } from '../ui/Controls';
 
 interface DeveloperSyncCardProps {
@@ -18,6 +20,7 @@ export function DeveloperSyncCard({
   onUpdate,
   onNotice,
 }: DeveloperSyncCardProps) {
+  const glass = useLiquidGlassEnabled();
   const [draftUrl, setDraftUrl] = useState(settings.supabaseUrl);
   const [draftKey, setDraftKey] = useState(settings.supabaseAnonKey);
   const [copiedSql, setCopiedSql] = useState(false);
@@ -95,7 +98,13 @@ export function DeveloperSyncCard({
   ];
 
   return (
-    <section className="rounded-[22px] border border-amber-500/35 bg-white/62 dark:bg-[#141822]/70 backdrop-blur-xl p-5 md:p-6 shadow-[var(--card-shadow)] space-y-4">
+    <section
+      className={
+        glass
+          ? 'rounded-[22px] border border-amber-500/35 bg-white/62 dark:bg-[#141822]/70 backdrop-blur-xl p-5 md:p-6 shadow-[var(--card-shadow)] space-y-4'
+          : 'rounded-[18px] border border-amber-500/30 bg-[var(--bg-surface)] p-5 md:p-6 shadow-[var(--card-shadow)] space-y-4'
+      }
+    >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2">
           <Code2 className="h-4 w-4 shrink-0 text-amber-500" />
@@ -107,28 +116,53 @@ export function DeveloperSyncCard({
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {isCustomServer && (
+        {glass ? (
+          <div className="flex items-center gap-2.5">
+            {isCustomServer && (
+              <GlassButton
+                size="sm"
+                material="clear"
+                icon={<RotateCcw />}
+                iconPosition="start"
+                onClick={() => void handleRestoreDefaults()}
+              >
+                恢复默认服务器
+              </GlassButton>
+            )}
             <GlassButton
               size="sm"
               material="clear"
-              icon={<RotateCcw />}
+              icon={<X />}
               iconPosition="start"
-              onClick={() => void handleRestoreDefaults()}
+              onClick={() => void handleExitDeveloperMode()}
             >
-              恢复默认服务器
+              关闭开发者模式
             </GlassButton>
-          )}
-          <GlassButton
-            size="sm"
-            material="clear"
-            icon={<X />}
-            iconPosition="start"
-            onClick={() => void handleExitDeveloperMode()}
-          >
-            关闭开发者模式
-          </GlassButton>
-        </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            {isCustomServer && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => void handleRestoreDefaults()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--accent)] hover:opacity-90 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-trim">恢复默认服务器</span>
+              </motion.button>
+            )}
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={() => void handleExitDeveloperMode()}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5 shrink-0" />
+              <span className="text-trim">关闭开发者模式</span>
+            </motion.button>
+          </div>
+        )}
       </div>
 
       {/* Sync Backend Switcher */}
@@ -136,31 +170,66 @@ export function DeveloperSyncCard({
         <span className="mb-2 block text-[12px] font-medium text-[var(--text-secondary)]">
           同步后端类型
         </span>
-        <GlassTabs
-          aria-label="同步后端类型"
-          size="md"
-          value={settings.syncProvider}
-          onValueChange={(provider) => void onUpdate({ syncProvider: provider })}
-          options={providers.map((p) => ({ value: p.id, label: p.label }))}
-        />
+        {glass ? (
+          <GlassTabs
+            aria-label="同步后端类型"
+            size="md"
+            value={settings.syncProvider}
+            onValueChange={(provider) => void onUpdate({ syncProvider: provider })}
+            options={providers.map((p) => ({ value: p.id, label: p.label }))}
+          />
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {providers.map((p) => {
+              const active = settings.syncProvider === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => void onUpdate({ syncProvider: p.id })}
+                  className={`rounded-xl border px-3 py-1.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <span className="text-trim">{p.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Draft-Protected Supabase Server Config */}
       {settings.syncProvider === 'supabase' && (
-        <div className="space-y-3.5 border-t border-black/8 dark:border-white/10 pt-4">
+        <div
+          className={`space-y-3.5 border-t pt-4 ${
+            glass ? 'border-black/8 dark:border-white/10' : 'border-[var(--border-subtle)]'
+          }`}
+        >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <label className="block">
               <span className="mb-1.5 block text-[12px] font-medium text-[var(--text-secondary)]">
                 Project URL
               </span>
-              <GlassInput
-                size="md"
-                value={draftUrl}
-                onValueChange={setDraftUrl}
-                clearLabel="清空 Project URL"
-                placeholder="https://xxxx.supabase.co"
-                className="w-full"
-              />
+              {glass ? (
+                <GlassInput
+                  size="md"
+                  value={draftUrl}
+                  onValueChange={setDraftUrl}
+                  clearLabel="清空 Project URL"
+                  placeholder="https://xxxx.supabase.co"
+                  className="w-full"
+                />
+              ) : (
+                <input
+                  value={draftUrl}
+                  onChange={(e) => setDraftUrl(e.target.value)}
+                  placeholder="https://xxxx.supabase.co"
+                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)]/70 px-3 py-2 text-[13px] outline-none focus:border-[var(--accent)] focus:bg-[var(--bg-surface)]"
+                />
+              )}
             </label>
             <label className="block">
               <span className="mb-1.5 block text-[12px] font-medium text-[var(--text-secondary)]">
@@ -170,32 +239,61 @@ export function DeveloperSyncCard({
                 value={draftKey}
                 onChange={setDraftKey}
                 placeholder="sb_publishable_... 或 eyJ..."
+                className={glass ? '' : 'rounded-xl bg-[var(--bg-canvas)]/70 focus:bg-[var(--bg-surface)]'}
               />
             </label>
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-0.5">
-            <GlassButton
-              size="sm"
-              material="clear"
-              icon={copiedSql ? <Check className="text-emerald-500" /> : <Copy />}
-              iconPosition="start"
-              onClick={() => void handleCopySql()}
-            >
-              {copiedSql ? '已复制 SQL' : '复制建表 SQL'}
-            </GlassButton>
-            <GlassButton
-              size="sm"
-              material="tinted"
-              icon={<Save />}
-              iconPosition="start"
-              disabled={!hasUnsavedChanges}
-              onClick={() => void handleSaveServer()}
-              className="bg-blue-600 text-white"
-            >
-              保存配置
-            </GlassButton>
-          </div>
+          {glass ? (
+            <div className="flex items-center justify-end gap-2.5 pt-0.5">
+              <GlassButton
+                size="sm"
+                material="clear"
+                icon={copiedSql ? <Check className="text-emerald-500" /> : <Copy />}
+                iconPosition="start"
+                onClick={() => void handleCopySql()}
+              >
+                {copiedSql ? '已复制 SQL' : '复制建表 SQL'}
+              </GlassButton>
+              <GlassButton
+                size="sm"
+                material="tinted"
+                icon={<Save />}
+                iconPosition="start"
+                disabled={!hasUnsavedChanges}
+                onClick={() => void handleSaveServer()}
+                className="bg-blue-600 text-white"
+              >
+                保存配置
+              </GlassButton>
+            </div>
+          ) : (
+            <div className="flex items-center justify-end gap-2 pt-0.5">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.95 }}
+                onClick={() => void handleCopySql()}
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                {copiedSql ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span className="text-trim">{copiedSql ? '已复制 SQL' : '复制建表 SQL'}</span>
+              </motion.button>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.95 }}
+                disabled={!hasUnsavedChanges}
+                onClick={() => void handleSaveServer()}
+                className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-medium text-white hover:opacity-92 disabled:opacity-40 cursor-pointer"
+              >
+                <Save className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-trim">保存配置</span>
+              </motion.button>
+            </div>
+          )}
         </div>
       )}
     </section>

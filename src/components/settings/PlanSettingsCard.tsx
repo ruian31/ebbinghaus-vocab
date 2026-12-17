@@ -6,6 +6,8 @@ import { GlassInput } from '@/components/liquid-glass/glass-input';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import type { IntervalPresetId, ThemeMode, UserSettings } from '../../types/vocab';
 import { INTERVAL_PRESETS, formatIntervalHours } from '../../lib/ebbinghaus';
+import { SPRING_SNAPPY } from '../../lib/motion';
+import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { NumberStepper, Switch } from '../ui/Controls';
 
 interface PlanSettingsCardProps {
@@ -17,6 +19,7 @@ export function PlanSettingsCard({
   settings,
   onUpdate,
 }: PlanSettingsCardProps) {
+  const glass = useLiquidGlassEnabled();
   const [customInput, setCustomInput] = useState(
     settings.intervalsHours
       .map((h) => (h < 24 ? `${h}h` : `${Math.round((h / 24) * 10) / 10}d`))
@@ -46,7 +49,7 @@ export function PlanSettingsCard({
     if (parsed.length === 0) return;
     await onUpdate({ intervalPreset: 'custom', intervalsHours: parsed });
     setIntervalSaved(true);
-    toast.success('已应用自定义复习间隔');
+    if (glass) toast.success('已应用自定义复习间隔');
     window.setTimeout(() => setIntervalSaved(false), 1600);
   };
 
@@ -57,7 +60,13 @@ export function PlanSettingsCard({
   ];
 
   return (
-    <section className="rounded-[22px] border border-black/8 dark:border-white/12 bg-white/62 dark:bg-[#141822]/70 backdrop-blur-xl p-5 md:p-6 shadow-[var(--card-shadow)] space-y-5">
+    <section
+      className={
+        glass
+          ? 'rounded-[22px] border border-black/8 dark:border-white/12 bg-white/62 dark:bg-[#141822]/70 backdrop-blur-xl p-5 md:p-6 shadow-[var(--card-shadow)] space-y-5'
+          : 'rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 md:p-6 shadow-[var(--card-shadow)] space-y-5'
+      }
+    >
       <h3 className="flex items-center gap-2 text-[15.5px] font-semibold">
         <Sliders className="h-4 w-4 text-[var(--accent)]" />
         学习计划与自适应间隔
@@ -95,13 +104,40 @@ export function PlanSettingsCard({
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border-subtle)] pt-4">
         <div className="flex items-center gap-2.5">
           <span className="text-[13px] text-[var(--text-secondary)]">界面主题：</span>
-          <GlassTabs
-            aria-label="界面主题"
-            size="sm"
-            value={settings.theme}
-            onValueChange={(theme) => void onUpdate({ theme })}
-            options={themes.map((t) => ({ value: t.id, label: t.label }))}
-          />
+          {glass ? (
+            <GlassTabs
+              aria-label="界面主题"
+              size="sm"
+              value={settings.theme}
+              onValueChange={(theme) => void onUpdate({ theme })}
+              options={themes.map((t) => ({ value: t.id, label: t.label }))}
+            />
+          ) : (
+            <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 select-none">
+              {themes.map((t) => {
+                const active = settings.theme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => void onUpdate({ theme: t.id })}
+                    className={`relative rounded-lg px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                      active ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="theme-segmented-pill"
+                        transition={SPRING_SNAPPY}
+                        className="absolute inset-0 rounded-lg bg-[var(--bg-surface)] shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <Switch
@@ -119,14 +155,14 @@ export function PlanSettingsCard({
             <span>液态玻璃动效（Liquid Glass）</span>
           </div>
           <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-            开启后呈现 WebGL2 实时玻璃折射与弹性动效；如感觉页面卡顿或发热，可关闭切换为轻量模式
+            开启后呈现 WebGL2 液态玻璃折射与弹性动效；如感觉页面卡顿或发热，可关闭切换回经典轻量界面
           </p>
         </div>
         <Switch
           checked={settings.liquidGlass}
           onChange={(checked) => {
             void onUpdate({ liquidGlass: checked });
-            toast.success(checked ? '已开启液态玻璃动效' : '已切换为轻量流畅模式');
+            if (checked) toast.success('已开启液态玻璃动效');
           }}
         />
       </div>
@@ -167,24 +203,43 @@ export function PlanSettingsCard({
           )}
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <GlassInput
-            size="md"
-            value={customInput}
-            onValueChange={setCustomInput}
-            clearLabel="清空复习间隔"
-            placeholder="例如：12h, 1d, 2d, 4d, 7d, 15d, 30d"
-            className="flex-1 w-full"
-            inputClassName="font-mono text-[13px]"
-          />
-          <GlassButton
-            size="md"
-            material="clear"
-            onClick={() => void handleSaveCustomIntervals()}
-          >
-            {intervalSaved ? '已应用' : '自定义应用'}
-          </GlassButton>
-        </div>
+        {glass ? (
+          <div className="flex items-center gap-2.5">
+            <GlassInput
+              size="md"
+              value={customInput}
+              onValueChange={setCustomInput}
+              clearLabel="清空复习间隔"
+              placeholder="例如：12h, 1d, 2d, 4d, 7d, 15d, 30d"
+              className="flex-1 w-full"
+              inputClassName="font-mono text-[13px]"
+            />
+            <GlassButton
+              size="md"
+              material="clear"
+              onClick={() => void handleSaveCustomIntervals()}
+            >
+              {intervalSaved ? '已应用' : '自定义应用'}
+            </GlassButton>
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <input
+              value={customInput}
+              onChange={(e) => setCustomInput(e.target.value)}
+              placeholder="例如：12h, 1d, 2d, 4d, 7d, 15d, 30d"
+              className="flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] font-mono outline-none focus:border-[var(--accent)] transition-colors"
+            />
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={() => void handleSaveCustomIntervals()}
+              className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-primary)] hover:opacity-90 cursor-pointer"
+            >
+              {intervalSaved ? '已应用' : '自定义应用'}
+            </motion.button>
+          </div>
+        )}
       </div>
     </section>
   );

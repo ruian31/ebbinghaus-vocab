@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
+import { motion } from 'motion/react';
 import { CheckCircle2, LogIn, LogOut, RefreshCw, UserPlus } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { SupabaseAuthState } from '../../hooks/useSupabaseAuth';
 import type { SyncStatus } from '../../hooks/useSync';
+import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { SecretInput } from '../ui/Controls';
 
 interface AccountAuthPanelProps {
@@ -38,6 +40,7 @@ export function AccountAuthPanel({
   lastSyncedAt,
   onTriggerSync,
 }: AccountAuthPanelProps) {
+  const glass = useLiquidGlassEnabled();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -94,33 +97,60 @@ export function AccountAuthPanel({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <GlassButton
-              size="sm"
-              material="tinted"
-              disabled={syncStatus === 'syncing'}
-              icon={
+          {glass ? (
+            <div className="flex items-center gap-2.5">
+              <GlassButton
+                size="sm"
+                material="tinted"
+                disabled={syncStatus === 'syncing'}
+                icon={
+                  <RefreshCw
+                    className={syncStatus === 'syncing' ? 'animate-spin' : ''}
+                  />
+                }
+                iconPosition="start"
+                onClick={() => void onTriggerSync()}
+                className="bg-blue-600 text-white"
+              >
+                {syncStatus === 'syncing' ? '同步中...' : '立即同步'}
+              </GlassButton>
+              <GlassButton
+                size="sm"
+                material="clear"
+                disabled={auth.submitting}
+                icon={<LogOut />}
+                iconPosition="start"
+                onClick={() => void auth.signOut()}
+              >
+                退出
+              </GlassButton>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                disabled={syncStatus === 'syncing'}
+                onClick={() => void onTriggerSync()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-[13px] font-medium text-white hover:opacity-92 disabled:opacity-55 cursor-pointer"
+              >
                 <RefreshCw
-                  className={syncStatus === 'syncing' ? 'animate-spin' : ''}
+                  className={`h-3.5 w-3.5 shrink-0 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
                 />
-              }
-              iconPosition="start"
-              onClick={() => void onTriggerSync()}
-              className="bg-blue-600 text-white"
-            >
-              {syncStatus === 'syncing' ? '同步中...' : '立即同步'}
-            </GlassButton>
-            <GlassButton
-              size="sm"
-              material="clear"
-              disabled={auth.submitting}
-              icon={<LogOut />}
-              iconPosition="start"
-              onClick={() => void auth.signOut()}
-            >
-              退出
-            </GlassButton>
-          </div>
+                <span className="text-trim">{syncStatus === 'syncing' ? '同步中...' : '立即同步'}</span>
+              </motion.button>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                disabled={auth.submitting}
+                onClick={() => void auth.signOut()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
+              >
+                <LogOut className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-trim">退出</span>
+              </motion.button>
+            </div>
+          )}
         </div>
 
         {auth.notice && (
@@ -133,7 +163,7 @@ export function AccountAuthPanel({
     );
   }
 
-  // 未登录：极简表单（外层卡片已有「云端同步」标题，这里不重复堆标题）
+  // 未登录：极简表单
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col justify-between gap-3.5">
       {mode === 'register' && (
@@ -147,16 +177,27 @@ export function AccountAuthPanel({
           <span className="mb-1.5 block text-[12px] font-medium text-[var(--text-secondary)]">
             用户名
           </span>
-          <GlassInput
-            size="md"
-            type="text"
-            autoComplete="username"
-            value={username}
-            onValueChange={setUsername}
-            clearLabel="清空用户名"
-            placeholder="2~32 位字母、数字或下划线"
-            className="w-full"
-          />
+          {glass ? (
+            <GlassInput
+              size="md"
+              type="text"
+              autoComplete="username"
+              value={username}
+              onValueChange={setUsername}
+              clearLabel="清空用户名"
+              placeholder="2~32 位字母、数字或下划线"
+              className="w-full"
+            />
+          ) : (
+            <input
+              type="text"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="2~32 位字母、数字或下划线"
+              className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)]/70 px-3.5 py-2.5 text-[13.5px] outline-none transition-colors focus:border-[var(--accent)] focus:bg-[var(--bg-surface)]"
+            />
+          )}
         </label>
 
         <label className="block">
@@ -167,6 +208,7 @@ export function AccountAuthPanel({
             value={password}
             onChange={setPassword}
             placeholder="至少 6 位密码"
+            className={glass ? '' : 'rounded-xl bg-[var(--bg-canvas)]/70 py-2.5 focus:bg-[var(--bg-surface)]'}
           />
         </label>
       </div>
@@ -183,23 +225,47 @@ export function AccountAuthPanel({
           {mode === 'login' ? '还没有用户名？注册一个' : '已有用户名？返回登录'}
         </button>
 
-        <GlassButton
-          size="md"
-          material="tinted"
-          type="submit"
-          disabled={auth.submitting || !hasServerConfig}
-          icon={mode === 'login' ? <LogIn /> : <UserPlus />}
-          iconPosition="start"
-          className="bg-blue-600 text-white"
-        >
-          {auth.submitting
-            ? mode === 'login'
-              ? '登录中...'
-              : '注册中...'
-            : mode === 'login'
-            ? '登录并同步'
-            : '注册并登录'}
-        </GlassButton>
+        {glass ? (
+          <GlassButton
+            size="md"
+            material="tinted"
+            type="submit"
+            disabled={auth.submitting || !hasServerConfig}
+            icon={mode === 'login' ? <LogIn /> : <UserPlus />}
+            iconPosition="start"
+            className="bg-blue-600 text-white"
+          >
+            {auth.submitting
+              ? mode === 'login'
+                ? '登录中...'
+                : '注册中...'
+              : mode === 'login'
+              ? '登录并同步'
+              : '注册并登录'}
+          </GlassButton>
+        ) : (
+          <motion.button
+            type="submit"
+            whileTap={{ scale: 0.97 }}
+            disabled={auth.submitting || !hasServerConfig}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-5 py-2.5 text-[13.5px] font-medium text-white shadow-xs hover:opacity-92 disabled:opacity-50 cursor-pointer"
+          >
+            {mode === 'login' ? (
+              <LogIn className="h-4 w-4 shrink-0" />
+            ) : (
+              <UserPlus className="h-4 w-4 shrink-0" />
+            )}
+            <span className="text-trim">
+              {auth.submitting
+                ? mode === 'login'
+                  ? '登录中...'
+                  : '注册中...'
+                : mode === 'login'
+                ? '登录并同步'
+                : '注册并登录'}
+            </span>
+          </motion.button>
+        )}
       </div>
 
       {auth.error && (

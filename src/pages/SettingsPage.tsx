@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Cloud, Code2, Download, HardDrive, Keyboard, RotateCcw, Sliders, Upload } from 'lucide-react';
 import { GlassButton, GlassSlideToConfirm, GlassTabs } from '@/components/liquid-glass';
 import { toast } from '@/components/liquid-glass/glass-toast';
@@ -8,6 +8,8 @@ import type { SyncStatus } from '../hooks/useSync';
 import type { SupabaseAuthState } from '../hooks/useSupabaseAuth';
 import { db, replaceAllData, resetLearningProgress } from '../lib/db';
 import { mergeSyncData } from '../lib/sync';
+import { SPRING_SNAPPY } from '../lib/motion';
+import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
 import { SyncSettingsCard } from '../components/settings/SyncSettingsCard';
 import { DeveloperSyncCard } from '../components/settings/DeveloperSyncCard';
 import { PlanSettingsCard } from '../components/settings/PlanSettingsCard';
@@ -55,7 +57,11 @@ export function SettingsPage({
   onTriggerSync,
   onRefreshQueue,
 }: SettingsPageProps) {
+  const glass = useLiquidGlassEnabled();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [showDevConfirm, setShowDevConfirm] = useState(false);
   const [prevSection, setPrevSection] = useState<SettingsSection>(section);
   const [slideDir, setSlideDir] = useState<1 | -1>(1);
@@ -70,7 +76,12 @@ export function SettingsPage({
   };
 
   const flashNotice = (msg: string) => {
-    toast.success(msg);
+    if (glass) {
+      toast.success(msg);
+    } else {
+      setNotice(msg);
+      window.setTimeout(() => setNotice(null), 2600);
+    }
   };
 
   const handleExportJson = async () => {
@@ -119,35 +130,88 @@ export function SettingsPage({
   };
 
   const handleConfirmReset = async () => {
-    const resetAt = await resetLearningProgress();
-    await onUpdateSettings({ progressResetAt: resetAt });
-    onRefreshQueue();
-    toast.success('已重置全部学习进度');
+    if (resetting) return;
+    setShowResetConfirm(false);
+    setResetting(true);
+    try {
+      const resetAt = await resetLearningProgress();
+      await onUpdateSettings({ progressResetAt: resetAt });
+      onRefreshQueue();
+      flashNotice('已重置全部学习进度');
+    } finally {
+      setResetting(false);
+    }
   };
 
   return (
     <div className="mx-auto w-full max-w-3xl overflow-x-clip px-4 py-5 md:px-8 md:py-7 space-y-5">
-      {/* Header + 3-Section Liquid Glass Tabs */}
+      {/* Header + 3-Section Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 className="text-[20px] font-semibold tracking-tight">设置</h2>
         </div>
 
-        <GlassTabs
-          aria-label="设置分类"
-          size="md"
-          value={section}
-          onValueChange={handleSelectSection}
-          options={SECTION_TABS.map(({ id, label, icon: Icon }) => ({
-            value: id,
-            label,
-            icon: <Icon />,
-          }))}
-          className="self-start"
-        />
+        {glass ? (
+          <GlassTabs
+            aria-label="设置分类"
+            size="md"
+            value={section}
+            onValueChange={handleSelectSection}
+            options={SECTION_TABS.map(({ id, label, icon: Icon }) => ({
+              value: id,
+              label,
+              icon: <Icon />,
+            }))}
+            className="self-start"
+          />
+        ) : (
+          <div className="inline-flex self-start rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-2xs select-none">
+            {SECTION_TABS.map(({ id, label, icon: Icon }) => {
+              const active = section === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleSelectSection(id)}
+                  className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'text-[var(--accent)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="settings-section-pill"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-lg bg-[var(--accent-soft)]"
+                    />
+                  )}
+                  <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                  <span className="relative z-10 text-trim">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Directional Slide Content (Instant, Zero-Wait, Spatially Consistent) */}
+      {!glass && (
+        <AnimatePresence>
+          {notice && (
+            <motion.div
+              initial={{ opacity: 0, y: -8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.98 }}
+              transition={SPRING_SNAPPY}
+              className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-4 py-2.5 text-[13px] font-medium text-[var(--accent)]"
+            >
+              {notice}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      )}
+
+      {/* Directional Slide Content */}
       <motion.div
         key={section}
         initial={{ opacity: 0, x: slideDir * 18 }}
@@ -182,7 +246,13 @@ export function SettingsPage({
               onTriggerSync={onTriggerSync}
             />
 
-            <section className="rounded-[22px] border border-black/8 dark:border-white/12 bg-white/62 dark:bg-[#141822]/70 backdrop-blur-xl p-5 md:p-6 shadow-[var(--card-shadow)] space-y-4">
+            <section
+              className={
+                glass
+                  ? 'rounded-[22px] border border-black/8 dark:border-white/12 bg-white/62 dark:bg-[#141822]/70 backdrop-blur-xl p-5 md:p-6 shadow-[var(--card-shadow)] space-y-4'
+                  : 'rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 md:p-6 shadow-[var(--card-shadow)] space-y-4'
+              }
+            >
               <h3 className="flex items-center gap-2 text-[15px] font-semibold text-[var(--text-primary)]">
                 <HardDrive className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
                 <span className="text-trim">本地数据管理</span>
@@ -193,65 +263,111 @@ export function SettingsPage({
                 <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
                   本地备份
                 </h4>
-                <div className="flex items-center gap-2.5">
-                  <GlassButton
-                    size="sm"
-                    material="clear"
-                    icon={<Download />}
-                    iconPosition="start"
-                    onClick={() => void handleExportJson()}
-                  >
-                    导出 JSON
-                  </GlassButton>
-                  <GlassButton
-                    size="sm"
-                    material="clear"
-                    icon={<Upload />}
-                    iconPosition="start"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    恢复 JSON
-                  </GlassButton>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".json"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) void handleImportJson(f);
-                      e.target.value = '';
-                    }}
-                  />
-                </div>
+                {glass ? (
+                  <div className="flex items-center gap-2.5">
+                    <GlassButton
+                      size="sm"
+                      material="clear"
+                      icon={<Download />}
+                      iconPosition="start"
+                      onClick={() => void handleExportJson()}
+                    >
+                      导出 JSON
+                    </GlassButton>
+                    <GlassButton
+                      size="sm"
+                      material="clear"
+                      icon={<Upload />}
+                      iconPosition="start"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      恢复 JSON
+                    </GlassButton>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => void handleExportJson()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <Download className="h-3.5 w-3.5 shrink-0" />
+                      <span className="text-trim">导出 JSON</span>
+                    </motion.button>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      <Upload className="h-3.5 w-3.5 shrink-0" />
+                      <span className="text-trim">恢复 JSON</span>
+                    </motion.button>
+                  </div>
+                )}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleImportJson(f);
+                    e.target.value = '';
+                  }}
+                />
               </div>
 
-              {/* Reset Progress Row with Liquid Glass Slide-to-Confirm */}
-              <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
-                <div>
-                  <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
-                    重置全部学习进度
-                  </h4>
-                  <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                    清空复习记录，保留词库（向右滑动玻璃滑块以确认）
-                  </p>
+              {/* Reset Progress Row */}
+              {glass ? (
+                <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
+                  <div>
+                    <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
+                      重置全部学习进度
+                    </h4>
+                    <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                      清空复习记录，保留词库（向右滑动玻璃滑块以确认）
+                    </p>
+                  </div>
+                  <GlassSlideToConfirm
+                    size="sm"
+                    icon={<RotateCcw />}
+                    fillClassName="bg-rose-500 text-white"
+                    pendingLabel="重置中"
+                    successLabel="已重置"
+                    resetAfter={2200}
+                    onConfirm={handleConfirmReset}
+                    className="max-w-sm"
+                  >
+                    滑动重置全部学习进度
+                  </GlassSlideToConfirm>
                 </div>
-                <GlassSlideToConfirm
-                  size="sm"
-                  icon={<RotateCcw />}
-                  fillClassName="bg-rose-500 text-white"
-                  pendingLabel="重置中"
-                  successLabel="已重置"
-                  resetAfter={2200}
-                  onConfirm={handleConfirmReset}
-                  className="max-w-sm"
-                >
-                  滑动重置全部学习进度
-                </GlassSlideToConfirm>
-              </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
+                  <div>
+                    <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
+                      重置全部学习进度
+                    </h4>
+                    <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                      清空复习记录，保留词库
+                    </p>
+                  </div>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    disabled={resetting}
+                    onClick={() => setShowResetConfirm(true)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-[12.5px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/16 disabled:opacity-50 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                    <span className="text-trim">{resetting ? '重置中...' : '重置进度'}</span>
+                  </motion.button>
+                </div>
+              )}
             </section>
 
-            {/* Developer Mode Separation: hidden behind explicit opt-in confirmation */}
+            {/* Developer Mode Separation */}
             {settings.developerMode ? (
               <DeveloperSyncCard
                 settings={settings}
@@ -260,34 +376,57 @@ export function SettingsPage({
               />
             ) : (
               <div className="flex justify-end pt-1">
-                <GlassButton
-                  size="sm"
-                  material="clear"
-                  icon={<Code2 />}
-                  iconPosition="start"
-                  onClick={() => setShowDevConfirm(true)}
-                >
-                  开发者模式
-                </GlassButton>
+                {glass ? (
+                  <GlassButton
+                    size="sm"
+                    material="clear"
+                    icon={<Code2 />}
+                    iconPosition="start"
+                    onClick={() => setShowDevConfirm(true)}
+                  >
+                    开发者模式
+                  </GlassButton>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowDevConfirm(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] text-[var(--text-muted)]/75 hover:text-[var(--text-secondary)] transition-colors cursor-pointer"
+                  >
+                    <Code2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="text-trim">开发者模式</span>
+                  </button>
+                )}
               </div>
             )}
           </>
         )}
       </motion.div>
 
-      {showDevConfirm && (
-        <ConfirmDialog
-          title="开启开发者模式？"
-          description="用于自建 Supabase、切换 GitHub Gist 或复制建表 SQL。"
-          confirmLabel="确认开启"
-          onCancel={() => setShowDevConfirm(false)}
-          onConfirm={async () => {
-            setShowDevConfirm(false);
-            await onUpdateSettings({ developerMode: true });
-            flashNotice('已开启开发者模式');
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {showResetConfirm && (
+          <ConfirmDialog
+            title="重置全部学习进度？"
+            description="该操作会清空所有打卡与复习记录，并将词库内全部单词恢复为“未学习”状态，不会删除你导入的单词。"
+            confirmLabel="确认重置"
+            danger
+            onCancel={() => setShowResetConfirm(false)}
+            onConfirm={() => void handleConfirmReset()}
+          />
+        )}
+        {showDevConfirm && (
+          <ConfirmDialog
+            title="开启开发者模式？"
+            description="用于自建 Supabase、切换 GitHub Gist 或复制建表 SQL。"
+            confirmLabel="确认开启"
+            onCancel={() => setShowDevConfirm(false)}
+            onConfirm={async () => {
+              setShowDevConfirm(false);
+              await onUpdateSettings({ developerMode: true });
+              flashNotice('已开启开发者模式');
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
