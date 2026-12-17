@@ -56,9 +56,10 @@ export function computeStats(
         )
       : 0;
 
-  // 按「学习日」（凌晨 04:00 分界）聚合复习次数；优先从 reviewedAt 推导，兼容历史记录
+  // 按「学习日」（凌晨 04:00 分界）聚合复习次数；跳过已撤销的日志墓碑，优先从 reviewedAt 推导
   const countByDate = new Map<string, number>();
   for (const log of logs) {
+    if (log.deleted) continue;
     const key = log.reviewedAt > 0 ? getDateKey(log.reviewedAt) : log.dateKey;
     countByDate.set(key, (countByDate.get(key) || 0) + 1);
   }

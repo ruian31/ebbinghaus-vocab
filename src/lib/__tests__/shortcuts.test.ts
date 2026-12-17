@@ -34,4 +34,12 @@ describe('keyboard shortcuts utilities', () => {
     expect(next.rate1).toBe('KeyR');
     expect(next.speak).toBe('Digit1');
   });
+
+  it('includes undo shortcut by default and swaps cleanly on conflict', () => {
+    expect(DEFAULT_SHORTCUTS.undo).toBe('KeyZ');
+    const { next, swappedWith } = assignShortcut(DEFAULT_SHORTCUTS, 'undo', 'KeyR');
+    expect(swappedWith).toBe('speak');
+    expect(next.undo).toBe('KeyR');
+    expect(next.speak).toBe('KeyZ');
+  });
 });

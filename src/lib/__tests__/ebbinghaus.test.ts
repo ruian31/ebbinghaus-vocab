@@ -19,6 +19,7 @@ import {
   isWordDueForStudy,
   reconcileActiveExtraQueue,
   restorePersistedExtraQueue,
+  restoreWordProgressFromSnapshot,
   scheduleNextReview,
   willRatingRequeue,
 } from '../ebbinghaus';
@@ -494,5 +495,52 @@ describe('Ebbinghaus adaptive scheduler', () => {
         expect(willRatingRequeue(word, rating)).toBe(expected);
       }
     }
+  });
+
+  it('restoreWordProgressFromSnapshot rolls back accidental Easy rating while preserving edited metadata and advancing updatedAt for LWW', () => {
+    const before = makeWord({
+      stage: 1,
+      ease: 0.95,
+      stabilityHours: 24,
+      nextReviewAt: now - HOUR_MS,
+      lastReviewedAt: now - 24 * HOUR_MS,
+      reviewCount: 2,
+      lapseCount: 1,
+      inSessionRetry: true,
+      retryRemaining: 2,
+      retryTarget: 3,
+      status: 'learning',
+      mnemonic: 'old mnemonic',
+      updatedAt: now - 1000,
+    });
+
+    const accidental = scheduleNextReview(before, 4, standard, now).updatedWord;
+    expect(accidental.reviewCount).toBe(before.reviewCount + 1);
+    expect(accidental.nextReviewAt).toBeGreaterThan(now);
+    expect(accidental.inSessionRetry).toBe(false);
+
+    // 模拟中途助记被更新过
+    const latestOnDisk: WordItem = {
+      ...accidental,
+      mnemonic: 'updated mnemonic',
+      bookIds: ['starter-core', 'cet4-core'],
+    };
+
+    const restored = restoreWordProgressFromSnapshot(before, latestOnDisk, accidental.updatedAt, now);
+    expect(restored.stage).toBe(before.stage);
+    expect(restored.ease).toBe(before.ease);
+    expect(restored.stabilityHours).toBe(before.stabilityHours);
+    expect(restored.nextReviewAt).toBe(before.nextReviewAt);
+    expect(restored.lastReviewedAt).toBe(before.lastReviewedAt);
+    expect(restored.reviewCount).toBe(before.reviewCount);
+    expect(restored.lapseCount).toBe(before.lapseCount);
+    expect(restored.inSessionRetry).toBe(true);
+    expect(restored.retryRemaining).toBe(2);
+    expect(restored.retryTarget).toBe(3);
+    expect(restored.status).toBe('learning');
+    expect(restored.mnemonic).toBe('updated mnemonic');
+    expect(restored.bookIds).toEqual(['starter-core', 'cet4-core']);
+    // 必须严格大于误评记录时间戳，确保跨端 LWW 合并时撤销胜出
+    expect(restored.updatedAt).toBeGreaterThan(accidental.updatedAt);
   });
 });

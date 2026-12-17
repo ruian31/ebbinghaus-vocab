@@ -140,6 +140,42 @@ describe('mergeSyncData (Last-Write-Wins)', () => {
     expect(merged.words[0].stage).toBe(0);
     expect(merged.words[0].reviewCount).toBe(0);
   });
+
+  it('preserves undone review log tombstones across devices in both directions', () => {
+    const log1: ReviewLog = {
+      id: 'log-local-undone',
+      wordId: 'a',
+      rating: 4,
+      prevStage: 0,
+      nextStage: 2,
+      reviewedAt: 2000,
+      dateKey: '2026-12-17',
+    };
+    const log2: ReviewLog = {
+      id: 'log-remote-undone',
+      wordId: 'b',
+      rating: 4,
+      prevStage: 1,
+      nextStage: 3,
+      reviewedAt: 2500,
+      dateKey: '2026-12-17',
+    };
+
+    const merged = mergeSyncData(
+      {
+        words: [],
+        reviewLogs: [{ ...log1, deleted: true }, log2],
+      },
+      {
+        words: [],
+        reviewLogs: [log1, { ...log2, deleted: true }],
+      }
+    );
+
+    const byId = new Map(merged.reviewLogs.map((l) => [l.id, l]));
+    expect(byId.get('log-local-undone')?.deleted).toBe(true);
+    expect(byId.get('log-remote-undone')?.deleted).toBe(true);
+  });
 });
 
 describe('mergeBookState', () => {

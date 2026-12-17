@@ -4,19 +4,25 @@ import { DEFAULT_SHORTCUTS, matchesShortcut } from '../lib/shortcuts';
 
 interface StudyShortcutHandlers {
   enabled: boolean;
+  hasCurrentWord: boolean;
   revealed: boolean;
+  canUndo: boolean;
   shortcuts: ShortcutMap;
   onReveal: () => void;
   onSpeak: () => void;
+  onUndo: () => void;
   onRate: (rating: ReviewRating) => void;
 }
 
 export function useKeyboardShortcuts({
   enabled,
+  hasCurrentWord,
   revealed,
+  canUndo,
   shortcuts,
   onReveal,
   onSpeak,
+  onUndo,
   onRate,
 }: StudyShortcutHandlers) {
   useEffect(() => {
@@ -39,7 +45,27 @@ export function useKeyboardShortcuts({
       ) {
         return;
       }
+
+      // 始终支持标准 Ctrl+Z / Cmd+Z 撤销（含本轮完成页）
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === 'KeyZ') {
+        if (canUndo) {
+          e.preventDefault();
+          onUndo();
+        }
+        return;
+      }
+
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (activeShortcuts.undo && matchesShortcut(e.code, activeShortcuts.undo)) {
+        if (canUndo) {
+          e.preventDefault();
+          onUndo();
+        }
+        return;
+      }
+
+      if (!hasCurrentWord) return;
 
       if (matchesShortcut(e.code, activeShortcuts.reveal)) {
         e.preventDefault();
@@ -77,5 +103,5 @@ export function useKeyboardShortcuts({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [enabled, revealed, shortcuts, onReveal, onSpeak, onRate]);
+  }, [enabled, hasCurrentWord, revealed, canUndo, shortcuts, onReveal, onSpeak, onUndo, onRate]);
 }

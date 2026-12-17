@@ -16,11 +16,12 @@ export type TabKey = 'study' | 'vocab' | 'stats' | 'settings';
 
 export type SettingsSection = 'plan' | 'shortcuts' | 'sync';
 
-export type ShortcutAction = 'reveal' | 'speak' | 'rate1' | 'rate2' | 'rate3' | 'rate4';
+export type ShortcutAction = 'reveal' | 'speak' | 'undo' | 'rate1' | 'rate2' | 'rate3' | 'rate4';
 
 export interface ShortcutMap {
   reveal: string;
   speak: string;
+  undo: string;
   rate1: string;
   rate2: string;
   rate3: string;
@@ -86,6 +87,8 @@ export interface ReviewLog {
   reviewedAt: number;
   /** YYYY-MM-DD 本地日期键 */
   dateKey: string;
+  /** 撤销评分后的墓碑标记，跨端同步时防止误评日志复活 */
+  deleted?: boolean;
 }
 
 export interface UserSettings {

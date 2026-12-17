@@ -1,13 +1,22 @@
 import { useEffect, useState } from 'react';
-import { BookMarked, ChevronDown } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { BookMarked, ChevronDown, Undo2 } from 'lucide-react';
 import type { ReviewRating, UserSettings } from '../types/vocab';
 import { estimateRetention, previewNextInterval } from '../lib/ebbinghaus';
+import { DEFAULT_SHORTCUTS, formatKeyCode } from '../lib/shortcuts';
 import { speakWord } from '../lib/speech';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import type { useStudySession } from '../hooks/useStudySession';
 import { FlashcardDeck } from '../components/study/FlashcardDeck';
 import { RatingBar } from '../components/study/RatingBar';
 import { SessionComplete } from '../components/study/SessionComplete';
+
+const RATING_LABELS: Record<ReviewRating, string> = {
+  1: '忘记',
+  2: '模糊',
+  3: '记得',
+  4: '简单',
+};
 
 interface StudyPageProps {
   settings: UserSettings;
@@ -32,6 +41,9 @@ export function StudyPage({
     upcomingDeck,
     revealed,
     lastExitTransition,
+    canUndo,
+    lastUndoAction,
+    lastUndoEventId,
     completedCount,
     totalSessionPlanned,
     backlogCount,
@@ -39,6 +51,7 @@ export function StudyPage({
     upcomingReviewCount,
     handleReveal,
     handleRate,
+    handleUndo,
     handleSelectMnemonicIndex,
     handleAppendMnemonic,
     handleEditMnemonicAt,
@@ -68,13 +81,23 @@ export function StudyPage({
   };
 
   useKeyboardShortcuts({
-    enabled: isActive && Boolean(currentWord),
+    enabled: isActive,
+    hasCurrentWord: Boolean(currentWord),
     revealed,
+    canUndo,
     shortcuts: settings.shortcuts,
     onReveal: handleReveal,
     onSpeak: handleSpeak,
+    onUndo: () => {
+      void handleUndo();
+    },
     onRate: handleRate,
   });
+
+  const undoKeyLabel = formatKeyCode((settings.shortcuts ?? DEFAULT_SHORTCUTS).undo);
+  const undoTitle = lastUndoAction
+    ? `撤销上次评分：「${lastUndoAction.word}」（原评分：${RATING_LABELS[lastUndoAction.rating]}）· ${undoKeyLabel} / Ctrl+Z`
+    : `暂无可撤销的评分（${undoKeyLabel} / Ctrl+Z）`;
 
   const retention = currentWord ? estimateRetention(currentWord) : 100;
   const headerStageTitle = loading
@@ -107,6 +130,24 @@ export function StudyPage({
           </button>
         </div>
         <div className="flex shrink-0 items-center gap-2.5 text-[12.5px]">
+          <button
+            type="button"
+            onClick={() => void handleUndo()}
+            disabled={!canUndo}
+            title={undoTitle}
+            aria-label={undoTitle}
+            className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium leading-none transition-colors ${
+              canUndo
+                ? 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer'
+                : 'border-[var(--border-subtle)]/70 bg-[var(--bg-subtle)]/50 text-[var(--text-muted)] opacity-50 cursor-not-allowed'
+            }`}
+          >
+            <Undo2 className="h-3.5 w-3.5 shrink-0" />
+            <span className="text-trim">撤销</span>
+            <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded bg-[var(--bg-subtle)] px-1 font-mono text-[10.5px] text-[var(--text-muted)]">
+              <span className="text-trim">{undoKeyLabel}</span>
+            </span>
+          </button>
           <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg bg-[var(--bg-subtle)] px-3 font-medium text-[var(--text-secondary)]">
             <span className="text-trim">今日复习</span>
             <strong className="text-trim font-semibold tabular-nums text-[var(--text-primary)]">
@@ -126,16 +167,39 @@ export function StudyPage({
 
       {/* Main Centered Study Stage */}
       <div className="relative flex flex-1 flex-col items-center justify-center overflow-y-auto overflow-x-clip px-4 py-5 md:px-8 md:py-10">
-        {/* Mobile Active Book Quick Switch Pill */}
-        <button
-          type="button"
-          onClick={onOpenBookSelector}
-          className="md:hidden mb-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[12px] font-medium text-[var(--text-secondary)] shadow-xs"
-        >
-          <BookMarked className="h-3.5 w-3.5 text-[var(--accent)]" />
-          <span className="max-w-[200px] truncate">{activeBookName}</span>
-          <ChevronDown className="h-3 w-3 opacity-65" />
-        </button>
+        {/* Mobile Active Book Quick Switch + Undo Pills */}
+        <div className="md:hidden mb-4 flex items-center justify-center gap-2 max-w-full">
+          <button
+            type="button"
+            onClick={onOpenBookSelector}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[12px] font-medium text-[var(--text-secondary)] shadow-xs"
+          >
+            <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+            <span className="max-w-[180px] truncate">{activeBookName}</span>
+            <ChevronDown className="h-3 w-3 shrink-0 opacity-65" />
+          </button>
+
+          <AnimatePresence>
+            {canUndo && (
+              <motion.button
+                key="mobile-undo-pill"
+                type="button"
+                initial={{ opacity: 0, scale: 0.9, x: -4 }}
+                animate={{ opacity: 1, scale: 1, x: 0 }}
+                exit={{ opacity: 0, scale: 0.9, x: -4 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                whileTap={{ scale: 0.95 }}
+                onClick={() => void handleUndo()}
+                title={undoTitle}
+                aria-label={undoTitle}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--text-secondary)] shadow-xs active:border-[var(--accent)] active:text-[var(--accent)]"
+              >
+                <Undo2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                <span>撤销</span>
+              </motion.button>
+            )}
+          </AnimatePresence>
+        </div>
 
         <div className="w-full max-w-[580px] space-y-4 md:space-y-5">
           {loading ? (
@@ -153,6 +217,7 @@ export function StudyPage({
                 shortcuts={settings.shortcuts}
                 hoveredRating={hoveredRating}
                 lastExitTransition={lastExitTransition}
+                lastUndoEventId={lastUndoEventId}
                 onReveal={handleReveal}
                 onRate={handleRate}
                 onSpeak={handleSpeak}
@@ -176,6 +241,9 @@ export function StudyPage({
               remainingNewAvailable={remainingNewAvailable}
               upcomingReviewCount={upcomingReviewCount}
               backlogCount={backlogCount}
+              canUndo={canUndo}
+              lastUndoWord={lastUndoAction?.word}
+              onUndo={() => void handleUndo()}
               onLoadMoreNew={() => loadMoreNewWords(10)}
               onLoadMoreDueReviews={() => loadMoreDueReviews(20)}
               onLoadAheadReviews={() => loadAheadReviews(15)}

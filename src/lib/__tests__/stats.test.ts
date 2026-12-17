@@ -109,4 +109,36 @@ describe('computeStats (unified 04:00 study day boundary)', () => {
     expect(summary.remainingBacklogAfter7Days).toBe(0);
     expect(summary.forecast7Days.map((d) => d.count)).toEqual([10, 10, 8, 0, 0, 0, 0]);
   });
+
+  it('excludes tombstoned (undone) review logs from todayReviews, streak, and heatmap', () => {
+    const now = new Date(2026, 11, 17, 11, 0, 0).getTime();
+    const logs: ReviewLog[] = [
+      {
+        id: 'l-valid',
+        wordId: 'w-1',
+        rating: 1,
+        prevStage: 0,
+        nextStage: 0,
+        reviewedAt: now - 1000,
+        dateKey: '2026-12-17',
+      },
+      {
+        id: 'l-undone',
+        wordId: 'w-1',
+        rating: 4,
+        prevStage: 0,
+        nextStage: 2,
+        reviewedAt: now - 2000,
+        dateKey: '2026-12-17',
+        deleted: true,
+      },
+    ];
+
+    const summary = computeStats([makeWord()], logs, now);
+    expect(summary.todayReviews).toBe(1);
+    expect(summary.heatmapCells[summary.heatmapCells.length - 1]).toMatchObject({
+      dateKey: '2026-12-17',
+      count: 1,
+    });
+  });
 });

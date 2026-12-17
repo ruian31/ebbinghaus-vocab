@@ -638,3 +638,39 @@ export function insertBackIntoQueue(
   next.splice(targetIndex, 0, word);
   return next;
 }
+
+/**
+ * 撤销一次评分时，将单词的学习进度字段精确回滚到评分前快照，
+ * 同时保留最新词条中可能已修改的非进度字段（如助记、词书归属等），
+ * 并刷新 updatedAt 确保跨端 Last-Write-Wins 同步时撤销结果胜过误评记录。
+ */
+export function restoreWordProgressFromSnapshot(
+  prevSnapshot: WordItem,
+  latestWord: WordItem | undefined,
+  ratedUpdatedAt: number,
+  now: number = Date.now()
+): WordItem {
+  const base = latestWord ?? prevSnapshot;
+  const minUpdatedAt = Math.max(
+    now,
+    prevSnapshot.updatedAt + 1,
+    ratedUpdatedAt + 1,
+    base.updatedAt + 1
+  );
+
+  return {
+    ...base,
+    stage: prevSnapshot.stage,
+    ease: prevSnapshot.ease,
+    stabilityHours: prevSnapshot.stabilityHours,
+    nextReviewAt: prevSnapshot.nextReviewAt,
+    lastReviewedAt: prevSnapshot.lastReviewedAt,
+    reviewCount: prevSnapshot.reviewCount,
+    lapseCount: prevSnapshot.lapseCount,
+    inSessionRetry: prevSnapshot.inSessionRetry,
+    retryRemaining: prevSnapshot.retryRemaining,
+    retryTarget: prevSnapshot.retryTarget,
+    status: prevSnapshot.status,
+    updatedAt: minUpdatedAt,
+  };
+}

@@ -13,6 +13,7 @@ interface FlashcardDeckProps {
   shortcuts: ShortcutMap;
   hoveredRating: ReviewRating | null;
   lastExitTransition: CardExitTransition | null;
+  lastUndoEventId?: number;
   onReveal: () => void;
   onRate: (rating: ReviewRating, dragContext?: CardDragContext) => Promise<void>;
   onSpeak: () => void;
@@ -366,6 +367,7 @@ export function FlashcardDeck({
   shortcuts,
   hoveredRating,
   lastExitTransition,
+  lastUndoEventId = 0,
   onReveal,
   onRate,
   onSpeak,
@@ -375,6 +377,8 @@ export function FlashcardDeck({
   onEditMnemonicAt,
 }: FlashcardDeckProps) {
   const deckSlotRef = useRef<HTMLDivElement | null>(null);
+  const frontCardRef = useRef<HTMLDivElement | null>(null);
+  const lastSeenUndoIdRef = useRef(0);
   const [outgoingList, setOutgoingList] = useState<CardExitTransition[]>([]);
   const lastSeenTransitionIdRef = useRef<string | null>(null);
   const [drag, setDrag] = useState<DragState>(IDLE_DRAG);
@@ -440,6 +444,26 @@ export function FlashcardDeck({
       prev.committingKey && prev.committingKey !== frontCardKey ? IDLE_DRAG : prev
     );
   }, [frontCardKey]);
+
+  // Play a crisp return-to-deck micro-animation when a card is brought back via Undo
+  useLayoutEffect(() => {
+    if (!lastUndoEventId || lastUndoEventId === lastSeenUndoIdRef.current) return;
+    lastSeenUndoIdRef.current = lastUndoEventId;
+    const el = frontCardRef.current;
+    if (!el || prefersReducedMotion()) return;
+
+    const anim = el.animate(
+      [
+        { transform: 'translate3d(42px, -12px, 0) rotate(2.5deg) scale(0.965)', opacity: 0.35 },
+        { transform: 'translate3d(0, 0, 0) rotate(0deg) scale(1)', opacity: 1 },
+      ],
+      {
+        duration: 230,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      }
+    );
+    return () => anim.cancel();
+  }, [lastUndoEventId, frontCardKey]);
 
   const handleOutgoingComplete = useCallback((id: string) => {
     setOutgoingList((prev) => prev.filter((item) => item.id !== id));
@@ -719,6 +743,7 @@ export function FlashcardDeck({
           if (isFront) {
             return (
               <Flashcard
+                ref={frontCardRef}
                 key={cardKey}
                 word={word}
                 completedCount={completedCount}

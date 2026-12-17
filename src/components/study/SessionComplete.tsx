@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { CheckCircle2, PlusCircle, RotateCw } from 'lucide-react';
+import { CheckCircle2, PlusCircle, RotateCw, Undo2 } from 'lucide-react';
 import { SPRING_FLUID } from '../../lib/motion';
 
 interface SessionCompleteProps {
@@ -7,6 +7,9 @@ interface SessionCompleteProps {
   remainingNewAvailable: number;
   upcomingReviewCount: number;
   backlogCount: number;
+  canUndo?: boolean;
+  lastUndoWord?: string;
+  onUndo?: () => void;
   onLoadMoreNew: () => void;
   onLoadMoreDueReviews: () => void;
   onLoadAheadReviews: () => void;
@@ -17,6 +20,9 @@ export function SessionComplete({
   remainingNewAvailable,
   upcomingReviewCount,
   backlogCount,
+  canUndo = false,
+  lastUndoWord,
+  onUndo,
   onLoadMoreNew,
   onLoadMoreDueReviews,
   onLoadAheadReviews,
@@ -83,6 +89,21 @@ export function SessionComplete({
           </motion.button>
         )}
       </div>
+
+      {canUndo && onUndo && (
+        <div className="mt-5">
+          <button
+            type="button"
+            onClick={onUndo}
+            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+          >
+            <Undo2 className="h-3.5 w-3.5 shrink-0" />
+            <span className="text-trim">
+              手滑了？撤销上一词{lastUndoWord ? `「${lastUndoWord}」` : ''}
+            </span>
+          </button>
+        </div>
+      )}
     </motion.div>
   );
 }

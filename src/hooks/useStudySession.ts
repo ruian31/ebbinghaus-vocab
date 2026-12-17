@@ -21,6 +21,7 @@ import {
   isWordDueForStudy,
   reconcileActiveExtraQueue,
   restorePersistedExtraQueue,
+  restoreWordProgressFromSnapshot,
   scheduleNextReview,
 } from '../lib/ebbinghaus';
 import { speakWord } from '../lib/speech';
@@ -44,9 +45,24 @@ export interface CardExitTransition {
   dragContext?: CardDragContext;
 }
 
+export interface UndoPreview {
+  word: string;
+  rating: ReviewRating;
+}
+
+interface StudyUndoEntry {
+  prevWord: WordItem;
+  ratedUpdatedAt: number;
+  log: ReviewLog;
+  prevQueue: WordItem[];
+  prevExtraMode: ExtraQueueMode | null;
+  rating: ReviewRating;
+}
+
 const EMPTY_WORDS: WordItem[] = [];
 const EMPTY_LOGS: ReviewLog[] = [];
 const EXTRA_QUEUE_STORAGE_KEY = 'ebbinghaus-extra-queue-v1';
+const MAX_UNDO_HISTORY = 20;
 
 function isValidExtraQueueMode(value: unknown): value is ExtraQueueMode {
   return value === 'extra-new' || value === 'extra-due' || value === 'ahead';
@@ -104,9 +120,14 @@ function clearPersistedExtraQueue(): void {
 export function useStudySession(settings: UserSettings, dataReady: boolean = true) {
   const [studyDayStart, setStudyDayStart] = useState<number>(() => getStudyDayStart());
   const wordsQuery = useLiveQuery(() => db.words.toArray(), []);
-  // 按凌晨 04:00 学习日起始时间戳查询今日日志，自动兼容历史 dateKey
+  // 按凌晨 04:00 学习日起始时间戳查询今日有效日志（跳过已撤销墓碑），自动兼容历史 dateKey
   const todayLogsQuery = useLiveQuery(
-    () => db.reviewLogs.where('reviewedAt').aboveOrEqual(studyDayStart).toArray(),
+    () =>
+      db.reviewLogs
+        .where('reviewedAt')
+        .aboveOrEqual(studyDayStart)
+        .filter((l) => !l.deleted)
+        .toArray(),
     [studyDayStart]
   );
 
@@ -119,15 +140,26 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const [revealed, setRevealed] = useState(false);
   const [exitDirection, setExitDirection] = useState<-1 | 1>(1);
   const [lastExitTransition, setLastExitTransition] = useState<CardExitTransition | null>(null);
+  const [undoStack, setUndoStack] = useState<StudyUndoEntry[]>([]);
+  const [lastUndoEventId, setLastUndoEventId] = useState(0);
   const [extraNewCount, setExtraNewCount] = useState(0);
   const queueRef = useRef<WordItem[]>([]);
+  const wordsRef = useRef<WordItem[]>(EMPTY_WORDS);
+  const undoStackRef = useRef<StudyUndoEntry[]>([]);
   const extraNewCountRef = useRef(0);
   const extraQueueModeRef = useRef<ExtraQueueMode | null>(null);
   const prevBookIdRef = useRef<string>(settings.activeBookId);
   const prevStudyDayStartRef = useRef<number>(studyDayStart);
   const ratingInFlightRef = useRef(false);
 
+  wordsRef.current = words;
+  undoStackRef.current = undoStack;
   extraNewCountRef.current = extraNewCount;
+
+  const clearUndoHistory = useCallback(() => {
+    undoStackRef.current = [];
+    setUndoStack([]);
+  }, []);
 
   // 跨过凌晨 04:00 学习日分界或从后台切回时，自动更新 studyDayStart 并清空当日追加新词配额
   useEffect(() => {
@@ -237,6 +269,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setQueue(resetQueue);
       setRevealed(false);
       setLastExitTransition(null);
+      clearUndoHistory();
     }
   }, [
     initialized,
@@ -247,6 +280,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     todayStats.reviewCompleted,
     studyDayStart,
     queueMeta.queue,
+    clearUndoHistory,
   ]);
 
   // 持久化本机未完成的加练队列（支持刷新断点续背；背完/切词书/跨学习日后自动清空）
@@ -361,6 +395,18 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           throw err;
         }
 
+        const nextUndoEntry: StudyUndoEntry = {
+          prevWord: currentWord,
+          ratedUpdatedAt: result.updatedWord.updatedAt,
+          log,
+          prevQueue,
+          prevExtraMode,
+          rating,
+        };
+        const nextUndoStack = [...undoStackRef.current.slice(-(MAX_UNDO_HISTORY - 1)), nextUndoEntry];
+        undoStackRef.current = nextUndoStack;
+        setUndoStack(nextUndoStack);
+
         notifyLocalDataChanged({ immediate: isRoundComplete });
       } finally {
         ratingInFlightRef.current = false;
@@ -368,6 +414,81 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     },
     [currentWord, settings.intervalsHours, todayStats.completedUnique]
   );
+
+  const handleUndo = useCallback(async () => {
+    if (ratingInFlightRef.current) return;
+    const currentStack = undoStackRef.current;
+    if (currentStack.length === 0) return;
+
+    ratingInFlightRef.current = true;
+    const entry = currentStack[currentStack.length - 1];
+    const nextStack = currentStack.slice(0, -1);
+    const prevQueueBeforeUndo = queueRef.current;
+    const prevExtraModeBeforeUndo = extraQueueModeRef.current;
+
+    try {
+      const now = Date.now();
+      const latestMap = new Map(wordsRef.current.map((w) => [w.id, w]));
+      const latestInMemory = latestMap.get(entry.prevWord.id);
+      const restoredWord = restoreWordProgressFromSnapshot(
+        entry.prevWord,
+        latestInMemory,
+        entry.ratedUpdatedAt,
+        now
+      );
+
+      const restoredQueue = entry.prevQueue
+        .map((item) => {
+          if (item.id === restoredWord.id) return restoredWord;
+          return latestMap.get(item.id) ?? item;
+        })
+        .filter((w) => !w.deleted);
+
+      // 确保撤销回来的单词一定位于队首
+      const finalQueue =
+        restoredQueue[0]?.id === restoredWord.id
+          ? restoredQueue
+          : [restoredWord, ...restoredQueue.filter((w) => w.id !== restoredWord.id)];
+
+      // 乐观回滚队列、取消未结束的退出动画，并直接展开释义便于立即重新评分
+      queueRef.current = finalQueue;
+      extraQueueModeRef.current = entry.prevExtraMode;
+      undoStackRef.current = nextStack;
+      setUndoStack(nextStack);
+      setLastExitTransition(null);
+      setQueue(finalQueue);
+      setRevealed(true);
+      setLastUndoEventId((v) => v + 1);
+
+      try {
+        await db.transaction('rw', db.words, db.reviewLogs, async () => {
+          const latestOnDisk = await db.words.get(entry.prevWord.id);
+          const wordToWrite = restoreWordProgressFromSnapshot(
+            entry.prevWord,
+            latestOnDisk,
+            entry.ratedUpdatedAt,
+            now
+          );
+          await db.words.put(wordToWrite);
+          await db.reviewLogs.put({
+            ...entry.log,
+            deleted: true,
+          });
+        });
+      } catch (err) {
+        queueRef.current = prevQueueBeforeUndo;
+        extraQueueModeRef.current = prevExtraModeBeforeUndo;
+        undoStackRef.current = currentStack;
+        setUndoStack(currentStack);
+        setQueue(prevQueueBeforeUndo);
+        throw err;
+      }
+
+      notifyLocalDataChanged();
+    } finally {
+      ratingInFlightRef.current = false;
+    }
+  }, []);
 
   const loadMoreNewWords = useCallback(
     (count: number = 10) => {
@@ -401,6 +522,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setQueue(extraNew);
       setRevealed(false);
       setLastExitTransition(null);
+      clearUndoHistory();
     },
     [
       words,
@@ -408,6 +530,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       settings.dailyNewLimit,
       todayStats.newCompleted,
       studyDayStart,
+      clearUndoHistory,
     ]
   );
 
@@ -428,8 +551,9 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setQueue(extraDue);
       setRevealed(false);
       setLastExitTransition(null);
+      clearUndoHistory();
     },
-    [words, settings, studyDayStart]
+    [words, settings, studyDayStart, clearUndoHistory]
   );
 
   const loadAheadReviews = useCallback(
@@ -449,8 +573,9 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setQueue(ahead);
       setRevealed(false);
       setLastExitTransition(null);
+      clearUndoHistory();
     },
-    [words, settings, studyDayStart]
+    [words, settings, studyDayStart, clearUndoHistory]
   );
 
   const refreshQueue = useCallback((options?: { force?: boolean }) => {
@@ -459,7 +584,11 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setStudyDayStart((prev) => (prev === currentDayStart ? prev : currentDayStart));
       const [freshWords, freshLogs, freshSettings] = await Promise.all([
         db.words.toArray(),
-        db.reviewLogs.where('reviewedAt').aboveOrEqual(currentDayStart).toArray(),
+        db.reviewLogs
+          .where('reviewedAt')
+          .aboveOrEqual(currentDayStart)
+          .filter((l) => !l.deleted)
+          .toArray(),
         loadSettings(),
       ]);
 
@@ -479,6 +608,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         extraNewCountRef.current = 0;
         setExtraNewCount(0);
         clearPersistedExtraQueue();
+        clearUndoHistory();
       } else if (extraQueueModeRef.current && prevQueue.length > 0) {
         const preserved = reconcileActiveExtraQueue(
           prevQueue,
@@ -531,7 +661,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         setRevealed(false);
       }
     })();
-  }, []);
+  }, [clearUndoHistory]);
 
   const handleSelectMnemonicIndex = useCallback(
     async (wordId: string, nextIndex: number) => {
@@ -588,6 +718,10 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   ).length;
 
   const upcomingDeck = useMemo(() => queue.slice(0, 4), [queue]);
+  const lastUndoAction: UndoPreview | null = useMemo(() => {
+    const top = undoStack[undoStack.length - 1];
+    return top ? { word: top.prevWord.word, rating: top.rating } : null;
+  }, [undoStack]);
 
   return {
     loading: !initialized,
@@ -597,6 +731,9 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     revealed,
     exitDirection,
     lastExitTransition,
+    canUndo: undoStack.length > 0,
+    lastUndoAction,
+    lastUndoEventId,
     completedCount,
     totalSessionPlanned,
     progressPercent,
@@ -608,6 +745,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     upcomingReviewCount,
     handleReveal,
     handleRate,
+    handleUndo,
     handleSelectMnemonicIndex,
     handleAppendMnemonic,
     handleEditMnemonicAt,

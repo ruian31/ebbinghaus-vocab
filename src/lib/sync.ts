@@ -200,8 +200,11 @@ export function mergeSyncData(
   }
   for (const l of remote.reviewLogs) {
     if (effectiveResetAt > 0 && l.reviewedAt <= effectiveResetAt) continue;
-    if (!logMap.has(l.id)) {
+    const existing = logMap.get(l.id);
+    if (!existing) {
       logMap.set(l.id, l);
+    } else if (!existing.deleted && l.deleted) {
+      logMap.set(l.id, { ...existing, deleted: true });
     }
   }
 
