@@ -6,6 +6,8 @@ import {
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
+import { GlassButton } from '@/components/liquid-glass';
+import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { SupabaseAuthMode, UserSettings } from '../../types/vocab';
 import type { SyncStatus } from '../../hooks/useSync';
 import type { SupabaseAuthState } from '../../hooks/useSupabaseAuth';
@@ -113,7 +115,7 @@ export function SyncSettingsCard({
 
   return (
     <>
-      <section className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 md:px-6 shadow-[var(--card-shadow)]">
+      <section className="rounded-[22px] border border-black/8 dark:border-white/12 bg-white/62 dark:bg-[#141822]/70 backdrop-blur-xl px-5 md:px-6 shadow-[var(--card-shadow)]">
         {/* Top iCloud-Style Master Toggle Row: OFF = 本地使用, ON = 云端同步 */}
         <div className="flex items-center justify-between gap-4 py-4 md:py-5">
           <div className="min-w-0">
@@ -136,7 +138,7 @@ export function SyncSettingsCard({
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               className="overflow-hidden"
             >
-              <div className="border-t border-[var(--border-subtle)] pt-4 pb-4 space-y-4">
+              <div className="border-t border-black/8 dark:border-white/10 pt-4 pb-4 space-y-4">
                 {settings.syncProvider === 'supabase' && !hasServerConfig && (
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="text-[12.5px] text-[var(--text-muted)]">
@@ -145,15 +147,16 @@ export function SyncSettingsCard({
                         : '请开启下方「开发者模式」填写服务器信息'}
                     </p>
                     {HAS_ENV_SUPABASE && (
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.96 }}
+                      <GlassButton
+                        size="sm"
+                        material="tinted"
+                        icon={<RotateCcw />}
+                        iconPosition="start"
                         onClick={handleRestoreDefaultCloud}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-[13px] font-medium text-white hover:opacity-92 cursor-pointer"
+                        className="bg-blue-600 text-white"
                       >
-                        <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                        <span className="text-trim">恢复默认配置</span>
-                      </motion.button>
+                        恢复默认配置
+                      </GlassButton>
                     )}
                   </div>
                 )}
@@ -192,39 +195,40 @@ export function SyncSettingsCard({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2.5">
                       {passphraseReady && (
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.96 }}
+                        <GlassButton
+                          size="sm"
+                          material="tinted"
                           disabled={syncStatus === 'syncing'}
+                          icon={
+                            <RefreshCw
+                              className={syncStatus === 'syncing' ? 'animate-spin' : ''}
+                            />
+                          }
+                          iconPosition="start"
                           onClick={() => void onTriggerSync()}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-[13px] font-medium text-white hover:opacity-92 disabled:opacity-55 cursor-pointer"
+                          className="bg-blue-600 text-white"
                         >
-                          <RefreshCw
-                            className={`h-3.5 w-3.5 shrink-0 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
-                          />
-                          <span className="text-trim">
-                            {syncStatus === 'syncing' ? '同步中...' : '立即同步'}
-                          </span>
-                        </motion.button>
+                          {syncStatus === 'syncing' ? '同步中...' : '立即同步'}
+                        </GlassButton>
                       )}
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.96 }}
+                      <GlassButton
+                        size="sm"
+                        material="clear"
+                        icon={<KeyRound />}
+                        iconPosition="start"
                         onClick={() => setShowPassphraseModal(true)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
-                        <KeyRound className="h-3.5 w-3.5 shrink-0" />
-                        <span className="text-trim">{passphraseReady ? '管理口令' : '设置口令'}</span>
-                      </motion.button>
+                        {passphraseReady ? '管理口令' : '设置口令'}
+                      </GlassButton>
                     </div>
                   </div>
                 )}
 
                 {settings.syncProvider === 'gist' && (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <label className="block">
                         <span className="mb-1.5 block text-[12px] font-medium text-[var(--text-secondary)]">
                           GitHub Token（gist 权限）
@@ -233,37 +237,39 @@ export function SyncSettingsCard({
                           value={settings.gistToken}
                           onChange={(val) => void onUpdate({ gistToken: val })}
                           placeholder="ghp_xxxxxxxxxxxx"
-                          className="rounded-xl bg-[var(--bg-canvas)]/70 py-2.5 focus:bg-[var(--bg-surface)]"
                         />
                       </label>
                       <label className="block">
                         <span className="mb-1.5 block text-[12px] font-medium text-[var(--text-secondary)]">
                           Gist ID（首次留空自动创建）
                         </span>
-                        <input
+                        <GlassInput
+                          size="md"
                           value={settings.gistId}
-                          onChange={(e) => void onUpdate({ gistId: e.target.value })}
+                          onValueChange={(val) => void onUpdate({ gistId: val })}
+                          clearLabel="清空 Gist ID"
                           placeholder="留空自动生成"
-                          className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)]/70 px-3.5 py-2.5 text-[13.5px] outline-none transition-colors focus:border-[var(--accent)] focus:bg-[var(--bg-surface)]"
+                          className="w-full"
                         />
                       </label>
                     </div>
                     {gistReady && (
                       <div className="flex justify-end">
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.96 }}
+                        <GlassButton
+                          size="sm"
+                          material="tinted"
                           disabled={syncStatus === 'syncing'}
+                          icon={
+                            <RefreshCw
+                              className={syncStatus === 'syncing' ? 'animate-spin' : ''}
+                            />
+                          }
+                          iconPosition="start"
                           onClick={() => void onTriggerSync()}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-[13px] font-medium text-white hover:opacity-92 disabled:opacity-55 cursor-pointer"
+                          className="bg-blue-600 text-white"
                         >
-                          <RefreshCw
-                            className={`h-3.5 w-3.5 shrink-0 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
-                          />
-                          <span className="text-trim">
-                            {syncStatus === 'syncing' ? '同步中...' : '立即同步'}
-                          </span>
-                        </motion.button>
+                          {syncStatus === 'syncing' ? '同步中...' : '立即同步'}
+                        </GlassButton>
                       </div>
                     )}
                   </div>

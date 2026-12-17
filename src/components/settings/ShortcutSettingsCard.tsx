@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Keyboard, RotateCcw } from 'lucide-react';
+import { GlassButton } from '@/components/liquid-glass';
 import type { ShortcutAction, ShortcutMap } from '../../types/vocab';
 import {
   DEFAULT_SHORTCUTS,
@@ -76,7 +77,7 @@ export function ShortcutSettingsCard({ shortcuts, onChange }: ShortcutSettingsCa
   };
 
   return (
-    <section className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 md:p-6 shadow-[var(--card-shadow)] space-y-5">
+    <section className="rounded-[22px] border border-black/8 dark:border-white/12 bg-white/62 dark:bg-[#141822]/70 backdrop-blur-xl p-5 md:p-6 shadow-[var(--card-shadow)] space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-2 text-[15.5px] font-semibold">
@@ -88,15 +89,15 @@ export function ShortcutSettingsCard({ shortcuts, onChange }: ShortcutSettingsCa
           </p>
         </div>
 
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.96 }}
+        <GlassButton
+          size="sm"
+          material="clear"
+          icon={<RotateCcw />}
+          iconPosition="start"
           onClick={handleReset}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
           恢复默认
-        </motion.button>
+        </GlassButton>
       </div>
 
       {/* Quick Presets */}
@@ -157,21 +158,19 @@ export function ShortcutSettingsCard({ shortcuts, onChange }: ShortcutSettingsCa
                 </div>
               </div>
 
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.95 }}
+              <GlassButton
+                size="sm"
+                material={isRecording ? 'tinted' : 'clear'}
                 onClick={() => {
                   setHint(null);
                   setRecording(isRecording ? null : item.action);
                 }}
-                className={`min-w-[74px] shrink-0 rounded-lg border px-2.5 py-1.5 text-center font-mono text-[12.5px] font-semibold transition-colors cursor-pointer ${
-                  isRecording
-                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white animate-pulse'
-                    : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] shadow-2xs'
+                className={`min-w-[82px] font-mono ${
+                  isRecording ? 'bg-blue-600 text-white animate-pulse' : ''
                 }`}
               >
                 {isRecording ? '请按键...' : currentLabel}
-              </motion.button>
+              </GlassButton>
             </div>
           );
         })}

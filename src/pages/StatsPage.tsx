@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion } from 'motion/react';
 import { Brain, CheckCircle2, Flame, Layers } from 'lucide-react';
+import { GlassCard } from '@/components/liquid-glass';
 import type { ReviewLog, UserSettings, WordItem } from '../types/vocab';
 import { db } from '../lib/db';
 import { computeStats } from '../lib/stats';
@@ -69,18 +70,19 @@ export function StatsPage({ settings }: StatsPageProps) {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ ...SPRING_FLUID, delay: idx * 0.04 }}
-              className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--card-shadow)]"
             >
-              <div className="flex items-center justify-between">
-                <span className="text-[12px] text-[var(--text-secondary)]">{m.label}</span>
-                <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${m.color}`}>
-                  <Icon className="h-3.5 w-3.5" />
-                </span>
-              </div>
-              <div className="mt-2 text-[22px] font-bold tracking-tight text-[var(--text-primary)]">
-                {m.value}
-              </div>
-              <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">{m.sub}</div>
+              <GlassCard tint={0.8} blur={6} className="rounded-[20px] p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] text-[var(--text-secondary)]">{m.label}</span>
+                  <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${m.color}`}>
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+                <div className="mt-2 text-[22px] font-bold tracking-tight text-[var(--text-primary)]">
+                  {m.value}
+                </div>
+                <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">{m.sub}</div>
+              </GlassCard>
             </motion.div>
           );
         })}

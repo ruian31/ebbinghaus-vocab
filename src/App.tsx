@@ -9,6 +9,7 @@ import { useStudySession } from './hooks/useStudySession';
 import { useDictCatalog } from './hooks/useDictCatalog';
 import { useRouteState } from './hooks/useRouteState';
 import { AppShell } from './components/layout/AppShell';
+import { GlassToaster } from '@/components/liquid-glass/glass-toast';
 import { BookSelectorModal } from './components/vocab/BookSelectorModal';
 import { StudyPage } from './pages/StudyPage';
 import { VocabPage } from './pages/VocabPage';
@@ -66,9 +67,12 @@ export function App() {
     return <div className="h-full w-full bg-[var(--bg-canvas)]" />;
   }
 
+  const glassModeKey = settings.liquidGlass ? 'glass-on' : 'glass-off';
+
   return (
     <MotionConfig reducedMotion="user">
       <AppShell
+        key={glassModeKey}
         activeTab={activeTab}
         onTabChange={navigateToTab}
         progressPercent={session.progressPercent}
@@ -138,6 +142,12 @@ export function App() {
           )}
         </AnimatePresence>
       </AppShell>
+      <GlassToaster
+        key={`toaster-${glassModeKey}`}
+        side="bottom"
+        align="end"
+        labels={{ less: '收起', clear: '清空' }}
+      />
     </MotionConfig>
   );
 }

@@ -24,7 +24,7 @@ export function ForecastAndHeatmap({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {/* 7-Day Forecast Bar Chart */}
-      <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--card-shadow)]">
+      <div className="rounded-[22px] border border-black/8 dark:border-white/12 bg-white/60 dark:bg-[#141822]/66 backdrop-blur-xl p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),var(--card-shadow)]">
         <h3 className="mb-4 text-[15px] font-semibold text-[var(--text-primary)]">
           未来 7 天复习量预测
         </h3>
@@ -55,7 +55,7 @@ export function ForecastAndHeatmap({
       </div>
 
       {/* 8-Week Heatmap */}
-      <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--card-shadow)]">
+      <div className="rounded-[22px] border border-black/8 dark:border-white/12 bg-white/60 dark:bg-[#141822]/66 backdrop-blur-xl p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),var(--card-shadow)]">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
             近 8 周学习热力图

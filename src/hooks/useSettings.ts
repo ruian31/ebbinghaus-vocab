@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ThemeMode, UserSettings } from '../types/vocab';
 import { DEFAULT_SETTINGS } from '../lib/ebbinghaus';
 import { loadSettings, saveSettings } from '../lib/db';
+import { isLiquidGlassEnabled, setLiquidGlassEnabled } from '../lib/liquidGlassMode';
 
 function getInitialTheme(): ThemeMode {
   try {
@@ -19,6 +20,7 @@ export function useSettings() {
   const [settings, setSettings] = useState<UserSettings>(() => ({
     ...DEFAULT_SETTINGS,
     theme: getInitialTheme(),
+    liquidGlass: isLiquidGlassEnabled(),
   }));
   const [loaded, setLoaded] = useState(false);
 
@@ -26,7 +28,9 @@ export function useSettings() {
     let active = true;
     loadSettings().then((s) => {
       if (active) {
-        setSettings(s);
+        const glassOn = s.liquidGlass ?? true;
+        setLiquidGlassEnabled(glassOn);
+        setSettings({ ...s, liquidGlass: glassOn });
         try {
           localStorage.setItem('ebbinghaus-theme', s.theme);
         } catch {
@@ -41,6 +45,9 @@ export function useSettings() {
   }, []);
 
   const updateSettings = useCallback(async (partial: Partial<UserSettings>) => {
+    if (typeof partial.liquidGlass === 'boolean') {
+      setLiquidGlassEnabled(partial.liquidGlass);
+    }
     const next = await saveSettings(partial);
     setSettings(next);
     return next;

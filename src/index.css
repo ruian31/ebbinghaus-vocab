@@ -3,6 +3,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
   --bg-canvas: #f6f7f9;
   --bg-sidebar: #fafafb;
   --bg-surface: #ffffff;
@@ -20,6 +21,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --bg-canvas: #0b0d11;
   --bg-sidebar: #10131a;
   --bg-surface: #161a23;
@@ -129,6 +131,40 @@ input[type="number"] {
 
 .safe-bottom {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Soft ambient color mesh for WebGL2 Liquid Glass refraction */
+.glass-ambient-canvas {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(640px 480px at 16% 12%, rgba(56, 189, 248, 0.22), transparent 68%),
+    radial-gradient(560px 440px at 84% 18%, rgba(129, 140, 248, 0.2), transparent 68%),
+    radial-gradient(620px 500px at 54% 88%, rgba(52, 211, 153, 0.16), transparent 70%),
+    radial-gradient(460px 380px at 12% 84%, rgba(251, 191, 36, 0.12), transparent 65%);
+}
+
+.dark .glass-ambient-canvas {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(680px 520px at 18% 12%, rgba(56, 189, 248, 0.2), transparent 68%),
+    radial-gradient(600px 480px at 82% 20%, rgba(139, 92, 246, 0.22), transparent 68%),
+    radial-gradient(660px 520px at 52% 90%, rgba(16, 185, 129, 0.16), transparent 70%),
+    radial-gradient(480px 380px at 14% 82%, rgba(244, 63, 94, 0.12), transparent 65%);
+}
+
+/* Lightweight mode when user disables Liquid Glass (zero WebGL2 & zero backdrop-filter overhead) */
+.no-liquid-glass .glass-ambient-canvas {
+  background-image: none;
+}
+
+.no-liquid-glass [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.no-liquid-glass [data-glass-host]:not([role="radiogroup"]):not([class*="bg-blue-"]):not([class*="bg-rose-"]):not([class*="bg-amber-"]):not([class*="bg-emerald-"]) {
+  background-color: var(--bg-surface) !important;
+  border-color: var(--border-strong) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

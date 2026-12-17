@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
 import { Eye, EyeOff, Minus, Plus } from 'lucide-react';
+import { Switch as LiquidSwitch } from '@/components/liquid-glass/controls/Switch';
+import { GlassInput } from '@/components/liquid-glass/glass-input';
 import { SPRING_SNAPPY } from '../../lib/motion';
+import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 
 interface SwitchProps {
   checked: boolean;
@@ -9,31 +12,45 @@ interface SwitchProps {
   label?: string;
 }
 
-/** Apple-style spring toggle switch replacing native checkbox */
+/** Liquid Glass WebGL2 toggle switch (automatically falls back to lightweight CSS toggle when Liquid Glass is disabled) */
 export function Switch({ checked, onChange, label }: SwitchProps) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className="inline-flex items-center gap-2.5 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer select-none"
-    >
-      <span
-        className={`relative inline-flex h-[22px] w-[40px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-200 ${
-          checked ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
-        }`}
+  const liquidGlass = useLiquidGlassEnabled();
+
+  if (!liquidGlass) {
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className="inline-flex items-center gap-2.5 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer select-none"
       >
-        <motion.span
-          layout
-          transition={SPRING_SNAPPY}
-          className={`h-[18px] w-[18px] rounded-full bg-white shadow-xs ${
-            checked ? 'ml-auto' : 'ml-0'
+        <span
+          className={`relative inline-flex h-[22px] w-[40px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-200 ${
+            checked ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
           }`}
-        />
-      </span>
-      {label && <span>{label}</span>}
-    </button>
+        >
+          <motion.span
+            layout
+            transition={SPRING_SNAPPY}
+            className={`h-[18px] w-[18px] rounded-full bg-white shadow-xs ${
+              checked ? 'ml-auto' : 'ml-0'
+            }`}
+          />
+        </span>
+        {label && <span>{label}</span>}
+      </button>
+    );
+  }
+
+  return (
+    <LiquidSwitch
+      checked={checked}
+      onChange={onChange}
+      label={label ?? ''}
+      size="sm"
+      color="#2563eb"
+    />
   );
 }
 
@@ -106,27 +123,32 @@ interface SecretInputProps {
   className?: string;
 }
 
-/** Password/Token input with sleek visibility toggle */
+/** Liquid Glass password/token input with visibility toggle */
 export function SecretInput({ value, onChange, placeholder, className }: SecretInputProps) {
   const [visible, setVisible] = useState(false);
 
   return (
-    <div className="relative flex items-center">
-      <input
-        type={visible ? 'text' : 'password'}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className={`w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-3 pr-9 text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors ${className ?? ''}`}
-      />
-      <button
-        type="button"
-        onClick={() => setVisible((v) => !v)}
-        aria-label={visible ? '隐藏密钥' : '显示密钥'}
-        className="absolute right-2 rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-      >
-        {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-      </button>
-    </div>
+    <GlassInput
+      size="md"
+      type={visible ? 'text' : 'password'}
+      value={value}
+      onValueChange={onChange}
+      placeholder={placeholder}
+      clearable={false}
+      className={`w-full ${className ?? ''}`}
+      end={
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setVisible((v) => !v);
+          }}
+          aria-label={visible ? '隐藏密钥' : '显示密钥'}
+          className="inline-flex h-6 w-6 items-center justify-center rounded-full text-current/60 hover:bg-current/10 hover:text-current transition-colors cursor-pointer"
+        >
+          {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+        </button>
+      }
+    />
   );
 }

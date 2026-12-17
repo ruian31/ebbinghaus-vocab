@@ -9,7 +9,7 @@ export function ForgettingCurveChart({ intervalsHours }: ForgettingCurveChartPro
   const labels = intervalsHours.slice(0, 6).map((h) => formatIntervalHours(h));
 
   return (
-    <div className="rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--card-shadow)]">
+    <div className="rounded-[22px] border border-black/8 dark:border-white/12 bg-white/60 dark:bg-[#141822]/66 backdrop-blur-xl p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),var(--card-shadow)]">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
           艾宾浩斯遗忘与巩固曲线

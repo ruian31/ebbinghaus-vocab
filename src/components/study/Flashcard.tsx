@@ -1,6 +1,12 @@
 import { forwardRef, type CSSProperties, type HTMLAttributes } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Volume2 } from 'lucide-react';
+import {
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassCard,
+} from '@/components/liquid-glass';
 import type { AccentType, ShortcutMap, WordItem } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
 import { getRetryProgress } from '../../lib/ebbinghaus';
@@ -17,7 +23,11 @@ export interface FlashcardProps
   accent: AccentType;
   shortcuts: ShortcutMap;
   interactive?: boolean;
+  useGlass?: boolean;
+  dragging?: boolean;
+  skipGlassBackdrop?: boolean;
   dimBody?: boolean;
+  hideContent?: boolean;
   className?: string;
   style?: CSSProperties;
   onReveal?: () => void;
@@ -39,7 +49,11 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     accent,
     shortcuts,
     interactive = true,
+    useGlass = true,
+    dragging = false,
+    skipGlassBackdrop = true,
     dimBody = false,
+    hideContent = false,
     className = '',
     style,
     onReveal,
@@ -65,16 +79,8 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
 
   const displayProgress = `${Math.min(completedCount + 1, Math.max(1, totalCount))} / ${Math.max(1, totalCount)}`;
 
-  return (
-    <div
-      ref={ref}
-      style={style}
-      aria-hidden={!interactive || undefined}
-      className={`relative flex h-[388px] md:h-[420px] w-full flex-col overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-6 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform select-none ${
-        interactive ? (revealed ? 'cursor-grab' : 'cursor-pointer') : 'pointer-events-none'
-      } ${className}`}
-      {...rest}
-    >
+  const cardInner = (
+    <>
       {/* Card Top Meta */}
       <div className="mb-3 flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
         <span>
@@ -118,36 +124,45 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         {word.phonetic && word.pos && <span className="text-[var(--text-muted)]">·</span>}
         {word.pos && <span>[{word.pos}]</span>}
 
-        <div className="inline-flex h-6 items-center overflow-hidden rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[12px] leading-none">
-          <motion.button
-            type="button"
-            tabIndex={interactive ? 0 : -1}
-            whileTap={interactive ? { scale: 0.93 } : undefined}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleAccent?.();
-            }}
-            title="点击切换美音/英音"
-            className="inline-flex h-full items-center px-2 font-medium leading-none text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+        {interactive ? (
+          <GlassButtonGroup
+            size="sm"
+            material="clear"
+            aria-label="发音控制"
+            data-no-drag="true"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
           >
-            {accent === 'en-US' ? '美/英' : '英/美'}
-          </motion.button>
-          <span className="h-3.5 w-[1px] bg-[var(--border-strong)]" />
-          <motion.button
-            type="button"
-            tabIndex={interactive ? 0 : -1}
-            whileTap={interactive ? { scale: 0.88 } : undefined}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSpeak?.();
-            }}
-            aria-label="朗读单词"
-            title={`朗读发音 (${speakKey})`}
-            className="inline-flex h-full items-center justify-center px-2 text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors cursor-pointer"
-          >
-            <Volume2 className="h-3.5 w-3.5" />
-          </motion.button>
-        </div>
+            <GlassButtonGroupItem
+              title="点击切换美音/英音"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleAccent?.();
+              }}
+            >
+              {accent === 'en-US' ? '美/英' : '英/美'}
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem
+              aria-label="朗读单词"
+              title={`朗读发音 (${speakKey})`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSpeak?.();
+              }}
+            >
+              <Volume2 />
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
+        ) : (
+          <div className="inline-flex h-8 items-center overflow-hidden rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)]/80 px-2.5 gap-2 text-[12.5px] leading-none">
+            <span className="font-medium text-[var(--text-secondary)]">
+              {accent === 'en-US' ? '美/英' : '英/美'}
+            </span>
+            <span className="h-3.5 w-[1px] bg-[var(--border-strong)]" />
+            <Volume2 className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+          </div>
+        )}
       </div>
 
       {/* Hairline Divider */}
@@ -202,7 +217,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.12 }}
-              className="flex h-full min-h-[140px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]/60 py-4 text-center"
+              className="flex h-full min-h-[140px] flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-black/[0.025] dark:bg-white/[0.03] py-4 text-center"
             >
               <span className="text-[14px] font-medium text-[var(--text-secondary)]">
                 点击或按 {revealKey} 查看释义
@@ -211,6 +226,49 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
           )}
         </AnimatePresence>
       </div>
+    </>
+  );
+
+  if (useGlass) {
+    return (
+      <div
+        ref={ref}
+        style={style}
+        aria-hidden={!interactive || undefined}
+        data-glass-skip={skipGlassBackdrop ? '' : undefined}
+        className={`relative h-[388px] md:h-[420px] w-full rounded-[24px] border border-transparent will-change-transform select-none ${
+          interactive
+            ? revealed
+              ? 'cursor-grab'
+              : 'cursor-pointer'
+            : 'pointer-events-none'
+        } ${className}`}
+        {...rest}
+      >
+        <GlassCard
+          live={interactive && dragging}
+          tint={interactive ? (dragging ? 0.56 : 0.68) : 0.72}
+          blur={interactive ? (dragging ? 5 : 7) : 8}
+          className="relative flex h-full w-full flex-col rounded-[24px] px-6 py-6 md:px-9 md:py-8"
+        >
+          <div className={`flex h-full w-full flex-col transition-opacity duration-200 ${hideContent ? 'opacity-0' : 'opacity-100'}`}>
+            {cardInner}
+          </div>
+        </GlassCard>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={ref}
+      style={style}
+      aria-hidden={true}
+      data-glass-skip={skipGlassBackdrop ? '' : undefined}
+      className={`relative flex h-[388px] md:h-[420px] w-full flex-col overflow-hidden rounded-[24px] border border-black/10 dark:border-white/18 bg-white/90 dark:bg-[#1a1e28]/92 backdrop-blur-xl px-6 py-6 md:px-9 md:py-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_16px_36px_rgba(0,0,0,0.16)] will-change-transform select-none pointer-events-none ${className}`}
+      {...rest}
+    >
+      {cardInner}
     </div>
   );
 });

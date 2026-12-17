@@ -118,6 +118,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   accent: 'en-US',
   autoSpeak: false,
   theme: 'light',
+  liquidGlass: true,
   intervalPreset: 'standard',
   intervalsHours: [...INTERVAL_PRESETS.standard.hours],
   activeBookId: 'starter-core',

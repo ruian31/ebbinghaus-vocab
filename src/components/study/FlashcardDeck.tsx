@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { GlassLayer } from '@/components/liquid-glass';
 import type { AccentType, ReviewRating, ShortcutMap, WordItem } from '../../types/vocab';
 import { willRatingRequeue } from '../../lib/ebbinghaus';
 import type { CardDragContext, CardExitTransition } from '../../hooks/useStudySession';
@@ -25,9 +26,9 @@ interface FlashcardDeckProps {
 
 const LAYER_STYLE = [
   { y: 0, scale: 1, opacity: 1, z: 30 },
-  { y: 9, scale: 0.96, opacity: 0.92, z: 20 },
-  { y: 17, scale: 0.922, opacity: 0.68, z: 10 },
-  { y: 24, scale: 0.885, opacity: 0.42, z: 5 },
+  { y: 12, scale: 0.96, opacity: 0.96, z: 20 },
+  { y: 23, scale: 0.92, opacity: 0.82, z: 10 },
+  { y: 33, scale: 0.88, opacity: 0.58, z: 5 },
 ] as const;
 
 const DRAG_COMMIT_DISTANCE = 84;
@@ -319,8 +320,9 @@ function OutgoingCardLayer({
           accent={accent}
           shortcuts={shortcuts}
           interactive={false}
+          useGlass={false}
           dimBody={true}
-          style={{ opacity: 0, zIndex: 2 }}
+          style={{ opacity: 0, zIndex: 2, transformOrigin: 'center bottom' }}
           className="!absolute inset-0 !shadow-none"
         />
       )}
@@ -333,7 +335,8 @@ function OutgoingCardLayer({
         accent={accent}
         shortcuts={shortcuts}
         interactive={false}
-        style={{ zIndex: 40 }}
+        useGlass={true}
+        style={{ zIndex: 40, transformOrigin: 'center bottom' }}
         className={`!absolute inset-0 ${BORDER_TONE_CLASS[tone]}`}
       />
     </>
@@ -701,11 +704,11 @@ export function FlashcardDeck({
   const dragPillToneClass =
     pillDisplay.tone === 'left'
       ? pillDisplay.ready
-        ? 'border-rose-500 bg-rose-500 text-white shadow-md shadow-rose-500/20 dark:border-rose-400 dark:bg-rose-500 dark:text-white'
-        : 'border-rose-500/35 bg-rose-50/92 text-rose-600 shadow-xs dark:border-rose-400/35 dark:bg-rose-950/88 dark:text-rose-300'
+        ? 'bg-rose-500 text-white'
+        : 'text-rose-600 dark:text-rose-300'
       : pillDisplay.ready
-      ? 'border-blue-500 bg-blue-600 text-white shadow-md shadow-blue-500/20 dark:border-blue-400 dark:bg-blue-500 dark:text-white'
-      : 'border-blue-500/35 bg-blue-50/92 text-blue-600 shadow-xs dark:border-blue-400/35 dark:bg-blue-950/88 dark:text-blue-300';
+      ? 'bg-blue-600 text-white'
+      : 'text-blue-600 dark:text-blue-300';
   const dragPillOffsetX = showDragPill
     ? Math.max(-22, Math.min(22, drag.dx * 0.14))
     : 0;
@@ -714,19 +717,26 @@ export function FlashcardDeck({
   const visibleDeck = upcomingDeck.slice(0, LAYER_STYLE.length);
 
   return (
-    <div className="relative w-full pb-6">
-      {/* Live Drag Status Pill (floats cleanly above the card deck during drag only) */}
+    <div className="relative w-full pb-10">
+      {/* Live Drag Status Pill (Liquid Glass pill floating cleanly above the card deck during drag) */}
       <div
         aria-hidden="true"
+        data-glass-host=""
         style={{
           opacity: showDragPill ? Math.min(1, drag.progress * 1.25) : 0,
           transform: `translate3d(calc(-50% + ${dragPillOffsetX.toFixed(1)}px), ${
             showDragPill ? 0 : 6
           }px, 0) scale(${showDragPill ? (dragReady ? 1.04 : 0.96 + drag.progress * 0.04) : 0.92})`,
         }}
-        className={`pointer-events-none absolute -top-11 md:-top-12 left-1/2 z-50 inline-flex items-center whitespace-nowrap rounded-full border px-3.5 py-1 text-[12.5px] font-semibold tracking-wide backdrop-blur-md transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-100 ${dragPillToneClass}`}
+        className={`pointer-events-none absolute -top-12 md:-top-13 left-1/2 z-50 inline-flex h-8 items-center whitespace-nowrap rounded-full px-4 text-[12.5px] font-semibold tracking-wide transition-[opacity,transform] duration-100 ${dragPillToneClass}`}
       >
-        <span className="text-trim">{pillDisplay.text}</span>
+        <GlassLayer
+          material={pillDisplay.ready ? 'tinted' : 'clear'}
+          swell={false}
+          pull={false}
+          live={showDragPill}
+        />
+        <span className="relative z-10 text-trim">{pillDisplay.text}</span>
       </div>
 
       {/* Stacked Card Deck Slot */}
@@ -752,6 +762,7 @@ export function FlashcardDeck({
                 accent={accent}
                 shortcuts={shortcuts}
                 interactive={true}
+                dragging={drag.active}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={(e) => finishPointer(e, false)}
@@ -795,9 +806,13 @@ export function FlashcardDeck({
               accent={accent}
               shortcuts={shortcuts}
               interactive={false}
+              useGlass={true}
+              skipGlassBackdrop={!(drag.active && layerIdx === 1)}
               dimBody={true}
+              hideContent={layerIdx >= 2}
               style={{
                 zIndex: cur.z,
+                transformOrigin: 'center bottom',
                 transform: `translate3d(0, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`,
                 opacity: Number(opacity.toFixed(3)),
                 transition:

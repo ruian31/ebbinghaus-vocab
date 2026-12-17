@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, ChevronDown, Undo2 } from 'lucide-react';
+import { GlassButton } from '@/components/liquid-glass';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import type { ReviewRating, UserSettings } from '../types/vocab';
 import { previewNextInterval } from '../lib/ebbinghaus';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../lib/shortcuts';
@@ -80,6 +82,17 @@ export function StudyPage({
     }
   };
 
+  const handleUndoWithToast = async () => {
+    if (!canUndo) return;
+    const prev = lastUndoAction;
+    await handleUndo();
+    if (prev) {
+      toast(`已撤销「${prev.word}」的评分`, {
+        description: `原评分：${RATING_LABELS[prev.rating]}`,
+      });
+    }
+  };
+
   useKeyboardShortcuts({
     enabled: isActive,
     hasCurrentWord: Boolean(currentWord),
@@ -89,7 +102,7 @@ export function StudyPage({
     onReveal: handleReveal,
     onSpeak: handleSpeak,
     onUndo: () => {
-      void handleUndo();
+      void handleUndoWithToast();
     },
     onRate: handleRate,
   });
@@ -112,42 +125,45 @@ export function StudyPage({
   return (
     <div className="flex h-full flex-col">
       {/* Desktop Top Status Header */}
-      <header className="hidden md:flex h-[58px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-md px-7">
+      <header className="hidden md:flex h-[58px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-white/45 dark:bg-[#10131a]/45 backdrop-blur-xl px-7">
         <div className="flex items-center gap-3 min-w-0">
           <span className="truncate text-[14.5px] font-semibold text-[var(--text-primary)]">
             {headerStageTitle}
           </span>
-          <button
-            type="button"
+          <GlassButton
+            size="sm"
+            material="clear"
+            icon={<ChevronDown />}
+            iconPosition="end"
             onClick={onOpenBookSelector}
             title="点击切换学习词书"
-            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-medium leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+            className="max-w-[220px]"
           >
-            <BookMarked className="h-3.5 w-3.5 shrink-0" />
-            <span className="text-trim max-w-[150px] truncate py-[3px]">{activeBookName}</span>
-            <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
-          </button>
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <BookMarked className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate max-w-[140px]">{activeBookName}</span>
+            </span>
+          </GlassButton>
         </div>
-        <div className="flex shrink-0 items-center gap-2.5 text-[12.5px]">
-          <button
-            type="button"
-            onClick={() => void handleUndo()}
+        <div className="flex shrink-0 items-center gap-3 text-[12.5px]">
+          <GlassButton
+            size="sm"
+            material="clear"
+            icon={<Undo2 />}
+            iconPosition="start"
+            onClick={() => void handleUndoWithToast()}
             disabled={!canUndo}
             title={undoTitle}
             aria-label={undoTitle}
-            className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium leading-none transition-colors ${
-              canUndo
-                ? 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer'
-                : 'border-[var(--border-subtle)]/70 bg-[var(--bg-subtle)]/50 text-[var(--text-muted)] opacity-50 cursor-not-allowed'
-            }`}
           >
-            <Undo2 className="h-3.5 w-3.5 shrink-0" />
-            <span className="text-trim">撤销</span>
-            <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded bg-[var(--bg-subtle)] px-1 font-mono text-[10.5px] text-[var(--text-muted)]">
-              <span className="text-trim">{undoKeyLabel}</span>
+            <span className="inline-flex items-center gap-1.5 leading-none">
+              <span className="text-trim">撤销</span>
+              <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded bg-black/8 dark:bg-white/12 px-1 font-mono text-[10.5px] leading-none">
+                <span className="text-trim">{undoKeyLabel}</span>
+              </span>
             </span>
-          </button>
-          <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg bg-[var(--bg-subtle)] px-3 font-medium text-[var(--text-secondary)]">
+          </GlassButton>
+          <span className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 backdrop-blur-sm px-3.5 font-medium text-[var(--text-secondary)]">
             <span className="text-trim">今日复习</span>
             <strong className="text-trim font-semibold tabular-nums text-[var(--text-primary)]">
               {completedCount} / {totalSessionPlanned}
@@ -159,35 +175,41 @@ export function StudyPage({
       {/* Main Centered Study Stage */}
       <div className="relative flex flex-1 flex-col items-center justify-center overflow-y-auto overflow-x-clip px-4 py-5 md:px-8 md:py-10">
         {/* Mobile Active Book Quick Switch + Undo Pills */}
-        <div className="md:hidden mb-4 flex items-center justify-center gap-2 max-w-full">
-          <button
-            type="button"
+        <div className="md:hidden mb-4 flex items-center justify-center gap-2.5 max-w-full">
+          <GlassButton
+            size="sm"
+            material="clear"
+            icon={<ChevronDown />}
+            iconPosition="end"
             onClick={onOpenBookSelector}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[12px] font-medium text-[var(--text-secondary)] shadow-xs"
           >
-            <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-            <span className="max-w-[180px] truncate">{activeBookName}</span>
-            <ChevronDown className="h-3 w-3 shrink-0 opacity-65" />
-          </button>
+            <span className="inline-flex items-center gap-1.5">
+              <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span className="max-w-[160px] truncate">{activeBookName}</span>
+            </span>
+          </GlassButton>
 
           <AnimatePresence>
             {canUndo && (
-              <motion.button
+              <motion.div
                 key="mobile-undo-pill"
-                type="button"
                 initial={{ opacity: 0, scale: 0.9, x: -4 }}
                 animate={{ opacity: 1, scale: 1, x: 0 }}
                 exit={{ opacity: 0, scale: 0.9, x: -4 }}
                 transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => void handleUndo()}
-                title={undoTitle}
-                aria-label={undoTitle}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--text-secondary)] shadow-xs active:border-[var(--accent)] active:text-[var(--accent)]"
               >
-                <Undo2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                <span>撤销</span>
-              </motion.button>
+                <GlassButton
+                  size="sm"
+                  material="clear"
+                  icon={<Undo2 />}
+                  iconPosition="start"
+                  onClick={() => void handleUndoWithToast()}
+                  title={undoTitle}
+                  aria-label={undoTitle}
+                >
+                  撤销
+                </GlassButton>
+              </motion.div>
             )}
           </AnimatePresence>
         </div>
@@ -234,7 +256,7 @@ export function StudyPage({
               backlogCount={backlogCount}
               canUndo={canUndo}
               lastUndoWord={lastUndoAction?.word}
-              onUndo={() => void handleUndo()}
+              onUndo={() => void handleUndoWithToast()}
               onLoadMoreNew={() => loadMoreNewWords(10)}
               onLoadMoreDueReviews={() => loadMoreDueReviews(20)}
               onLoadAheadReviews={() => loadAheadReviews(15)}

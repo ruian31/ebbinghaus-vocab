@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowLeft, Check, Download, Lightbulb, Loader2, Search, Volume2, X } from 'lucide-react';
+import { GlassButton } from '@/components/liquid-glass';
+import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { AccentType, DictBookMeta } from '../../types/vocab';
 import { fetchBookPreviewWords, type PreviewWordEntry } from '../../lib/dictLoader';
 import { speakWord } from '../../lib/speech';
+import { useGlassReady } from '../../hooks/useGlassReady';
 
 interface BookPreviewViewProps {
   book: DictBookMeta;
@@ -33,6 +36,8 @@ export function BookPreviewView({
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(PREVIEW_PAGE_SIZE);
+  const viewRef = useRef<HTMLDivElement | null>(null);
+  const glassReady = useGlassReady(viewRef);
 
   useEffect(() => {
     let mounted = true;
@@ -75,35 +80,36 @@ export function BookPreviewView({
 
   return (
     <motion.div
-      initial={{ opacity: 0, x: 32 }}
-      animate={{ opacity: 1, x: 0 }}
+      ref={viewRef}
+      initial={{ opacity: 0 }}
+      animate={glassReady ? { opacity: 1 } : { opacity: 0 }}
       exit={{
         opacity: 0,
-        x: 32,
         pointerEvents: 'none',
-        transition: { duration: 0.18, ease: [0.32, 0, 0.67, 0] },
+        transition: { duration: 0.14, ease: [0.32, 0, 0.67, 0] },
       }}
-      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-      className="col-start-1 row-start-1 z-20 flex h-full w-full flex-col overflow-hidden bg-[var(--bg-surface)] will-change-transform"
+      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+      className="col-start-1 row-start-1 z-20 flex h-full w-full flex-col overflow-hidden bg-white dark:bg-[#191d27]"
     >
       {/* Top Preview Header */}
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-black/8 dark:border-white/10 px-5 py-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.92 }}
+          <GlassButton
+            size="sm"
+            material="tinted"
+            icon={<ArrowLeft />}
+            iconPosition="start"
             onClick={onBack}
-            className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 text-[12.5px] font-medium leading-none text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            className="bg-neutral-200/90 text-neutral-900 dark:bg-[#252c3c] dark:text-white"
           >
-            <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
-            <span className="text-trim">返回</span>
-          </motion.button>
+            返回
+          </GlassButton>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h3 className="truncate text-[16px] font-semibold text-[var(--text-primary)]">
                 {book.name}
               </h3>
-              <span className="shrink-0 rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+              <span className="shrink-0 rounded-full bg-black/[0.06] dark:bg-white/[0.08] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
                 {book.count.toLocaleString()} 词
               </span>
             </div>
@@ -111,65 +117,57 @@ export function BookPreviewView({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
+        <div className="flex shrink-0 items-center gap-3">
+          <GlassButton
+            size="sm"
+            material={isActive || !isInstalled ? 'tinted' : 'clear'}
             disabled={isLoadingAction}
+            icon={
+              isLoadingAction ? (
+                <Loader2 className="animate-spin" />
+              ) : isActive ? (
+                <Check />
+              ) : !isInstalled ? (
+                <Download />
+              ) : undefined
+            }
+            iconPosition="start"
             onClick={() => void onChoose(book)}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-medium transition-colors cursor-pointer ${
-              isActive
-                ? 'bg-[var(--accent)] text-white'
-                : isInstalled
-                ? 'border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)]'
-                : 'bg-[var(--accent)] text-white hover:opacity-92'
-            }`}
+            className={isActive || !isInstalled ? 'bg-blue-600 text-white' : ''}
           >
-            {isLoadingAction ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                导入中...
-              </>
-            ) : isActive ? (
-              <>
-                <Check className="h-3.5 w-3.5" />
-                当前学习中
-              </>
-            ) : isInstalled ? (
-              '切换此书'
-            ) : (
-              <>
-                <Download className="h-3.5 w-3.5" />
-                选用此书
-              </>
-            )}
-          </motion.button>
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.9 }}
+            {isLoadingAction
+              ? '导入中...'
+              : isActive
+              ? '当前学习中'
+              : isInstalled
+              ? '切换此书'
+              : '选用此书'}
+          </GlassButton>
+          <GlassButton
+            size="sm"
+            material="clear"
+            icon={<X />}
             onClick={onClose}
             aria-label="关闭"
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </motion.button>
+            className="w-8 !px-0"
+          />
         </div>
       </div>
 
       {/* Inline Search Bar */}
-      <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 px-5 py-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-          <input
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setVisibleCount(PREVIEW_PAGE_SIZE);
-            }}
-            placeholder={`在「${book.name}」中搜索单词或中文释义...`}
-            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors"
-          />
-        </div>
+      <div className="shrink-0 border-b border-black/8 dark:border-white/10 px-5 py-3">
+        <GlassInput
+          size="md"
+          value={query}
+          onValueChange={(val) => {
+            setQuery(val);
+            setVisibleCount(PREVIEW_PAGE_SIZE);
+          }}
+          start={<Search />}
+          clearLabel="清空搜索"
+          placeholder={`在「${book.name}」中搜索单词或中文释义...`}
+          className="w-full"
+        />
       </div>
 
       {/* Word Preview List */}
@@ -190,12 +188,12 @@ export function BookPreviewView({
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.16 }}
-            className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/35 overflow-hidden"
+            className="overflow-hidden rounded-2xl border border-black/8 dark:border-white/12 bg-black/[0.02] dark:bg-white/[0.03] divide-y divide-black/6 dark:divide-white/8 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
           >
             {visibleItems.map((item, idx) => (
               <div
                 key={`${item.word}-${idx}`}
-                className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-[var(--bg-surface)]/80 transition-colors"
+                className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-black/[0.03] dark:hover:bg-white/[0.045] transition-colors"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-2">
@@ -219,7 +217,7 @@ export function BookPreviewView({
                       <Lightbulb className="h-3 w-3 shrink-0" />
                       <span className="truncate">{item.mnemonics[0]}</span>
                       {item.mnemonics.length > 1 && (
-                        <span className="shrink-0 rounded bg-amber-500/12 px-1 py-0.2 text-[10px] font-mono">
+                        <span className="shrink-0 rounded-full border border-amber-500/25 bg-amber-500/12 px-1.5 py-0.2 text-[10px] font-mono">
                           +{item.mnemonics.length - 1}
                         </span>
                       )}
@@ -232,9 +230,9 @@ export function BookPreviewView({
                   whileTap={{ scale: 0.88 }}
                   onClick={() => speakWord(item.word, accent)}
                   aria-label={`朗读 ${item.word}`}
-                  className="shrink-0 rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent)] cursor-pointer"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/8 dark:border-white/12 bg-white/55 dark:bg-white/[0.05] text-[var(--text-secondary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-black/8 dark:hover:bg-white/12 hover:text-[var(--accent)] transition-colors cursor-pointer"
                 >
-                  <Volume2 className="h-4 w-4" />
+                  <Volume2 className="h-3.5 w-3.5" />
                 </motion.button>
               </div>
             ))}
@@ -243,14 +241,13 @@ export function BookPreviewView({
 
         {!loading && filtered.length > visibleCount && (
           <div className="flex justify-center py-4">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.97 }}
+            <GlassButton
+              size="sm"
+              material="clear"
               onClick={() => setVisibleCount((n) => n + PREVIEW_PAGE_SIZE)}
-              className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
             >
               加载更多（已显示 {visibleCount} / {filtered.length} 词）
-            </motion.button>
+            </GlassButton>
           </div>
         )}
       </div>

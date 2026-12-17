@@ -97,6 +97,8 @@ export interface UserSettings {
   accent: AccentType;
   autoSpeak: boolean;
   theme: ThemeMode;
+  /** 是否开启 WebGL2 液态玻璃动效（默认开启，关闭可切换为轻量模式提升低配设备流畅度） */
+  liquidGlass: boolean;
   intervalPreset: IntervalPresetId;
   /** 跨天基准艾宾浩斯间隔序列 (单位: 小时) */
   intervalsHours: number[];
