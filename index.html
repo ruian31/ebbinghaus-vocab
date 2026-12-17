@@ -8,14 +8,102 @@
     <title>艾宾浩斯背单词</title>
     <style>
       html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+        padding: 0;
+      }
+      html,
       body {
         background-color: #f6f7f9;
+        color: #111827;
         color-scheme: light;
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Inter",
+          "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       }
       html.dark,
       html.dark body {
         background-color: #0b0d11;
+        color: #f3f5f9;
         color-scheme: dark;
+      }
+      .boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        background-color: #f6f7f9;
+        user-select: none;
+        opacity: 1;
+        transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+        will-change: opacity;
+      }
+      html.dark .boot-splash {
+        background-color: #0b0d11;
+      }
+      .boot-splash.boot-splash-hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .boot-splash-icon {
+        width: 52px;
+        height: 52px;
+        border-radius: 16px;
+        border: 1px solid #e9ecf1;
+        background: rgba(255, 255, 255, 0.85);
+        box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #2563eb;
+      }
+      html.dark .boot-splash-icon {
+        border-color: #232938;
+        background: rgba(22, 26, 35, 0.85);
+        box-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.28);
+        color: #3b82f6;
+      }
+      .boot-splash-title {
+        font-size: 15.5px;
+        font-weight: 600;
+        line-height: 1.4;
+        letter-spacing: -0.015em;
+      }
+      .boot-splash-track {
+        width: 152px;
+        height: 4px;
+        border-radius: 9999px;
+        background-color: rgba(148, 163, 184, 0.22);
+        overflow: hidden;
+      }
+      html.dark .boot-splash-track {
+        background-color: rgba(148, 163, 184, 0.16);
+      }
+      .boot-splash-fill {
+        height: 100%;
+        width: 100%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #2563eb, #60a5fa);
+        transform: scaleX(0);
+        transform-origin: left center;
+        transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+        will-change: transform;
+      }
+      html.dark .boot-splash-fill {
+        background: linear-gradient(90deg, #3b82f6, #60a5fa);
+      }
+      .boot-splash-caption {
+        font-size: 12px;
+        line-height: 1.4;
+        color: #94a0b3;
+      }
+      html.dark .boot-splash-caption {
+        color: #647189;
       }
     </style>
     <script>
@@ -35,6 +123,32 @@
     </script>
   </head>
   <body>
+    <div id="app-boot-splash" class="boot-splash" data-glass-skip="" role="status" aria-live="polite" aria-label="正在加载应用">
+      <div class="boot-splash-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 7v14" />
+          <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
+        </svg>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:10px;">
+        <span class="boot-splash-title">艾宾浩斯背单词</span>
+        <div class="boot-splash-track" aria-hidden="true">
+          <div id="app-boot-progress" class="boot-splash-fill"></div>
+        </div>
+        <span class="boot-splash-caption">正在加载词库与界面…</span>
+      </div>
+    </div>
+    <script>
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          var bar = document.getElementById('app-boot-progress');
+          if (bar && !bar.dataset.progress) {
+            bar.dataset.progress = '42';
+            bar.style.transform = 'scaleX(0.42)';
+          }
+        });
+      });
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

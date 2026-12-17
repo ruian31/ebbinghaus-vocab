@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { getGlassEngine, warmGlassEngine } from '@/components/liquid-glass/engine';
 import { ensureInitialized } from './lib/db';
+import { isLiquidGlassEnabled } from './lib/liquidGlassMode';
+import type { TabKey, UserSettings } from './types/vocab';
+import { useGlassReady, waitForGlassReady } from './hooks/useGlassReady';
 import { useSettings } from './hooks/useSettings';
 import { useTheme } from './hooks/useTheme';
 import { useSupabaseAuth } from './hooks/useSupabaseAuth';
@@ -9,15 +13,119 @@ import { useStudySession } from './hooks/useStudySession';
 import { useDictCatalog } from './hooks/useDictCatalog';
 import { useRouteState } from './hooks/useRouteState';
 import { AppShell } from './components/layout/AppShell';
-import { GlassToaster } from '@/components/liquid-glass/glass-toast';
+import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
+import {
+  GlassModeTransitionOverlay,
+  type GlassModeTransitionState,
+} from './components/ui/GlassModeTransitionOverlay';
 import { BookSelectorModal } from './components/vocab/BookSelectorModal';
 import { StudyPage } from './pages/StudyPage';
 import { VocabPage } from './pages/VocabPage';
 import { StatsPage } from './pages/StatsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => resolve());
+  });
+}
+
+function setBootSplashProgress(percent: number) {
+  const bar = document.getElementById('app-boot-progress');
+  if (!bar) return;
+  const current = parseFloat(bar.dataset.progress || '0') || 0;
+  if (percent > current) {
+    const clamped = Math.min(100, percent);
+    bar.dataset.progress = String(clamped);
+    bar.style.transform = `scaleX(${clamped / 100})`;
+  }
+}
+
+function dismissBootSplash() {
+  const el = document.getElementById('app-boot-splash');
+  if (!el || el.dataset.dismissing === '1') return;
+  el.dataset.dismissing = '1';
+  setBootSplashProgress(100);
+  window.setTimeout(() => {
+    el.classList.add('boot-splash-hidden');
+    window.setTimeout(() => {
+      el.remove();
+    }, 200);
+  }, 90);
+}
+
+function AppReadyFrame({
+  frameRef,
+  glassModeKey,
+  onFirstReady,
+  children,
+}: {
+  frameRef: RefObject<HTMLDivElement | null>;
+  glassModeKey: 'glass-on' | 'glass-off';
+  onFirstReady: () => void;
+  children: ReactNode;
+}) {
+  const glassReady = useGlassReady(frameRef, 900);
+
+  useEffect(() => {
+    if (glassReady) {
+      onFirstReady();
+    }
+  }, [glassReady, onFirstReady]);
+
+  return (
+    <div
+      ref={frameRef}
+      data-glass-mode={glassModeKey}
+      className="h-full w-full"
+    >
+      {children}
+    </div>
+  );
+}
+
+function TabReadyFrame({
+  activeTab,
+  children,
+}: {
+  activeTab: TabKey;
+  children: ReactNode;
+}) {
+  const tabRef = useRef<HTMLDivElement>(null);
+  const [trackedTab, setTrackedTab] = useState<TabKey>(activeTab);
+  const [hasSwitchedTab, setHasSwitchedTab] = useState(false);
+
+  if (trackedTab !== activeTab) {
+    setTrackedTab(activeTab);
+    setHasSwitchedTab(true);
+  }
+
+  const tabGlassReady = useGlassReady(tabRef, 160, activeTab);
+  const visible = !hasSwitchedTab || tabGlassReady;
+
+  return (
+    <motion.div
+      ref={tabRef}
+      key={activeTab}
+      initial={false}
+      animate={{ opacity: visible ? 1 : 0 }}
+      transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+      className={activeTab === 'study' ? 'h-full' : 'min-h-full'}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
 export function App() {
   const [ready, setReady] = useState(false);
+  const handleFirstReady = useCallback(() => {
+    dismissBootSplash();
+  }, []);
   const {
     activeTab,
     settingsSection,
@@ -26,11 +134,109 @@ export function App() {
   } = useRouteState();
   const [showBookModal, setShowBookModal] = useState(false);
   const { settings, loaded: settingsLoaded, updateSettings } = useSettings();
+  const appFrameRef = useRef<HTMLDivElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const pendingScrollTopRef = useRef<number | null>(null);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const glassSwitchingRef = useRef(false);
+  const [glassTransition, setGlassTransition] = useState<GlassModeTransitionState | null>(null);
+
+  const handleUpdateSettings = useCallback(
+    async (partial: Partial<UserSettings>): Promise<UserSettings> => {
+      if (
+        typeof partial.liquidGlass !== 'boolean' ||
+        partial.liquidGlass === settingsRef.current.liquidGlass
+      ) {
+        return updateSettings(partial);
+      }
+
+      if (glassSwitchingRef.current) {
+        return settingsRef.current;
+      }
+
+      const target = partial.liquidGlass;
+      glassSwitchingRef.current = true;
+      const startedAt = performance.now();
+
+      try {
+        // 1. Smoothly veil the current page before mutating DOM or WebGL state (start progress cleanly at 0%)
+        setGlassTransition({ target, phase: 'entering', progress: 0 });
+        await nextFrame();
+        await nextFrame();
+        setGlassTransition({ target, phase: 'entering', progress: 28 });
+        await sleep(180);
+        await nextFrame();
+
+        // 2. Preserve current scroll offset before remounting AppShell
+        pendingScrollTopRef.current = mainRef.current?.scrollTop ?? 0;
+        setGlassTransition({ target, phase: 'switching', progress: 48 });
+        await nextFrame();
+
+        // 3. Pre-warm WebGL2 shaders & control runtime while covered by the waiting veil
+        if (target) {
+          try {
+            warmGlassEngine();
+          } catch {
+            // ignore WebGL2 unavailability; fallback CSS handles it cleanly
+          }
+          await import('@/components/liquid-glass/controls/glass/runtime')
+            .then(({ getGlassRuntime }) => getGlassRuntime())
+            .catch(() => {});
+          setGlassTransition({ target, phase: 'switching', progress: 72 });
+          await nextFrame();
+        }
+
+        // 4. Persist & commit mode switch atomically behind the veil
+        const saved = await updateSettings(partial);
+
+        // 5. Wait until every visible glass host & control canvas commits its first WebGL2 frame
+        await waitForGlassReady(appFrameRef.current, {
+          expectedMode: target ? 'glass-on' : 'glass-off',
+          maxWaitMs: 1800,
+        });
+
+        // 6. Keep a calm minimum dwell so fast classic-mode switches don't blink
+        const remainingDwell = 380 - (performance.now() - startedAt);
+        if (remainingDwell > 0) {
+          await sleep(remainingDwell);
+        }
+
+        // 7. Complete progress bar and smoothly fade out the veil to reveal the ready page
+        setGlassTransition({ target, phase: 'switching', progress: 100 });
+        await sleep(180);
+        setGlassTransition({ target, phase: 'exiting', progress: 100 });
+        await sleep(230);
+        setGlassTransition(null);
+
+        if (target) {
+          toast.success('已开启液态玻璃动效');
+        }
+
+        return saved;
+      } catch (err) {
+        setGlassTransition(null);
+        throw err;
+      } finally {
+        glassSwitchingRef.current = false;
+      }
+    },
+    [updateSettings]
+  );
 
   useTheme(settings.theme, settingsLoaded);
 
   useEffect(() => {
     ensureInitialized().then(() => setReady(true));
+    if (!isLiquidGlassEnabled()) return;
+    // Wait 1 rAF so the compositor promotes #app-boot-splash before WebGL2 shader compilation
+    const rafId = window.requestAnimationFrame(() => {
+      getGlassEngine();
+      void import('@/components/liquid-glass/controls/glass/runtime')
+        .then(({ getGlassRuntime }) => getGlassRuntime())
+        .catch(() => {});
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, []);
 
   const session = useStudySession(settings, ready && settingsLoaded);
@@ -63,92 +269,109 @@ export function App() {
     void sync.triggerSync();
   };
 
-  if (!ready || !settingsLoaded || session.loading) {
-    return <div className="h-full w-full bg-[var(--bg-canvas)]" />;
-  }
+  const appDataReady = ready && settingsLoaded && !session.loading;
+  const glassModeKey: 'glass-on' | 'glass-off' = settings.liquidGlass ? 'glass-on' : 'glass-off';
 
-  const glassModeKey = settings.liquidGlass ? 'glass-on' : 'glass-off';
+  useEffect(() => {
+    if (appDataReady) {
+      setBootSplashProgress(78);
+    }
+  }, [appDataReady]);
+
+  useEffect(() => {
+    if (activeTab !== 'study') {
+      session.clearTransientTransitions();
+    }
+  }, [activeTab, session.clearTransientTransitions]);
 
   return (
     <MotionConfig reducedMotion="user">
-      <AppShell
-        key={glassModeKey}
-        activeTab={activeTab}
-        onTabChange={navigateToTab}
-        progressPercent={session.progressPercent}
-        cloudSyncEnabled={settings.syncProvider !== 'none'}
-        syncStatus={sync.status}
-        providerLabel={sync.providerLabel}
-        accountName={settings.syncProvider !== 'none' ? auth.displayName || undefined : undefined}
-        onSyncClick={handleSyncClick}
-        onAccountClick={handleOpenSyncSettings}
-        theme={settings.theme}
-        onToggleTheme={handleToggleTheme}
-      >
-        <motion.div
-          key={activeTab}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-          className={activeTab === 'study' ? 'h-full' : 'min-h-full'}
-        >
-          {activeTab === 'study' && (
-            <StudyPage
-              settings={settings}
-              onUpdateSettings={updateSettings}
-              session={session}
-              activeBookName={dict.activeBook.name}
-              onOpenBookSelector={() => setShowBookModal(true)}
-              isActive={activeTab === 'study' && !showBookModal}
-            />
-          )}
-          {activeTab === 'vocab' && (
-            <VocabPage
-              accent={settings.accent}
-              activeBookId={settings.activeBookId}
-              activeBookName={dict.activeBook.name}
-              onOpenBookSelector={() => setShowBookModal(true)}
-            />
-          )}
-          {activeTab === 'stats' && <StatsPage settings={settings} />}
-          {activeTab === 'settings' && (
-            <SettingsPage
-              settings={settings}
-              auth={auth}
-              section={settingsSection}
-              onSectionChange={navigateToSettingsSection}
+      {appDataReady && (
+        <>
+          <AppReadyFrame
+            frameRef={appFrameRef}
+            glassModeKey={glassModeKey}
+            onFirstReady={handleFirstReady}
+          >
+            <AppShell
+              key={glassModeKey}
+              activeTab={activeTab}
+              onTabChange={navigateToTab}
+              progressPercent={session.progressPercent}
+              cloudSyncEnabled={settings.syncProvider !== 'none'}
               syncStatus={sync.status}
-              syncError={sync.errorMessage}
-              onUpdateSettings={updateSettings}
-              onTriggerSync={sync.triggerSync}
-              onRefreshQueue={() => session.refreshQueue({ force: true })}
-            />
-          )}
-        </motion.div>
+              providerLabel={sync.providerLabel}
+              accountName={settings.syncProvider !== 'none' ? auth.displayName || undefined : undefined}
+              onSyncClick={handleSyncClick}
+              onAccountClick={handleOpenSyncSettings}
+              theme={settings.theme}
+              onToggleTheme={handleToggleTheme}
+              mainRef={mainRef}
+              restoreScrollTopRef={pendingScrollTopRef}
+            >
+              <TabReadyFrame activeTab={activeTab}>
+                {activeTab === 'study' && (
+                  <StudyPage
+                    settings={settings}
+                    onUpdateSettings={handleUpdateSettings}
+                    session={session}
+                    activeBookName={dict.activeBook.name}
+                    onOpenBookSelector={() => setShowBookModal(true)}
+                    isActive={activeTab === 'study' && !showBookModal}
+                  />
+                )}
+                {activeTab === 'vocab' && (
+                  <VocabPage
+                    accent={settings.accent}
+                    activeBookId={settings.activeBookId}
+                    activeBookName={dict.activeBook.name}
+                    onOpenBookSelector={() => setShowBookModal(true)}
+                  />
+                )}
+                {activeTab === 'stats' && <StatsPage settings={settings} />}
+                {activeTab === 'settings' && (
+                  <SettingsPage
+                    settings={settings}
+                    auth={auth}
+                    section={settingsSection}
+                    onSectionChange={navigateToSettingsSection}
+                    syncStatus={sync.status}
+                    syncError={sync.errorMessage}
+                    pendingLiquidGlass={glassTransition ? glassTransition.target : null}
+                    onUpdateSettings={handleUpdateSettings}
+                    onTriggerSync={sync.triggerSync}
+                    onRefreshQueue={() => session.refreshQueue({ force: true })}
+                  />
+                )}
+              </TabReadyFrame>
 
-        <AnimatePresence>
-          {showBookModal && (
-            <BookSelectorModal
-              catalog={dict.catalog}
-              activeBookId={settings.activeBookId}
-              accent={settings.accent}
-              installedSet={dict.installedSet}
-              loadingBookId={dict.loadingBookId}
-              error={dict.error}
-              onSelect={dict.selectBook}
-              onRemove={dict.removeBook}
-              onClose={() => setShowBookModal(false)}
+              <AnimatePresence>
+                {showBookModal && (
+                  <BookSelectorModal
+                    catalog={dict.catalog}
+                    activeBookId={settings.activeBookId}
+                    accent={settings.accent}
+                    installedSet={dict.installedSet}
+                    loadingBookId={dict.loadingBookId}
+                    error={dict.error}
+                    onSelect={dict.selectBook}
+                    onRemove={dict.removeBook}
+                    onClose={() => setShowBookModal(false)}
+                  />
+                )}
+              </AnimatePresence>
+            </AppShell>
+          </AppReadyFrame>
+          {settings.liquidGlass && (
+            <GlassToaster
+              key={`toaster-${glassModeKey}`}
+              side="bottom"
+              align="end"
+              labels={{ less: '收起', clear: '清空' }}
             />
           )}
-        </AnimatePresence>
-      </AppShell>
-      {settings.liquidGlass && (
-        <GlassToaster
-          key={`toaster-${glassModeKey}`}
-          side="bottom"
-          align="end"
-          labels={{ less: '收起', clear: '清空' }}
-        />
+          <GlassModeTransitionOverlay transition={glassTransition} />
+        </>
       )}
     </MotionConfig>
   );

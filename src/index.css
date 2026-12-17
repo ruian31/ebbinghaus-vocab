@@ -134,7 +134,8 @@ input[type="number"] {
 }
 
 /* Soft ambient color mesh for WebGL2 Liquid Glass refraction */
-.glass-ambient-canvas {
+.glass-ambient-canvas,
+.glass-transition-ambient {
   background-color: var(--bg-canvas);
   background-image:
     radial-gradient(640px 480px at 16% 12%, rgba(56, 189, 248, 0.22), transparent 68%),
@@ -143,7 +144,8 @@ input[type="number"] {
     radial-gradient(460px 380px at 12% 84%, rgba(251, 191, 36, 0.12), transparent 65%);
 }
 
-.dark .glass-ambient-canvas {
+.dark .glass-ambient-canvas,
+.dark .glass-transition-ambient {
   background-color: var(--bg-canvas);
   background-image:
     radial-gradient(680px 520px at 18% 12%, rgba(56, 189, 248, 0.2), transparent 68%),

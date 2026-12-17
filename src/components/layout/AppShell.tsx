@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type MutableRefObject, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import {
   BookOpen,
@@ -28,6 +28,8 @@ interface AppShellProps {
   onAccountClick: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
+  mainRef?: MutableRefObject<HTMLElement | null>;
+  restoreScrollTopRef?: MutableRefObject<number | null>;
   children: ReactNode;
 }
 
@@ -55,10 +57,25 @@ export function AppShell({
   onAccountClick,
   theme,
   onToggleTheme,
+  mainRef,
+  restoreScrollTopRef,
   children,
 }: AppShellProps) {
   const glass = useLiquidGlassEnabled();
   const isDark = theme === 'dark';
+  const internalMainRef = useRef<HTMLElement | null>(null);
+
+  const assignMainRef = (el: HTMLElement | null) => {
+    internalMainRef.current = el;
+    if (mainRef) mainRef.current = el;
+  };
+
+  useLayoutEffect(() => {
+    if (restoreScrollTopRef && restoreScrollTopRef.current !== null && internalMainRef.current) {
+      internalMainRef.current.scrollTop = restoreScrollTopRef.current;
+      restoreScrollTopRef.current = null;
+    }
+  }, [restoreScrollTopRef]);
 
   const statusDotColor = !cloudSyncEnabled
     ? 'bg-slate-400/70'
@@ -84,7 +101,7 @@ export function AppShell({
     return (
       <div className="flex h-full w-full flex-col md:flex-row bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden">
         {/* Desktop Left Sidebar (main classic style) */}
-        <aside className="hidden md:flex md:w-[220px] md:shrink-0 md:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] select-none">
+        <aside className="hidden md:flex md:w-[228px] md:shrink-0 md:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] select-none">
           <div className="flex h-[58px] items-center px-5">
             <span className="text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
               艾宾浩斯背单词
@@ -234,7 +251,10 @@ export function AppShell({
         </header>
 
         {/* Main Content Area */}
-        <main className="relative flex-1 flex flex-col min-w-0 overflow-y-auto">
+        <main
+          ref={assignMainRef}
+          className="relative flex-1 flex flex-col min-w-0 overflow-y-auto scroll-stable"
+        >
           {children}
         </main>
 
@@ -423,7 +443,10 @@ export function AppShell({
       </header>
 
       {/* Main Content Area */}
-      <main className="relative flex-1 flex flex-col min-w-0 overflow-y-auto">
+      <main
+        ref={assignMainRef}
+        className="relative flex-1 flex flex-col min-w-0 overflow-y-auto scroll-stable"
+      >
         {children}
       </main>
 
