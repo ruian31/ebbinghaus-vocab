@@ -45,10 +45,10 @@ export function useSettings() {
   }, []);
 
   const updateSettings = useCallback(async (partial: Partial<UserSettings>) => {
+    const next = await saveSettings(partial);
     if (typeof partial.liquidGlass === 'boolean') {
       setLiquidGlassEnabled(partial.liquidGlass);
     }
-    const next = await saveSettings(partial);
     setSettings(next);
     return next;
   }, []);

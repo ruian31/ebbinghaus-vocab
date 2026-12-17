@@ -3586,3 +3586,10 @@ export function getGlassEngine(): GlassEngine | null {
   if (engine === undefined) engine = createEngine()
   return engine
 }
+
+/** Pre-compiles the shared WebGL2 engine before switching Liquid Glass on. */
+export function warmGlassEngine(): GlassEngine | null {
+  if (typeof window === 'undefined') return null
+  if (engine === undefined) engine = createEngine()
+  return engine
+}

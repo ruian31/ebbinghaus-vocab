@@ -791,6 +791,7 @@ async function createRuntime() {
     aimLight(v, spec)
     present(v)
     v.renders++
+    if (v.renders === 1) v.canvas.setAttribute('data-glass-ready', '')
     v.renderMs += performance.now() - t0
   }
 

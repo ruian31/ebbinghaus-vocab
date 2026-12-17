@@ -18,6 +18,8 @@ export function useGlassCanvas(spec: GlassViewSpec) {
     const canvas = canvasRef.current
     if (!canvas) return
     let disposed = false
+    canvas.setAttribute('data-glass-canvas', '')
+    canvas.removeAttribute('data-glass-ready')
     // The renderer loads lazily: it is the control's own chunk, fetched when one is on the page.
     import('./runtime')
       .then(({ getGlassRuntime }) => getGlassRuntime())
@@ -26,9 +28,14 @@ export function useGlassCanvas(spec: GlassViewSpec) {
         if (disposed) view.dispose()
         else handle.current = view
       })
-      .catch((error) => console.warn('Liquid glass renderer unavailable', error))
+      .catch((error) => {
+        if (!disposed) canvas.setAttribute('data-glass-ready', '')
+        console.warn('Liquid glass renderer unavailable', error)
+      })
     return () => {
       disposed = true
+      canvas.removeAttribute('data-glass-canvas')
+      canvas.removeAttribute('data-glass-ready')
       handle.current?.dispose()
       handle.current = null
     }
