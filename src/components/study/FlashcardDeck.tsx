@@ -16,6 +16,8 @@ interface FlashcardDeckProps {
   hoveredRating: ReviewRating | null;
   lastExitTransition: CardExitTransition | null;
   lastUndoEventId?: number;
+  onExitTransitionComplete?: (id: string) => void;
+  onUndoAnimationComplete?: (eventId: number) => void;
   onReveal: () => void;
   onRate: (rating: ReviewRating, dragContext?: CardDragContext) => Promise<void>;
   onSpeak: () => void;
@@ -372,6 +374,8 @@ export function FlashcardDeck({
   hoveredRating,
   lastExitTransition,
   lastUndoEventId = 0,
+  onExitTransitionComplete,
+  onUndoAnimationComplete,
   onReveal,
   onRate,
   onSpeak,
@@ -384,8 +388,12 @@ export function FlashcardDeck({
   const deckSlotRef = useRef<HTMLDivElement | null>(null);
   const frontCardRef = useRef<HTMLDivElement | null>(null);
   const lastSeenUndoIdRef = useRef(0);
+  const onUndoAnimationCompleteRef = useRef(onUndoAnimationComplete);
+  onUndoAnimationCompleteRef.current = onUndoAnimationComplete;
   const [outgoingList, setOutgoingList] = useState<CardExitTransition[]>([]);
-  const lastSeenTransitionIdRef = useRef<string | null>(null);
+  const outgoingListRef = useRef<CardExitTransition[]>([]);
+  // Ignore any exit transition that already existed before this deck mounted (e.g. after switching tabs)
+  const lastSeenTransitionIdRef = useRef<string | null>(lastExitTransition?.id ?? null);
   const [drag, setDrag] = useState<DragState>(IDLE_DRAG);
   const lastDragPillRef = useRef<{
     text: string;
@@ -434,13 +442,16 @@ export function FlashcardDeck({
   // Queue outgoing animation whenever a new exit transition arrives
   useEffect(() => {
     if (!lastExitTransition) {
+      outgoingListRef.current = [];
       setOutgoingList([]);
       lastSeenTransitionIdRef.current = null;
       return;
     }
     if (lastExitTransition.id === lastSeenTransitionIdRef.current) return;
     lastSeenTransitionIdRef.current = lastExitTransition.id;
-    setOutgoingList((prev) => [...prev.slice(-2), lastExitTransition]);
+    const next = [...outgoingListRef.current.slice(-2), lastExitTransition];
+    outgoingListRef.current = next;
+    setOutgoingList(next);
   }, [lastExitTransition]);
 
   // Clear parked drag state the instant the front card advances
@@ -455,8 +466,12 @@ export function FlashcardDeck({
     if (!lastUndoEventId || lastUndoEventId === lastSeenUndoIdRef.current) return;
     lastSeenUndoIdRef.current = lastUndoEventId;
     const el = frontCardRef.current;
-    if (!el || prefersReducedMotion()) return;
+    if (!el || prefersReducedMotion()) {
+      onUndoAnimationCompleteRef.current?.(lastUndoEventId);
+      return;
+    }
 
+    let cancelled = false;
     const anim = el.animate(
       [
         { transform: 'translate3d(42px, -12px, 0) rotate(2.5deg) scale(0.965)', opacity: 0.35 },
@@ -467,12 +482,28 @@ export function FlashcardDeck({
         easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
       }
     );
-    return () => anim.cancel();
+    anim.onfinish = () => {
+      if (!cancelled) {
+        onUndoAnimationCompleteRef.current?.(lastUndoEventId);
+      }
+    };
+    return () => {
+      cancelled = true;
+      anim.cancel();
+    };
   }, [lastUndoEventId, frontCardKey]);
 
-  const handleOutgoingComplete = useCallback((id: string) => {
-    setOutgoingList((prev) => prev.filter((item) => item.id !== id));
-  }, []);
+  const handleOutgoingComplete = useCallback(
+    (id: string) => {
+      const next = outgoingListRef.current.filter((item) => item.id !== id);
+      outgoingListRef.current = next;
+      setOutgoingList(next);
+      if (next.length === 0) {
+        onExitTransitionComplete?.(lastSeenTransitionIdRef.current ?? id);
+      }
+    },
+    [onExitTransitionComplete]
+  );
 
   const handleTuckLanded = useCallback(() => {
     const slot = deckSlotRef.current;

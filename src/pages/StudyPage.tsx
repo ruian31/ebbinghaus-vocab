@@ -55,6 +55,8 @@ export function StudyPage({
     handleReveal,
     handleRate,
     handleUndo,
+    consumeExitTransition,
+    consumeUndoEvent,
     handleSelectMnemonicIndex,
     handleAppendMnemonic,
     handleEditMnemonicAt,
@@ -314,6 +316,8 @@ export function StudyPage({
                 hoveredRating={hoveredRating}
                 lastExitTransition={lastExitTransition}
                 lastUndoEventId={lastUndoEventId}
+                onExitTransitionComplete={consumeExitTransition}
+                onUndoAnimationComplete={consumeUndoEvent}
                 onReveal={handleReveal}
                 onRate={handleRate}
                 onSpeak={handleSpeak}

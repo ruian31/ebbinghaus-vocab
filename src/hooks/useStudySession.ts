@@ -143,6 +143,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const [undoStack, setUndoStack] = useState<StudyUndoEntry[]>([]);
   const [lastUndoEventId, setLastUndoEventId] = useState(0);
   const [extraNewCount, setExtraNewCount] = useState(0);
+  const undoEventSeqRef = useRef(0);
   const queueRef = useRef<WordItem[]>([]);
   const wordsRef = useRef<WordItem[]>(EMPTY_WORDS);
   const undoStackRef = useRef<StudyUndoEntry[]>([]);
@@ -159,6 +160,27 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const clearUndoHistory = useCallback(() => {
     undoStackRef.current = [];
     setUndoStack([]);
+  }, []);
+
+  const consumeExitTransition = useCallback((transitionId?: string) => {
+    setLastExitTransition((prev) => {
+      if (!prev) return null;
+      if (transitionId && prev.id !== transitionId) return prev;
+      return null;
+    });
+  }, []);
+
+  const consumeUndoEvent = useCallback((eventId?: number) => {
+    setLastUndoEventId((prev) => {
+      if (!prev) return 0;
+      if (eventId !== undefined && prev !== eventId) return prev;
+      return 0;
+    });
+  }, []);
+
+  const clearTransientTransitions = useCallback(() => {
+    setLastExitTransition(null);
+    setLastUndoEventId(0);
   }, []);
 
   // 跨过凌晨 04:00 学习日分界或从后台切回时，自动更新 studyDayStart 并清空当日追加新词配额
@@ -268,7 +290,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       queueRef.current = resetQueue;
       setQueue(resetQueue);
       setRevealed(false);
-      setLastExitTransition(null);
+      clearTransientTransitions();
       clearUndoHistory();
     }
   }, [
@@ -281,6 +303,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     studyDayStart,
     queueMeta.queue,
     clearUndoHistory,
+    clearTransientTransitions,
   ]);
 
   // 持久化本机未完成的加练队列（支持刷新断点续背；背完/切词书/跨学习日后自动清空）
@@ -368,18 +391,21 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         queueRef.current = nextQueue;
         if (nextQueue.length === 0) {
           extraQueueModeRef.current = null;
+          setLastExitTransition(null);
+        } else {
+          setLastExitTransition({
+            id: `${currentWord.id}-${now}-${Math.random().toString(36).slice(2, 6)}`,
+            word: currentWord,
+            completedCount: completedBefore,
+            totalCount: totalBefore,
+            rating,
+            outcome: willTuck ? 'tuck' : 'toss',
+            soloCard,
+            nextDeckLength: nextQueue.length,
+            dragContext,
+          });
         }
-        setLastExitTransition({
-          id: `${currentWord.id}-${now}-${Math.random().toString(36).slice(2, 6)}`,
-          word: currentWord,
-          completedCount: completedBefore,
-          totalCount: totalBefore,
-          rating,
-          outcome: willTuck ? 'tuck' : 'toss',
-          soloCard,
-          nextDeckLength: nextQueue.length,
-          dragContext,
-        });
+        setLastUndoEventId(0);
         setQueue(nextQueue);
         setRevealed(false);
 
@@ -458,7 +484,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setLastExitTransition(null);
       setQueue(finalQueue);
       setRevealed(true);
-      setLastUndoEventId((v) => v + 1);
+      undoEventSeqRef.current += 1;
+      setLastUndoEventId(undoEventSeqRef.current);
 
       try {
         await db.transaction('rw', db.words, db.reviewLogs, async () => {
@@ -521,7 +548,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       });
       setQueue(extraNew);
       setRevealed(false);
-      setLastExitTransition(null);
+      clearTransientTransitions();
       clearUndoHistory();
     },
     [
@@ -531,6 +558,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       todayStats.newCompleted,
       studyDayStart,
       clearUndoHistory,
+      clearTransientTransitions,
     ]
   );
 
@@ -550,10 +578,10 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       });
       setQueue(extraDue);
       setRevealed(false);
-      setLastExitTransition(null);
+      clearTransientTransitions();
       clearUndoHistory();
     },
-    [words, settings, studyDayStart, clearUndoHistory]
+    [words, settings, studyDayStart, clearUndoHistory, clearTransientTransitions]
   );
 
   const loadAheadReviews = useCallback(
@@ -572,10 +600,10 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       });
       setQueue(ahead);
       setRevealed(false);
-      setLastExitTransition(null);
+      clearTransientTransitions();
       clearUndoHistory();
     },
-    [words, settings, studyDayStart, clearUndoHistory]
+    [words, settings, studyDayStart, clearUndoHistory, clearTransientTransitions]
   );
 
   const refreshQueue = useCallback((options?: { force?: boolean }) => {
@@ -628,6 +656,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           setInitialized(true);
           if (preserved[0]?.id !== prevTopId) {
             setRevealed(false);
+            clearTransientTransitions();
           }
           return;
         }
@@ -659,9 +688,10 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setInitialized(true);
       if (contextChanged || rebuilt.queue[0]?.id !== prevTopId) {
         setRevealed(false);
+        clearTransientTransitions();
       }
     })();
-  }, [clearUndoHistory]);
+  }, [clearUndoHistory, clearTransientTransitions]);
 
   const handleSelectMnemonicIndex = useCallback(
     async (wordId: string, nextIndex: number) => {
@@ -746,6 +776,9 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     handleReveal,
     handleRate,
     handleUndo,
+    consumeExitTransition,
+    consumeUndoEvent,
+    clearTransientTransitions,
     handleSelectMnemonicIndex,
     handleAppendMnemonic,
     handleEditMnemonicAt,
