@@ -8,13 +8,6 @@ import { MnemonicBox } from './MnemonicBox';
 
 export type CardTone = 'error' | 'warn' | 'info' | 'success';
 
-export interface FlashcardStamp {
-  text: string;
-  tone: CardTone;
-  align: 'left' | 'right';
-  opacity: number;
-}
-
 export interface FlashcardProps
   extends Omit<HTMLAttributes<HTMLDivElement>, 'style' | 'className'> {
   word: WordItem;
@@ -25,7 +18,6 @@ export interface FlashcardProps
   shortcuts: ShortcutMap;
   interactive?: boolean;
   dimBody?: boolean;
-  stamp?: FlashcardStamp | null;
   className?: string;
   style?: CSSProperties;
   onReveal?: () => void;
@@ -35,17 +27,6 @@ export interface FlashcardProps
   onAppendMnemonic?: (wordId: string, text: string) => Promise<void>;
   onEditMnemonicAt?: (wordId: string, index: number, text: string) => Promise<void>;
 }
-
-const STAMP_TONE_CLASS: Record<CardTone, string> = {
-  error:
-    'border-rose-500/55 bg-rose-50/92 text-rose-600 dark:border-rose-400/55 dark:bg-rose-950/88 dark:text-rose-300',
-  warn:
-    'border-amber-500/55 bg-amber-50/92 text-amber-700 dark:border-amber-400/55 dark:bg-amber-950/88 dark:text-amber-300',
-  info:
-    'border-blue-500/55 bg-blue-50/92 text-blue-600 dark:border-blue-400/55 dark:bg-blue-950/88 dark:text-blue-300',
-  success:
-    'border-emerald-500/55 bg-emerald-50/92 text-emerald-600 dark:border-emerald-400/55 dark:bg-emerald-950/88 dark:text-emerald-300',
-};
 
 const NOOP_ASYNC = async () => {};
 
@@ -59,7 +40,6 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     shortcuts,
     interactive = true,
     dimBody = false,
-    stamp = null,
     className = '',
     style,
     onReveal,
@@ -95,24 +75,6 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
       } ${className}`}
       {...rest}
     >
-      {/* Dynamic Corner Action Stamp (shown on drag / button hover / exit flight) */}
-      {stamp && stamp.opacity > 0.01 && (
-        <div
-          data-role="stamp"
-          style={{
-            opacity: stamp.opacity,
-            transform: `rotate(${stamp.align === 'left' ? -4 : 4}deg)`,
-          }}
-          className={`pointer-events-none absolute top-4 ${
-            stamp.align === 'left' ? 'left-5 md:left-7' : 'right-5 md:right-7'
-          } z-30 rounded-lg border-[1.5px] px-2.5 py-1 text-[12px] font-bold tracking-wide shadow-xs backdrop-blur-xs transition-opacity duration-75 ${
-            STAMP_TONE_CLASS[stamp.tone]
-          }`}
-        >
-          {stamp.text}
-        </div>
-      )}
-
       {/* Card Top Meta */}
       <div className="mb-3 flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
         <span>
@@ -243,7 +205,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               className="flex h-full min-h-[140px] flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)]/60 py-4 text-center"
             >
               <span className="text-[14px] font-medium text-[var(--text-secondary)]">
-                点击或按 {revealKey} 翻开
+                点击或按 {revealKey} 查看释义
               </span>
             </motion.div>
           )}

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, ChevronDown } from 'lucide-react';
 import type { ReviewRating, UserSettings } from '../types/vocab';
 import { estimateRetention, previewNextInterval } from '../lib/ebbinghaus';
@@ -9,7 +8,6 @@ import type { useStudySession } from '../hooks/useStudySession';
 import { FlashcardDeck } from '../components/study/FlashcardDeck';
 import { RatingBar } from '../components/study/RatingBar';
 import { SessionComplete } from '../components/study/SessionComplete';
-import { SPRING_SNAPPY } from '../lib/motion';
 
 interface StudyPageProps {
   settings: UserSettings;
@@ -34,8 +32,6 @@ export function StudyPage({
     upcomingDeck,
     revealed,
     lastExitTransition,
-    toast,
-    showToast,
     completedCount,
     totalSessionPlanned,
     backlogCount,
@@ -141,28 +137,6 @@ export function StudyPage({
           <ChevronDown className="h-3 w-3 opacity-65" />
         </button>
 
-        {/* Subtle Floating Feedback Toast */}
-        <AnimatePresence>
-          {toast && (
-            <motion.div
-              key={toast.id}
-              initial={{ opacity: 0, y: -10, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.96 }}
-              transition={SPRING_SNAPPY}
-              className={`pointer-events-none absolute top-4 z-10 rounded-full border px-3.5 py-1 text-[12.5px] font-medium shadow-sm ${
-                toast.tone === 'warn'
-                  ? 'border-amber-500/30 bg-amber-50 text-amber-700 dark:bg-amber-950/80 dark:text-amber-300'
-                  : toast.tone === 'success'
-                  ? 'border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
-              }`}
-            >
-              {toast.text}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         <div className="w-full max-w-[580px] space-y-4 md:space-y-5">
           {loading ? (
             <div className="flex h-[388px] md:h-[420px] w-full items-center justify-center text-[13.5px] text-[var(--text-muted)]">
@@ -186,9 +160,6 @@ export function StudyPage({
                 onSelectMnemonicIndex={handleSelectMnemonicIndex}
                 onAppendMnemonic={handleAppendMnemonic}
                 onEditMnemonicAt={handleEditMnemonicAt}
-                onUnrevealedDragHint={() =>
-                  showToast('先点击卡片翻开释义，再左右滑动', 'neutral')
-                }
               />
 
               <RatingBar

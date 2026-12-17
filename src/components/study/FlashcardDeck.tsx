@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { AccentType, ReviewRating, ShortcutMap, WordItem } from '../../types/vocab';
 import { willRatingRequeue } from '../../lib/ebbinghaus';
 import type { CardDragContext, CardExitTransition } from '../../hooks/useStudySession';
-import { Flashcard, type CardTone, type FlashcardStamp } from './Flashcard';
+import { Flashcard, type CardTone } from './Flashcard';
 
 interface FlashcardDeckProps {
   upcomingDeck: WordItem[];
@@ -20,7 +20,6 @@ interface FlashcardDeckProps {
   onSelectMnemonicIndex: (wordId: string, nextIndex: number) => Promise<void>;
   onAppendMnemonic: (wordId: string, text: string) => Promise<void>;
   onEditMnemonicAt: (wordId: string, index: number, text: string) => Promise<void>;
-  onUnrevealedDragHint?: () => void;
 }
 
 const LAYER_STYLE = [
@@ -48,21 +47,12 @@ const BORDER_TONE_CLASS: Record<CardTone, string> = {
   success: '!border-emerald-500/60 dark:!border-emerald-400/60',
 };
 
-function getStampForRating(
-  word: WordItem,
-  rating: ReviewRating,
-  opacity: number
-): FlashcardStamp {
-  const willTuck = willRatingRequeue(word, rating);
-  const tone = RATING_TONE[rating];
-  if (willTuck) {
-    const text =
-      rating === 1 ? '↩ 插回重学' : rating === 2 ? '↩ 插回巩固' : '↩ 巩固插回';
-    return { text, tone, align: 'right', opacity };
-  }
-  const text = rating === 4 ? '简单 ↗' : '记得 ↗';
-  return { text, tone, align: 'left', opacity };
-}
+const HOVER_BORDER_TONE_CLASS: Record<CardTone, string> = {
+  error: '!border-rose-500/40 dark:!border-rose-400/40',
+  warn: '!border-amber-500/40 dark:!border-amber-400/40',
+  info: '!border-blue-500/40 dark:!border-blue-400/40',
+  success: '!border-emerald-500/40 dark:!border-emerald-400/40',
+};
 
 function prefersReducedMotion(): boolean {
   return (
@@ -315,7 +305,6 @@ function OutgoingCardLayer({
   }, [item]);
 
   const tone = RATING_TONE[item.rating];
-  const stamp = getStampForRating(item.word, item.rating, 1);
 
   return (
     <>
@@ -343,7 +332,6 @@ function OutgoingCardLayer({
         accent={accent}
         shortcuts={shortcuts}
         interactive={false}
-        stamp={stamp}
         style={{ zIndex: 40 }}
         className={`!absolute inset-0 ${BORDER_TONE_CLASS[tone]}`}
       />
@@ -385,12 +373,20 @@ export function FlashcardDeck({
   onSelectMnemonicIndex,
   onAppendMnemonic,
   onEditMnemonicAt,
-  onUnrevealedDragHint,
 }: FlashcardDeckProps) {
   const deckSlotRef = useRef<HTMLDivElement | null>(null);
   const [outgoingList, setOutgoingList] = useState<CardExitTransition[]>([]);
   const lastSeenTransitionIdRef = useRef<string | null>(null);
   const [drag, setDrag] = useState<DragState>(IDLE_DRAG);
+  const lastDragPillRef = useRef<{
+    text: string;
+    tone: 'left' | 'right';
+    ready: boolean;
+  }>({
+    text: '记得抛出 ↗',
+    tone: 'right',
+    ready: false,
+  });
 
   const frontWord = upcomingDeck[0] ?? null;
   const frontCardKey = frontWord ? `${frontWord.id}-${frontWord.reviewCount}` : null;
@@ -607,7 +603,6 @@ export function FlashcardDeck({
 
       if (!revealed) {
         setDrag(IDLE_DRAG);
-        onUnrevealedDragHint?.();
         return;
       }
 
@@ -642,16 +637,16 @@ export function FlashcardDeck({
         setDrag(IDLE_DRAG);
       }
     },
-    [revealed, onReveal, onRate, onUnrevealedDragHint]
+    [revealed, onReveal, onRate]
   );
 
   // Derive active front card visual feedback (drag takes priority over button hover)
-  const isFrontDragged = drag.active || Boolean(drag.committingKey && drag.committingKey === frontCardKey);
+  const isFrontDragged =
+    drag.active || Boolean(drag.committingKey && drag.committingKey === frontCardKey);
   const dragDir = drag.dx < -10 ? -1 : drag.dx > 10 ? 1 : 0;
 
   let frontTransform = 'translate3d(0, 0, 0) scale(1)';
   let frontBorderClass = '';
-  let frontStamp: FlashcardStamp | null = null;
 
   if (frontWord) {
     if (isFrontDragged) {
@@ -659,58 +654,55 @@ export function FlashcardDeck({
       if (revealed && dragDir !== 0) {
         const dragRating: ReviewRating = dragDir < 0 ? 1 : 3;
         frontBorderClass = BORDER_TONE_CLASS[RATING_TONE[dragRating]];
-        frontStamp = getStampForRating(frontWord, dragRating, Math.min(1, drag.progress * 1.1));
       }
     } else if (revealed && hoveredRating !== null) {
-      const willTuck = willRatingRequeue(frontWord, hoveredRating);
-      frontTransform = willTuck
-        ? 'translate3d(-7px, 2px, 0) rotate(-1.1deg)'
-        : 'translate3d(8px, -4px, 0) rotate(1.3deg)';
-      frontBorderClass = BORDER_TONE_CLASS[RATING_TONE[hoveredRating]];
-      frontStamp = getStampForRating(frontWord, hoveredRating, 0.9);
+      frontBorderClass = HOVER_BORDER_TONE_CLASS[RATING_TONE[hoveredRating]];
     }
   }
 
-  // Dynamic edge drag cues (hidden at rest, appear smoothly ONLY while dragging a revealed card)
-  const showLeftCue = drag.active && revealed && dragDir < 0 && drag.progress > 0.08;
-  const showRightCue = drag.active && revealed && dragDir > 0 && drag.progress > 0.08;
+  // Live top status pill (only visible while actively dragging a revealed card; never overlaps card text)
+  const showDragPill = drag.active && revealed && dragDir !== 0 && drag.progress > 0.08;
+  const dragReady = drag.progress >= 1;
   const rightWillTuck = frontWord ? willRatingRequeue(frontWord, 3) : false;
+
+  if (showDragPill) {
+    lastDragPillRef.current = {
+      text: dragDir < 0 ? '↩ 插回重学' : rightWillTuck ? '↩ 巩固插回' : '记得抛出 ↗',
+      tone: dragDir < 0 ? 'left' : 'right',
+      ready: dragReady,
+    };
+  }
+
+  const pillDisplay = lastDragPillRef.current;
+  const dragPillToneClass =
+    pillDisplay.tone === 'left'
+      ? pillDisplay.ready
+        ? 'border-rose-500 bg-rose-500 text-white shadow-md shadow-rose-500/20 dark:border-rose-400 dark:bg-rose-500 dark:text-white'
+        : 'border-rose-500/35 bg-rose-50/92 text-rose-600 shadow-xs dark:border-rose-400/35 dark:bg-rose-950/88 dark:text-rose-300'
+      : pillDisplay.ready
+      ? 'border-blue-500 bg-blue-600 text-white shadow-md shadow-blue-500/20 dark:border-blue-400 dark:bg-blue-500 dark:text-white'
+      : 'border-blue-500/35 bg-blue-50/92 text-blue-600 shadow-xs dark:border-blue-400/35 dark:bg-blue-950/88 dark:text-blue-300';
+  const dragPillOffsetX = showDragPill
+    ? Math.max(-22, Math.min(22, drag.dx * 0.14))
+    : 0;
 
   // Render back-to-front so DOM stacking matches z-index cleanly
   const visibleDeck = upcomingDeck.slice(0, LAYER_STYLE.length);
 
   return (
     <div className="relative w-full pb-6">
-      {/* Left Dynamic Edge Signal */}
+      {/* Live Drag Status Pill (floats cleanly above the card deck during drag only) */}
       <div
         aria-hidden="true"
         style={{
-          opacity: showLeftCue ? Math.min(1, drag.progress * 1.15) : 0,
-          transform: `translateY(-50%) translateX(${showLeftCue ? (1 - drag.progress) * -6 : -10}px) scale(${
-            showLeftCue ? 0.92 + drag.progress * 0.1 : 0.9
-          })`,
+          opacity: showDragPill ? Math.min(1, drag.progress * 1.25) : 0,
+          transform: `translate3d(calc(-50% + ${dragPillOffsetX.toFixed(1)}px), ${
+            showDragPill ? 0 : 6
+          }px, 0) scale(${showDragPill ? (dragReady ? 1.04 : 0.96 + drag.progress * 0.04) : 0.92})`,
         }}
-        className="pointer-events-none absolute left-2 lg:-left-14 top-[194px] md:top-[210px] z-50 flex flex-col items-center gap-1 rounded-xl border border-rose-500/45 bg-rose-50/95 px-2 py-2.5 text-[12px] font-semibold text-rose-600 shadow-sm backdrop-blur-xs transition-[opacity,transform] duration-75 dark:border-rose-400/45 dark:bg-rose-950/90 dark:text-rose-300"
+        className={`pointer-events-none absolute -top-11 md:-top-12 left-1/2 z-50 inline-flex items-center whitespace-nowrap rounded-full border px-3.5 py-1 text-[12.5px] font-semibold tracking-wide backdrop-blur-md transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-100 ${dragPillToneClass}`}
       >
-        <span>↩</span>
-        <span style={{ writingMode: 'vertical-rl' }}>插回重学</span>
-      </div>
-
-      {/* Right Dynamic Edge Signal */}
-      <div
-        aria-hidden="true"
-        style={{
-          opacity: showRightCue ? Math.min(1, drag.progress * 1.15) : 0,
-          transform: `translateY(-50%) translateX(${showRightCue ? (1 - drag.progress) * 6 : 10}px) scale(${
-            showRightCue ? 0.92 + drag.progress * 0.1 : 0.9
-          })`,
-        }}
-        className="pointer-events-none absolute right-2 lg:-right-14 top-[194px] md:top-[210px] z-50 flex flex-col items-center gap-1 rounded-xl border border-blue-500/45 bg-blue-50/95 px-2 py-2.5 text-[12px] font-semibold text-blue-600 shadow-sm backdrop-blur-xs transition-[opacity,transform] duration-75 dark:border-blue-400/45 dark:bg-blue-950/90 dark:text-blue-300"
-      >
-        <span>{rightWillTuck ? '↩' : '↗'}</span>
-        <span style={{ writingMode: 'vertical-rl' }}>
-          {rightWillTuck ? '巩固插回' : '记得抛出'}
-        </span>
+        <span className="text-trim">{pillDisplay.text}</span>
       </div>
 
       {/* Stacked Card Deck Slot */}
@@ -735,7 +727,6 @@ export function FlashcardDeck({
                 accent={accent}
                 shortcuts={shortcuts}
                 interactive={true}
-                stamp={frontStamp}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={(e) => finishPointer(e, false)}

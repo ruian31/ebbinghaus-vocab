@@ -1,4 +1,5 @@
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Eye } from 'lucide-react';
 import type { ReviewRating, ShortcutMap } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
 
@@ -64,54 +65,77 @@ export function RatingBar({
 }: RatingBarProps) {
   const safe = shortcuts ?? DEFAULT_SHORTCUTS;
   const revealKey = formatKeyCode(safe.reveal);
-  const speakKey = formatKeyCode(safe.speak);
-  const k1 = formatKeyCode(safe.rate1);
-  const k2 = formatKeyCode(safe.rate2);
-  const k3 = formatKeyCode(safe.rate3);
-  const k4 = formatKeyCode(safe.rate4);
 
   return (
-    <div className="w-full space-y-3.5">
-      <div
-        className="grid grid-cols-4 gap-2.5 md:gap-3.5"
-        onMouseLeave={() => onHoverRating?.(null)}
-      >
-        {BUTTONS.map((btn) => (
+    <div className="w-full min-h-[46px] md:min-h-[48px]">
+      <AnimatePresence mode="wait" initial={false}>
+        {!revealed ? (
           <motion.button
-            key={btn.rating}
+            key="reveal-action"
             type="button"
-            whileTap={{ scale: 0.96 }}
-            onMouseEnter={() => onHoverRating?.(btn.rating)}
-            onMouseLeave={() => onHoverRating?.(null)}
-            onBlur={() => onHoverRating?.(null)}
-            onClick={() => {
-              onHoverRating?.(null);
-              if (!revealed) {
-                onReveal();
-                return;
-              }
-              onRate(btn.rating);
+            initial={{ opacity: 0, y: 4 }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 0.14, ease: [0.22, 1, 0.36, 1] },
             }}
-            className={`flex min-h-[46px] md:min-h-[48px] items-center justify-center gap-2 rounded-xl border px-2 md:px-4 text-[14px] md:text-[14.5px] font-medium leading-none transition-colors cursor-pointer select-none ${
-              btn.styleClass
-            } ${!revealed ? 'opacity-80' : 'opacity-100'}`}
+            exit={{
+              opacity: 0,
+              y: -3,
+              transition: { duration: 0.08, ease: 'easeOut' },
+            }}
+            whileTap={{ scale: 0.985 }}
+            onClick={onReveal}
+            className="flex min-h-[46px] md:min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-transparent bg-[var(--accent)] px-4 text-[14.5px] md:text-[15px] font-medium leading-none text-white shadow-xs hover:opacity-92 transition-opacity cursor-pointer select-none"
           >
-            <span className="text-trim">{btn.label}</span>
-            <span
-              className={`hidden md:inline-flex h-[22px] min-w-[22px] items-center justify-center rounded px-1.5 text-[11px] font-mono ${btn.badgeClass}`}
-            >
-              <span className="text-trim">{formatKeyCode(safe[btn.action])}</span>
+            <Eye className="h-4 w-4 shrink-0 opacity-90" />
+            <span className="text-trim">查看释义</span>
+            <span className="hidden md:inline-flex h-[22px] min-w-[22px] items-center justify-center rounded bg-white/18 px-1.5 text-[11px] font-mono text-white/95">
+              <span className="text-trim">{revealKey}</span>
             </span>
           </motion.button>
-        ))}
-      </div>
-
-      <p className="hidden md:block text-center text-[12px] text-[var(--text-muted)]">
-        快捷键：{revealKey} 翻卡/听音 | {speakKey} 朗读 | {k1} 忘记 | {k2} 模糊 | {k3} 记得 | {k4} 简单 · 翻开后可左滑插回 / 右滑抛出
-      </p>
-      <p className="md:hidden text-center text-[11.5px] text-[var(--text-muted)]">
-        翻开后可左滑插回牌堆 · 右滑抛出过关
-      </p>
+        ) : (
+          <motion.div
+            key="rating-actions"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              transition: { duration: 0.14, ease: [0.22, 1, 0.36, 1] },
+            }}
+            exit={{
+              opacity: 0,
+              y: -3,
+              transition: { duration: 0.08, ease: 'easeOut' },
+            }}
+            className="grid grid-cols-4 gap-2.5 md:gap-3.5"
+            onMouseLeave={() => onHoverRating?.(null)}
+          >
+            {BUTTONS.map((btn) => (
+              <motion.button
+                key={btn.rating}
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onMouseEnter={() => onHoverRating?.(btn.rating)}
+                onMouseLeave={() => onHoverRating?.(null)}
+                onBlur={() => onHoverRating?.(null)}
+                onClick={() => {
+                  onHoverRating?.(null);
+                  onRate(btn.rating);
+                }}
+                className={`flex min-h-[46px] md:min-h-[48px] items-center justify-center gap-2 rounded-xl border px-2 md:px-4 text-[14px] md:text-[14.5px] font-medium leading-none transition-colors cursor-pointer select-none ${btn.styleClass}`}
+              >
+                <span className="text-trim">{btn.label}</span>
+                <span
+                  className={`hidden md:inline-flex h-[22px] min-w-[22px] items-center justify-center rounded px-1.5 text-[11px] font-mono ${btn.badgeClass}`}
+                >
+                  <span className="text-trim">{formatKeyCode(safe[btn.action])}</span>
+                </span>
+              </motion.button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -25,12 +25,6 @@ import {
 } from '../lib/ebbinghaus';
 import { speakWord } from '../lib/speech';
 
-export interface StudyToast {
-  id: number;
-  text: string;
-  tone: 'neutral' | 'warn' | 'success';
-}
-
 export interface CardDragContext {
   fromX: number;
   fromY: number;
@@ -125,7 +119,6 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const [revealed, setRevealed] = useState(false);
   const [exitDirection, setExitDirection] = useState<-1 | 1>(1);
   const [lastExitTransition, setLastExitTransition] = useState<CardExitTransition | null>(null);
-  const [toast, setToast] = useState<StudyToast | null>(null);
   const [extraNewCount, setExtraNewCount] = useState(0);
   const queueRef = useRef<WordItem[]>([]);
   const extraNewCountRef = useRef(0);
@@ -133,7 +126,6 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const prevBookIdRef = useRef<string>(settings.activeBookId);
   const prevStudyDayStartRef = useRef<number>(studyDayStart);
   const ratingInFlightRef = useRef(false);
-  const toastTimerRef = useRef<number | null>(null);
 
   extraNewCountRef.current = extraNewCount;
 
@@ -156,16 +148,6 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [studyDayStart]);
-
-  const showToast = useCallback((text: string, tone: StudyToast['tone'] = 'neutral') => {
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    setToast({ id: Date.now(), text, tone });
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-    }, 2000);
-  }, []);
 
   const todayStats = useMemo(() => {
     const uniqueWordIds = new Set(todayLogs.map((l) => l.wordId));
@@ -366,10 +348,6 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         });
         setQueue(nextQueue);
         setRevealed(false);
-        showToast(
-          result.nextIntervalLabel,
-          rating === 1 ? 'warn' : rating >= 3 ? 'success' : 'neutral'
-        );
 
         try {
           await db.transaction('rw', db.words, db.reviewLogs, async () => {
@@ -388,7 +366,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         ratingInFlightRef.current = false;
       }
     },
-    [currentWord, settings.intervalsHours, showToast, todayStats.completedUnique]
+    [currentWord, settings.intervalsHours, todayStats.completedUnique]
   );
 
   const loadMoreNewWords = useCallback(
@@ -404,7 +382,6 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         .sort((a, b) => a.createdAt - b.createdAt)
         .slice(0, Math.max(1, count));
       if (extraNew.length === 0) {
-        showToast('当前词书已无更多新词', 'neutral');
         return;
       }
       const nextExtraCount =
@@ -424,7 +401,6 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setQueue(extraNew);
       setRevealed(false);
       setLastExitTransition(null);
-      showToast(`已载入 ${extraNew.length} 个新词`, 'success');
     },
     [
       words,
@@ -432,7 +408,6 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       settings.dailyNewLimit,
       todayStats.newCompleted,
       studyDayStart,
-      showToast,
     ]
   );
 
@@ -440,7 +415,6 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     (count: number = 20) => {
       const extraDue = buildExtraDueReviewQueue(words, settings, count);
       if (extraDue.length === 0) {
-        showToast('当前没有待消化的积压词', 'neutral');
         return;
       }
       extraQueueModeRef.current = 'extra-due';
@@ -454,16 +428,14 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setQueue(extraDue);
       setRevealed(false);
       setLastExitTransition(null);
-      showToast(`已载入 ${extraDue.length} 个积压复习词`, 'success');
     },
-    [words, settings, studyDayStart, showToast]
+    [words, settings, studyDayStart]
   );
 
   const loadAheadReviews = useCallback(
     (count: number = 15) => {
       const ahead = buildAheadReviewQueue(words, settings, count);
       if (ahead.length === 0) {
-        showToast('当前没有可提前复习的单词', 'neutral');
         return;
       }
       extraQueueModeRef.current = 'ahead';
@@ -477,9 +449,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setQueue(ahead);
       setRevealed(false);
       setLastExitTransition(null);
-      showToast(`已载入 ${ahead.length} 个即将到期的词`, 'success');
     },
-    [words, settings, studyDayStart, showToast]
+    [words, settings, studyDayStart]
   );
 
   const refreshQueue = useCallback((options?: { force?: boolean }) => {
@@ -582,9 +553,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       await db.words.put(updated);
       notifyLocalDataChanged();
       setQueue((prev) => prev.map((w) => (w.id === wordId ? updated : w)));
-      showToast('已追加为我的首选助记', 'success');
     },
-    [words, showToast]
+    [words]
   );
 
   const handleEditMnemonicAt = useCallback(
@@ -595,9 +565,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       await db.words.put(updated);
       notifyLocalDataChanged();
       setQueue((prev) => prev.map((w) => (w.id === wordId ? updated : w)));
-      showToast(text.trim() ? '助记已更新' : '已移除本条助记', 'success');
     },
-    [words, showToast]
+    [words]
   );
 
   const totalSessionPlanned = todayStats.completedUnique + queue.length;
@@ -628,8 +597,6 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     revealed,
     exitDirection,
     lastExitTransition,
-    toast,
-    showToast,
     completedCount,
     totalSessionPlanned,
     progressPercent,

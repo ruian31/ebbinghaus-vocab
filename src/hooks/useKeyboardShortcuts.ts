@@ -67,9 +67,7 @@ export function useKeyboardShortcuts({
       for (const [configuredCode, rating] of rateChecks) {
         if (matchesShortcut(e.code, configuredCode)) {
           e.preventDefault();
-          if (!revealed) {
-            onReveal();
-          } else {
+          if (revealed) {
             onRate(rating);
           }
           return;
