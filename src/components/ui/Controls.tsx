@@ -123,9 +123,32 @@ interface SecretInputProps {
   className?: string;
 }
 
-/** Liquid Glass password/token input with visibility toggle */
+/** Password/Token input: Liquid Glass when enabled, main's classic sleek input when disabled */
 export function SecretInput({ value, onChange, placeholder, className }: SecretInputProps) {
   const [visible, setVisible] = useState(false);
+  const liquidGlass = useLiquidGlassEnabled();
+
+  if (!liquidGlass) {
+    return (
+      <div className="relative flex items-center">
+        <input
+          type={visible ? 'text' : 'password'}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className={`w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-3 pr-9 text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors ${className ?? ''}`}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? '隐藏密钥' : '显示密钥'}
+          className="absolute right-2 rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+        >
+          {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <GlassInput

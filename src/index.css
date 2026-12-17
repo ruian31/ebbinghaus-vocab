@@ -152,19 +152,9 @@ input[type="number"] {
     radial-gradient(480px 380px at 14% 82%, rgba(244, 63, 94, 0.12), transparent 65%);
 }
 
-/* Lightweight mode when user disables Liquid Glass (zero WebGL2 & zero backdrop-filter overhead) */
+/* Lightweight mode when user disables Liquid Glass (restores main's clean flat canvas & zero backdrop-filter) */
 .no-liquid-glass .glass-ambient-canvas {
   background-image: none;
-}
-
-.no-liquid-glass [class*="backdrop-blur"] {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
-.no-liquid-glass [data-glass-host]:not([role="radiogroup"]):not([class*="bg-blue-"]):not([class*="bg-rose-"]):not([class*="bg-amber-"]):not([class*="bg-emerald-"]) {
-  background-color: var(--bg-surface) !important;
-  border-color: var(--border-strong) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

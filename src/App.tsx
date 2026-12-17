@@ -142,12 +142,14 @@ export function App() {
           )}
         </AnimatePresence>
       </AppShell>
-      <GlassToaster
-        key={`toaster-${glassModeKey}`}
-        side="bottom"
-        align="end"
-        labels={{ less: '收起', clear: '清空' }}
-      />
+      {settings.liquidGlass && (
+        <GlassToaster
+          key={`toaster-${glassModeKey}`}
+          side="bottom"
+          align="end"
+          labels={{ less: '收起', clear: '清空' }}
+        />
+      )}
     </MotionConfig>
   );
 }

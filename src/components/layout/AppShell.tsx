@@ -14,6 +14,7 @@ import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import type { TabKey, ThemeMode } from '../../types/vocab';
 import type { SyncStatus } from '../../hooks/useSync';
 import { SPRING_SNAPPY } from '../../lib/motion';
+import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 
 interface AppShellProps {
   activeTab: TabKey;
@@ -56,6 +57,7 @@ export function AppShell({
   onToggleTheme,
   children,
 }: AppShellProps) {
+  const glass = useLiquidGlassEnabled();
   const isDark = theme === 'dark';
 
   const statusDotColor = !cloudSyncEnabled
@@ -78,6 +80,197 @@ export function AppShell({
     ? '同步异常'
     : `待同步 (${providerLabel})`;
 
+  if (!glass) {
+    return (
+      <div className="flex h-full w-full flex-col md:flex-row bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden">
+        {/* Desktop Left Sidebar (main classic style) */}
+        <aside className="hidden md:flex md:w-[220px] md:shrink-0 md:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] select-none">
+          <div className="flex h-[58px] items-center px-5">
+            <span className="text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+              艾宾浩斯背单词
+            </span>
+          </div>
+
+          <nav className="flex-1 space-y-1 px-3 py-2" aria-label="主导航">
+            {NAV_ITEMS.map(({ key, desktopLabel, icon: Icon }) => {
+              const active = activeTab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => onTabChange(key)}
+                  className={`relative flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-[14px] font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'text-[var(--accent)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="desktop-nav-pill"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-xl bg-[var(--accent-soft)]"
+                    />
+                  )}
+                  <Icon className="relative z-10 h-[17px] w-[17px] shrink-0" strokeWidth={1.9} />
+                  <span className="relative z-10 text-trim">{desktopLabel}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="border-t border-[var(--border-subtle)] px-3 py-3 space-y-1">
+            {cloudSyncEnabled ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onSyncClick}
+                  title="点击立即同步"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+                    <span className={`h-2 w-2 rounded-full ${statusDotColor}`} />
+                  </span>
+                  <span className="truncate py-[4px] text-trim">{statusText}</span>
+                </button>
+
+                <div className="flex items-center justify-between gap-1">
+                  <button
+                    type="button"
+                    onClick={onAccountClick}
+                    title={accountName ? `当前用户：${accountName}` : '点击登录用户名开启云同步'}
+                    className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                  >
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--text-secondary)]">
+                      {accountName ? (
+                        <span className="text-trim">{accountName.slice(0, 1).toUpperCase()}</span>
+                      ) : (
+                        <User className="h-3.5 w-3.5" />
+                      )}
+                    </span>
+                    <span className="truncate py-[4px] text-trim">
+                      {accountName || '点击登录'}
+                    </span>
+                  </button>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.92 }}
+                    onClick={onToggleTheme}
+                    aria-label="切换深浅色主题"
+                    title={isDark ? '切换到浅色模式' : '切换到深色模式'}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                  >
+                    {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                  </motion.button>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center justify-between gap-1">
+                <button
+                  type="button"
+                  onClick={onAccountClick}
+                  title="本地使用中（可前往设置开启云端同步）"
+                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-secondary)] transition-colors cursor-pointer"
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+                    <span className={`h-2 w-2 rounded-full ${statusDotColor}`} />
+                  </span>
+                  <span className="truncate py-[4px] text-trim">{statusText}</span>
+                </button>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  onClick={onToggleTheme}
+                  aria-label="切换深浅色主题"
+                  title={isDark ? '切换到浅色模式' : '切换到深色模式'}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                >
+                  {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                </motion.button>
+              </div>
+            )}
+          </div>
+        </aside>
+
+        {/* Mobile Top Header */}
+        <header className="md:hidden sticky top-0 z-20 bg-[var(--bg-surface)]/90 backdrop-blur-md border-b border-[var(--border-subtle)]">
+          <div className="flex h-12 items-center justify-between px-4">
+            <span className="text-[16px] font-semibold tracking-[-0.015em]">
+              艾宾浩斯背单词
+            </span>
+            <div className="flex items-center gap-1.5">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.9 }}
+                onClick={onToggleTheme}
+                aria-label="切换深浅色主题"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] active:bg-[var(--bg-subtle)]"
+              >
+                {isDark ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+              </motion.button>
+              {cloudSyncEnabled && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.9 }}
+                  onClick={onSyncClick}
+                  aria-label="立即同步"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] active:bg-[var(--bg-subtle)]"
+                >
+                  <RefreshCw
+                    className={`h-[17px] w-[17px] ${syncStatus === 'syncing' ? 'animate-spin text-[var(--accent)]' : ''}`}
+                  />
+                </motion.button>
+              )}
+            </div>
+          </div>
+          <div className="h-[3px] w-full bg-[var(--bg-subtle)] overflow-hidden">
+            <motion.div
+              className="h-full bg-[var(--accent)] rounded-r-full"
+              initial={false}
+              animate={{ width: `${progressPercent}%` }}
+              transition={SPRING_SNAPPY}
+            />
+          </div>
+        </header>
+
+        {/* Main Content Area */}
+        <main className="relative flex-1 flex flex-col min-w-0 overflow-y-auto">
+          {children}
+        </main>
+
+        {/* Mobile Bottom 4-Tab Bar */}
+        <nav
+          aria-label="底部导航"
+          className="md:hidden sticky bottom-0 z-20 flex items-center justify-around border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/92 backdrop-blur-md pt-1.5 safe-bottom"
+        >
+          {NAV_ITEMS.map(({ key, mobileLabel, icon: Icon }) => {
+            const active = activeTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => onTabChange(key)}
+                className={`relative flex flex-1 flex-col items-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors ${
+                  active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="mobile-tab-indicator"
+                    transition={SPRING_SNAPPY}
+                    className="absolute top-0 h-[2px] w-7 rounded-full bg-[var(--accent)]"
+                  />
+                )}
+                <Icon className="h-[19px] w-[19px]" strokeWidth={active ? 2.1 : 1.75} />
+                <span>{mobileLabel}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+    );
+  }
+
   const desktopNavOptions = NAV_ITEMS.map(({ key, desktopLabel, icon: Icon }) => ({
     value: key,
     label: desktopLabel,
@@ -92,7 +285,7 @@ export function AppShell({
 
   return (
     <div className="glass-ambient-canvas flex h-full w-full flex-col md:flex-row text-[var(--text-primary)] overflow-hidden">
-      {/* Desktop Left Sidebar */}
+      {/* Desktop Left Sidebar (Liquid Glass) */}
       <aside className="hidden md:flex md:w-[228px] md:shrink-0 md:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/78 backdrop-blur-md select-none">
         <div className="flex h-[58px] items-center px-5">
           <span className="text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
@@ -219,7 +412,6 @@ export function AppShell({
             )}
           </div>
         </div>
-        {/* Smooth Progress Bar under Mobile Header */}
         <div className="h-[3px] w-full bg-[var(--bg-subtle)] overflow-hidden">
           <motion.div
             className="h-full bg-[var(--accent)] rounded-r-full"
