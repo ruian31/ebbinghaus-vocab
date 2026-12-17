@@ -10,6 +10,7 @@ import {
 import type { AccentType, ShortcutMap, WordItem } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
 import { getRetryProgress } from '../../lib/ebbinghaus';
+import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { MnemonicBox } from './MnemonicBox';
 
 export type CardTone = 'error' | 'warn' | 'info' | 'success';
@@ -66,6 +67,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
   },
   ref
 ) {
+  const glass = useLiquidGlassEnabled();
   const safeShortcuts = shortcuts ?? DEFAULT_SHORTCUTS;
   const revealKey = formatKeyCode(safeShortcuts.reveal);
   const speakKey = formatKeyCode(safeShortcuts.speak);
@@ -124,43 +126,76 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         {word.phonetic && word.pos && <span className="text-[var(--text-muted)]">·</span>}
         {word.pos && <span>[{word.pos}]</span>}
 
-        {interactive ? (
-          <GlassButtonGroup
-            size="sm"
-            material="clear"
-            aria-label="发音控制"
-            data-no-drag="true"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <GlassButtonGroupItem
-              title="点击切换美音/英音"
+        {glass ? (
+          interactive ? (
+            <GlassButtonGroup
+              size="sm"
+              material="clear"
+              aria-label="发音控制"
+              data-no-drag="true"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <GlassButtonGroupItem
+                title="点击切换美音/英音"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleAccent?.();
+                }}
+              >
+                {accent === 'en-US' ? '美/英' : '英/美'}
+              </GlassButtonGroupItem>
+              <GlassButtonGroupSeparator />
+              <GlassButtonGroupItem
+                aria-label="朗读单词"
+                title={`朗读发音 (${speakKey})`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSpeak?.();
+                }}
+              >
+                <Volume2 />
+              </GlassButtonGroupItem>
+            </GlassButtonGroup>
+          ) : (
+            <div className="inline-flex h-8 items-center overflow-hidden rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)]/80 px-2.5 gap-2 text-[12.5px] leading-none">
+              <span className="font-medium text-[var(--text-secondary)]">
+                {accent === 'en-US' ? '美/英' : '英/美'}
+              </span>
+              <span className="h-3.5 w-[1px] bg-[var(--border-strong)]" />
+              <Volume2 className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+            </div>
+          )
+        ) : (
+          <div className="inline-flex h-6 items-center overflow-hidden rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[12px] leading-none">
+            <motion.button
+              type="button"
+              tabIndex={interactive ? 0 : -1}
+              whileTap={interactive ? { scale: 0.93 } : undefined}
               onClick={(e) => {
                 e.stopPropagation();
                 onToggleAccent?.();
               }}
+              title="点击切换美音/英音"
+              className="inline-flex h-full items-center px-2 font-medium leading-none text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               {accent === 'en-US' ? '美/英' : '英/美'}
-            </GlassButtonGroupItem>
-            <GlassButtonGroupSeparator />
-            <GlassButtonGroupItem
-              aria-label="朗读单词"
-              title={`朗读发音 (${speakKey})`}
+            </motion.button>
+            <span className="h-3.5 w-[1px] bg-[var(--border-strong)]" />
+            <motion.button
+              type="button"
+              tabIndex={interactive ? 0 : -1}
+              whileTap={interactive ? { scale: 0.88 } : undefined}
               onClick={(e) => {
                 e.stopPropagation();
                 onSpeak?.();
               }}
+              aria-label="朗读单词"
+              title={`朗读发音 (${speakKey})`}
+              className="inline-flex h-full items-center justify-center px-2 text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors cursor-pointer"
             >
-              <Volume2 />
-            </GlassButtonGroupItem>
-          </GlassButtonGroup>
-        ) : (
-          <div className="inline-flex h-8 items-center overflow-hidden rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)]/80 px-2.5 gap-2 text-[12.5px] leading-none">
-            <span className="font-medium text-[var(--text-secondary)]">
-              {accent === 'en-US' ? '美/英' : '英/美'}
-            </span>
-            <span className="h-3.5 w-[1px] bg-[var(--border-strong)]" />
-            <Volume2 className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+              <Volume2 className="h-3.5 w-3.5" />
+            </motion.button>
           </div>
         )}
       </div>
@@ -228,6 +263,22 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
       </div>
     </>
   );
+
+  if (!glass) {
+    return (
+      <div
+        ref={ref}
+        style={style}
+        aria-hidden={!interactive || undefined}
+        className={`relative flex h-[388px] md:h-[420px] w-full flex-col overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-6 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform select-none ${
+          interactive ? (revealed ? 'cursor-grab' : 'cursor-pointer') : 'pointer-events-none'
+        } ${className}`}
+        {...rest}
+      >
+        {cardInner}
+      </div>
+    );
+  }
 
   if (useGlass) {
     return (

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GlassLayer } from '@/components/liquid-glass';
+import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import type { AccentType, ReviewRating, ShortcutMap, WordItem } from '../../types/vocab';
 import { willRatingRequeue } from '../../lib/ebbinghaus';
 import type { CardDragContext, CardExitTransition } from '../../hooks/useStudySession';
@@ -379,6 +380,7 @@ export function FlashcardDeck({
   onAppendMnemonic,
   onEditMnemonicAt,
 }: FlashcardDeckProps) {
+  const glass = useLiquidGlassEnabled();
   const deckSlotRef = useRef<HTMLDivElement | null>(null);
   const frontCardRef = useRef<HTMLDivElement | null>(null);
   const lastSeenUndoIdRef = useRef(0);
@@ -701,14 +703,21 @@ export function FlashcardDeck({
   }
 
   const pillDisplay = lastDragPillRef.current;
-  const dragPillToneClass =
-    pillDisplay.tone === 'left'
+  const dragPillToneClass = glass
+    ? pillDisplay.tone === 'left'
       ? pillDisplay.ready
         ? 'bg-rose-500 text-white'
         : 'text-rose-600 dark:text-rose-300'
       : pillDisplay.ready
       ? 'bg-blue-600 text-white'
-      : 'text-blue-600 dark:text-blue-300';
+      : 'text-blue-600 dark:text-blue-300'
+    : pillDisplay.tone === 'left'
+    ? pillDisplay.ready
+      ? 'border-rose-500 bg-rose-500 text-white shadow-md shadow-rose-500/20 dark:border-rose-400 dark:bg-rose-500 dark:text-white'
+      : 'border-rose-500/35 bg-rose-50/92 text-rose-600 shadow-xs dark:border-rose-400/35 dark:bg-rose-950/88 dark:text-rose-300'
+    : pillDisplay.ready
+    ? 'border-blue-500 bg-blue-600 text-white shadow-md shadow-blue-500/20 dark:border-blue-400 dark:bg-blue-500 dark:text-white'
+    : 'border-blue-500/35 bg-blue-50/92 text-blue-600 shadow-xs dark:border-blue-400/35 dark:bg-blue-950/88 dark:text-blue-300';
   const dragPillOffsetX = showDragPill
     ? Math.max(-22, Math.min(22, drag.dx * 0.14))
     : 0;
@@ -718,26 +727,41 @@ export function FlashcardDeck({
 
   return (
     <div className="relative w-full pb-10">
-      {/* Live Drag Status Pill (Liquid Glass pill floating cleanly above the card deck during drag) */}
-      <div
-        aria-hidden="true"
-        data-glass-host=""
-        style={{
-          opacity: showDragPill ? Math.min(1, drag.progress * 1.25) : 0,
-          transform: `translate3d(calc(-50% + ${dragPillOffsetX.toFixed(1)}px), ${
-            showDragPill ? 0 : 6
-          }px, 0) scale(${showDragPill ? (dragReady ? 1.04 : 0.96 + drag.progress * 0.04) : 0.92})`,
-        }}
-        className={`pointer-events-none absolute -top-12 md:-top-13 left-1/2 z-50 inline-flex h-8 items-center whitespace-nowrap rounded-full px-4 text-[12.5px] font-semibold tracking-wide transition-[opacity,transform] duration-100 ${dragPillToneClass}`}
-      >
-        <GlassLayer
-          material={pillDisplay.ready ? 'tinted' : 'clear'}
-          swell={false}
-          pull={false}
-          live={showDragPill}
-        />
-        <span className="relative z-10 text-trim">{pillDisplay.text}</span>
-      </div>
+      {/* Live Drag Status Pill */}
+      {glass ? (
+        <div
+          aria-hidden="true"
+          data-glass-host=""
+          style={{
+            opacity: showDragPill ? Math.min(1, drag.progress * 1.25) : 0,
+            transform: `translate3d(calc(-50% + ${dragPillOffsetX.toFixed(1)}px), ${
+              showDragPill ? 0 : 6
+            }px, 0) scale(${showDragPill ? (dragReady ? 1.04 : 0.96 + drag.progress * 0.04) : 0.92})`,
+          }}
+          className={`pointer-events-none absolute -top-12 md:-top-13 left-1/2 z-50 inline-flex h-8 items-center whitespace-nowrap rounded-full px-4 text-[12.5px] font-semibold tracking-wide transition-[opacity,transform] duration-100 ${dragPillToneClass}`}
+        >
+          <GlassLayer
+            material={pillDisplay.ready ? 'tinted' : 'clear'}
+            swell={false}
+            pull={false}
+            live={showDragPill}
+          />
+          <span className="relative z-10 text-trim">{pillDisplay.text}</span>
+        </div>
+      ) : (
+        <div
+          aria-hidden="true"
+          style={{
+            opacity: showDragPill ? Math.min(1, drag.progress * 1.25) : 0,
+            transform: `translate3d(calc(-50% + ${dragPillOffsetX.toFixed(1)}px), ${
+              showDragPill ? 0 : 6
+            }px, 0) scale(${showDragPill ? (dragReady ? 1.04 : 0.96 + drag.progress * 0.04) : 0.92})`,
+          }}
+          className={`pointer-events-none absolute -top-11 md:-top-12 left-1/2 z-50 inline-flex items-center whitespace-nowrap rounded-full border px-3.5 py-1 text-[12.5px] font-semibold tracking-wide backdrop-blur-md transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-100 ${dragPillToneClass}`}
+        >
+          <span className="text-trim">{pillDisplay.text}</span>
+        </div>
+      )}
 
       {/* Stacked Card Deck Slot */}
       <div
