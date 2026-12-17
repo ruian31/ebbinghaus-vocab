@@ -1,12 +1,10 @@
 import { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { motion } from 'motion/react';
 import { Brain, CheckCircle2, Flame, Layers } from 'lucide-react';
 import { GlassCard } from '@/components/liquid-glass';
 import type { ReviewLog, UserSettings, WordItem } from '../types/vocab';
 import { db } from '../lib/db';
 import { computeStats } from '../lib/stats';
-import { SPRING_FLUID } from '../lib/motion';
 import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
 import { ForgettingCurveChart } from '../components/stats/ForgettingCurveChart';
 import { ForecastAndHeatmap } from '../components/stats/ForecastAndHeatmap';
@@ -62,9 +60,9 @@ export function StatsPage({ settings }: StatsPageProps) {
         <h2 className="text-[20px] font-semibold tracking-tight">数据统计</h2>
       </div>
 
-      {/* Staggered KPI Cards */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {metrics.map((m, idx) => {
+        {metrics.map((m) => {
           const Icon = m.icon;
           const cardBody = (
             <>
@@ -81,11 +79,8 @@ export function StatsPage({ settings }: StatsPageProps) {
             </>
           );
           return (
-            <motion.div
+            <div
               key={m.label}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ ...SPRING_FLUID, delay: idx * 0.04 }}
               className={
                 glass
                   ? undefined
@@ -99,7 +94,7 @@ export function StatsPage({ settings }: StatsPageProps) {
               ) : (
                 cardBody
               )}
-            </motion.div>
+            </div>
           );
         })}
       </div>

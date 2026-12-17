@@ -12,11 +12,13 @@ import { NumberStepper, Switch } from '../ui/Controls';
 
 interface PlanSettingsCardProps {
   settings: UserSettings;
+  pendingLiquidGlass?: boolean | null;
   onUpdate: (partial: Partial<UserSettings>) => Promise<UserSettings>;
 }
 
 export function PlanSettingsCard({
   settings,
+  pendingLiquidGlass,
   onUpdate,
 }: PlanSettingsCardProps) {
   const glass = useLiquidGlassEnabled();
@@ -113,7 +115,7 @@ export function PlanSettingsCard({
               options={themes.map((t) => ({ value: t.id, label: t.label }))}
             />
           ) : (
-            <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 select-none">
+            <div className="inline-flex h-[36px] items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 select-none">
               {themes.map((t) => {
                 const active = settings.theme === t.id;
                 return (
@@ -121,7 +123,7 @@ export function PlanSettingsCard({
                     key={t.id}
                     type="button"
                     onClick={() => void onUpdate({ theme: t.id })}
-                    className={`relative rounded-lg px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                    className={`relative inline-flex h-full items-center justify-center rounded-lg px-3 text-[12.5px] font-medium transition-colors cursor-pointer ${
                       active ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -159,10 +161,9 @@ export function PlanSettingsCard({
           </p>
         </div>
         <Switch
-          checked={settings.liquidGlass}
+          checked={pendingLiquidGlass ?? settings.liquidGlass}
           onChange={(checked) => {
             void onUpdate({ liquidGlass: checked });
-            if (checked) toast.success('已开启液态玻璃动效');
           }}
         />
       </div>

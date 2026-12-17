@@ -38,13 +38,22 @@ export function VocabPage({
   onOpenBookSelector,
 }: VocabPageProps) {
   const glass = useLiquidGlassEnabled();
-  const words = useLiveQuery(() => db.words.toArray(), [], [] as WordItem[]);
+  const words = useLiveQuery(() => db.words.toArray());
+  const loadingWords = words === undefined;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | WordStatus>('all');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [editingWord, setEditingWord] = useState<WordItem | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const filterKey = `${activeBookId}-${filter}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  const [hasFilterChanged, setHasFilterChanged] = useState(false);
+
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey);
+    setHasFilterChanged(true);
+  }
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
@@ -52,7 +61,7 @@ export function VocabPage({
 
   const activeWords = useMemo(
     () =>
-      words
+      (words ?? [])
         .filter((w) => !w.deleted && isWordInBook(w, activeBookId))
         .sort((a, b) => b.updatedAt - a.updatedAt),
     [words, activeBookId]
@@ -141,7 +150,7 @@ export function VocabPage({
           <h2 className="text-[20px] font-semibold tracking-tight">词库管理</h2>
           <p className="text-[12.5px] text-[var(--text-muted)]">
             当前词书：<strong className="text-[var(--text-primary)]">{activeBookName}</strong> · 共{' '}
-            {activeWords.length.toLocaleString()} 词
+            {loadingWords ? '—' : activeWords.length.toLocaleString()} 词
           </p>
         </div>
         {glass ? (
@@ -277,8 +286,8 @@ export function VocabPage({
 
       {/* Paginated Word List with Smooth Filter Transition */}
       <motion.div
-        key={`${activeBookId}-${filter}`}
-        initial={{ opacity: 0, y: 5 }}
+        key={filterKey}
+        initial={hasFilterChanged ? { opacity: 0, y: 5 } : false}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
         className={
@@ -287,7 +296,9 @@ export function VocabPage({
             : 'overflow-hidden rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--card-shadow)] divide-y divide-[var(--border-subtle)]'
         }
       >
-        {visibleItems.length === 0 ? (
+        {loadingWords ? (
+          <div className="min-h-[320px]" />
+        ) : visibleItems.length === 0 ? (
           <div className="py-14 text-center text-[13.5px] text-[var(--text-muted)]">
             没有找到匹配的单词
           </div>

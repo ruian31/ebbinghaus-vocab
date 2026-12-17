@@ -25,6 +25,7 @@ interface SettingsPageProps {
   onSectionChange: (section: SettingsSection) => void;
   syncStatus: SyncStatus;
   syncError: string | null;
+  pendingLiquidGlass?: boolean | null;
   onUpdateSettings: (partial: Partial<UserSettings>) => Promise<UserSettings>;
   onTriggerSync: () => Promise<boolean>;
   onRefreshQueue: () => void;
@@ -53,6 +54,7 @@ export function SettingsPage({
   onSectionChange,
   syncStatus,
   syncError,
+  pendingLiquidGlass,
   onUpdateSettings,
   onTriggerSync,
   onRefreshQueue,
@@ -65,10 +67,12 @@ export function SettingsPage({
   const [showDevConfirm, setShowDevConfirm] = useState(false);
   const [prevSection, setPrevSection] = useState<SettingsSection>(section);
   const [slideDir, setSlideDir] = useState<1 | -1>(1);
+  const [hasSwitchedSection, setHasSwitchedSection] = useState(false);
 
   if (prevSection !== section) {
     setSlideDir(SECTION_INDEX[section] >= SECTION_INDEX[prevSection] ? 1 : -1);
     setPrevSection(section);
+    setHasSwitchedSection(true);
   }
 
   const handleSelectSection = (next: SettingsSection) => {
@@ -165,7 +169,7 @@ export function SettingsPage({
             className="self-start"
           />
         ) : (
-          <div className="inline-flex self-start rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-2xs select-none">
+          <div className="inline-flex h-[40px] self-start items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-2xs select-none">
             {SECTION_TABS.map(({ id, label, icon: Icon }) => {
               const active = section === id;
               return (
@@ -173,7 +177,7 @@ export function SettingsPage({
                   key={id}
                   type="button"
                   onClick={() => handleSelectSection(id)}
-                  className={`relative inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors cursor-pointer ${
+                  className={`relative inline-flex h-full items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors cursor-pointer ${
                     active
                       ? 'text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -211,10 +215,10 @@ export function SettingsPage({
         </AnimatePresence>
       )}
 
-      {/* Directional Slide Content */}
+      {/* Directional Slide Content (animates only on interactive tab switch, never on initial page load) */}
       <motion.div
         key={section}
-        initial={{ opacity: 0, x: slideDir * 18 }}
+        initial={hasSwitchedSection ? { opacity: 0, x: slideDir * 18 } : false}
         animate={{ opacity: 1, x: 0 }}
         transition={{ type: 'spring', bounce: 0, duration: 0.24 }}
         className="space-y-4"
@@ -222,6 +226,7 @@ export function SettingsPage({
         {section === 'plan' && (
           <PlanSettingsCard
             settings={settings}
+            pendingLiquidGlass={pendingLiquidGlass}
             onUpdate={onUpdateSettings}
           />
         )}

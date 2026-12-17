@@ -26,7 +26,7 @@ export function Switch({ checked, onChange, label }: SwitchProps) {
         className="inline-flex items-center gap-2.5 text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer select-none"
       >
         <span
-          className={`relative inline-flex h-[22px] w-[40px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-200 ${
+          className={`relative inline-flex h-[22px] w-[46px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-200 ${
             checked ? 'bg-[var(--accent)]' : 'bg-[var(--border-strong)]'
           }`}
         >
