@@ -1,11 +1,12 @@
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, ChevronDown } from 'lucide-react';
-import type { UserSettings } from '../types/vocab';
+import type { ReviewRating, UserSettings } from '../types/vocab';
 import { estimateRetention, previewNextInterval } from '../lib/ebbinghaus';
 import { speakWord } from '../lib/speech';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import type { useStudySession } from '../hooks/useStudySession';
-import { Flashcard } from '../components/study/Flashcard';
+import { FlashcardDeck } from '../components/study/FlashcardDeck';
 import { RatingBar } from '../components/study/RatingBar';
 import { SessionComplete } from '../components/study/SessionComplete';
 import { SPRING_SNAPPY } from '../lib/motion';
@@ -30,9 +31,11 @@ export function StudyPage({
   const {
     loading,
     currentWord,
+    upcomingDeck,
     revealed,
-    exitDirection,
+    lastExitTransition,
     toast,
+    showToast,
     completedCount,
     totalSessionPlanned,
     backlogCount,
@@ -47,6 +50,12 @@ export function StudyPage({
     loadMoreDueReviews,
     loadAheadReviews,
   } = session;
+
+  const [hoveredRating, setHoveredRating] = useState<ReviewRating | null>(null);
+
+  useEffect(() => {
+    setHoveredRating(null);
+  }, [currentWord?.id, currentWord?.reviewCount, revealed]);
 
   const handleSpeak = () => {
     if (currentWord) {
@@ -154,39 +163,40 @@ export function StudyPage({
           )}
         </AnimatePresence>
 
-        <div className="w-full max-w-[580px] space-y-5 md:space-y-6">
+        <div className="w-full max-w-[580px] space-y-4 md:space-y-5">
           {loading ? (
             <div className="flex h-[388px] md:h-[420px] w-full items-center justify-center text-[13.5px] text-[var(--text-muted)]">
               正在准备今日复习计划...
             </div>
           ) : currentWord ? (
             <>
-              <div className="grid w-full h-[388px] md:h-[420px]">
-                <AnimatePresence mode="wait" custom={exitDirection} initial={false}>
-                  <Flashcard
-                    key={`${currentWord.id}-${currentWord.reviewCount}`}
-                    word={currentWord}
-                    completedCount={completedCount}
-                    totalCount={totalSessionPlanned}
-                    revealed={revealed}
-                    accent={settings.accent}
-                    shortcuts={settings.shortcuts}
-                    exitDirection={exitDirection}
-                    onReveal={handleReveal}
-                    onSpeak={handleSpeak}
-                    onToggleAccent={handleToggleAccent}
-                    onSelectMnemonicIndex={handleSelectMnemonicIndex}
-                    onAppendMnemonic={handleAppendMnemonic}
-                    onEditMnemonicAt={handleEditMnemonicAt}
-                  />
-                </AnimatePresence>
-              </div>
+              <FlashcardDeck
+                upcomingDeck={upcomingDeck}
+                completedCount={completedCount}
+                totalCount={totalSessionPlanned}
+                revealed={revealed}
+                accent={settings.accent}
+                shortcuts={settings.shortcuts}
+                hoveredRating={hoveredRating}
+                lastExitTransition={lastExitTransition}
+                onReveal={handleReveal}
+                onRate={handleRate}
+                onSpeak={handleSpeak}
+                onToggleAccent={handleToggleAccent}
+                onSelectMnemonicIndex={handleSelectMnemonicIndex}
+                onAppendMnemonic={handleAppendMnemonic}
+                onEditMnemonicAt={handleEditMnemonicAt}
+                onUnrevealedDragHint={() =>
+                  showToast('先点击卡片翻开释义，再左右滑动', 'neutral')
+                }
+              />
 
               <RatingBar
                 revealed={revealed}
                 shortcuts={settings.shortcuts}
                 onReveal={handleReveal}
                 onRate={handleRate}
+                onHoverRating={setHoveredRating}
               />
             </>
           ) : (

@@ -20,6 +20,7 @@ import {
   reconcileActiveExtraQueue,
   restorePersistedExtraQueue,
   scheduleNextReview,
+  willRatingRequeue,
 } from '../ebbinghaus';
 
 function makeWord(overrides: Partial<WordItem> = {}): WordItem {
@@ -458,5 +459,40 @@ describe('Ebbinghaus adaptive scheduler', () => {
     // 跨过凌晨 4:00 新学习日或切换词书后自动失效
     expect(restorePersistedExtraQueue(snapshot, [w1, w2, w3], 'starter-core', nextDayStart, now)).toBeNull();
     expect(restorePersistedExtraQueue(snapshot, [w1, w2, w3], 'cet4-core', dayStart, now)).toBeNull();
+  });
+
+  it('willRatingRequeue strictly matches scheduleNextReview requeueOffset across all states', () => {
+    const cases: WordItem[] = [
+      makeWord({ status: 'new', stage: 0, inSessionRetry: false }),
+      makeWord({ status: 'learning', stage: 2, inSessionRetry: false }),
+      makeWord({
+        status: 'learning',
+        stage: 1,
+        inSessionRetry: true,
+        retryRemaining: 3,
+        retryTarget: 3,
+      }),
+      makeWord({
+        status: 'learning',
+        stage: 1,
+        inSessionRetry: true,
+        retryRemaining: 2,
+        retryTarget: 3,
+      }),
+      makeWord({
+        status: 'learning',
+        stage: 1,
+        inSessionRetry: true,
+        retryRemaining: 1,
+        retryTarget: 3,
+      }),
+    ];
+
+    for (const word of cases) {
+      for (const rating of [1, 2, 3, 4] as const) {
+        const expected = scheduleNextReview(word, rating, standard, now).requeueOffset !== null;
+        expect(willRatingRequeue(word, rating)).toBe(expected);
+      }
+    }
   });
 });

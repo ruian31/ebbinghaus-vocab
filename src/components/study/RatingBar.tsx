@@ -7,6 +7,7 @@ interface RatingBarProps {
   shortcuts: ShortcutMap;
   onReveal: () => void;
   onRate: (rating: ReviewRating) => void;
+  onHoverRating?: (rating: ReviewRating | null) => void;
 }
 
 const BUTTONS: Array<{
@@ -54,7 +55,13 @@ const BUTTONS: Array<{
   },
 ];
 
-export function RatingBar({ revealed, shortcuts, onReveal, onRate }: RatingBarProps) {
+export function RatingBar({
+  revealed,
+  shortcuts,
+  onReveal,
+  onRate,
+  onHoverRating,
+}: RatingBarProps) {
   const safe = shortcuts ?? DEFAULT_SHORTCUTS;
   const revealKey = formatKeyCode(safe.reveal);
   const speakKey = formatKeyCode(safe.speak);
@@ -65,13 +72,20 @@ export function RatingBar({ revealed, shortcuts, onReveal, onRate }: RatingBarPr
 
   return (
     <div className="w-full space-y-3.5">
-      <div className="grid grid-cols-4 gap-2.5 md:gap-3.5">
+      <div
+        className="grid grid-cols-4 gap-2.5 md:gap-3.5"
+        onMouseLeave={() => onHoverRating?.(null)}
+      >
         {BUTTONS.map((btn) => (
           <motion.button
             key={btn.rating}
             type="button"
             whileTap={{ scale: 0.96 }}
+            onMouseEnter={() => onHoverRating?.(btn.rating)}
+            onMouseLeave={() => onHoverRating?.(null)}
+            onBlur={() => onHoverRating?.(null)}
             onClick={() => {
+              onHoverRating?.(null);
               if (!revealed) {
                 onReveal();
                 return;
@@ -93,7 +107,10 @@ export function RatingBar({ revealed, shortcuts, onReveal, onRate }: RatingBarPr
       </div>
 
       <p className="hidden md:block text-center text-[12px] text-[var(--text-muted)]">
-        快捷键：{revealKey} 翻卡/听音 | {speakKey} 朗读 | {k1} 忘记 | {k2} 模糊 | {k3} 记得 | {k4} 简单
+        快捷键：{revealKey} 翻卡/听音 | {speakKey} 朗读 | {k1} 忘记 | {k2} 模糊 | {k3} 记得 | {k4} 简单 · 翻开后可左滑插回 / 右滑抛出
+      </p>
+      <p className="md:hidden text-center text-[11.5px] text-[var(--text-muted)]">
+        翻开后可左滑插回牌堆 · 右滑抛出过关
       </p>
     </div>
   );

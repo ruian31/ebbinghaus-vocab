@@ -31,6 +31,25 @@ export interface StudyToast {
   tone: 'neutral' | 'warn' | 'success';
 }
 
+export interface CardDragContext {
+  fromX: number;
+  fromY: number;
+  fromRot: number;
+  velocityX: number;
+}
+
+export interface CardExitTransition {
+  id: string;
+  word: WordItem;
+  completedCount: number;
+  totalCount: number;
+  rating: ReviewRating;
+  outcome: 'tuck' | 'toss';
+  soloCard: boolean;
+  nextDeckLength: number;
+  dragContext?: CardDragContext;
+}
+
 const EMPTY_WORDS: WordItem[] = [];
 const EMPTY_LOGS: ReviewLog[] = [];
 const EXTRA_QUEUE_STORAGE_KEY = 'ebbinghaus-extra-queue-v1';
@@ -105,6 +124,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const [initialized, setInitialized] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [exitDirection, setExitDirection] = useState<-1 | 1>(1);
+  const [lastExitTransition, setLastExitTransition] = useState<CardExitTransition | null>(null);
   const [toast, setToast] = useState<StudyToast | null>(null);
   const [extraNewCount, setExtraNewCount] = useState(0);
   const queueRef = useRef<WordItem[]>([]);
@@ -234,6 +254,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       queueRef.current = resetQueue;
       setQueue(resetQueue);
       setRevealed(false);
+      setLastExitTransition(null);
     }
   }, [
     initialized,
@@ -291,11 +312,15 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   }, []);
 
   const handleRate = useCallback(
-    async (rating: ReviewRating) => {
+    async (rating: ReviewRating, dragContext?: CardDragContext) => {
       if (!currentWord || ratingInFlightRef.current) return;
       ratingInFlightRef.current = true;
       try {
         const now = Date.now();
+        const prevQueue = queueRef.current;
+        const completedBefore = todayStats.completedUnique;
+        const totalBefore = completedBefore + prevQueue.length;
+
         const result = scheduleNextReview(
           currentWord,
           rating,
@@ -303,7 +328,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           now
         );
 
-        setExitDirection(rating <= 2 ? -1 : 1);
+        const willTuck = result.requeueOffset !== null;
+        setExitDirection(willTuck ? -1 : 1);
 
         const log: ReviewLog = {
           id: `log-${now}-${Math.random().toString(36).slice(2, 7)}`,
@@ -315,36 +341,54 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           dateKey: getDateKey(now),
         };
 
-        await db.transaction('rw', db.words, db.reviewLogs, async () => {
-          await db.words.put(result.updatedWord);
-          await db.reviewLogs.put(log);
+        const nextQueue = willTuck
+          ? insertBackIntoQueue(prevQueue, result.updatedWord, result.requeueOffset!)
+          : prevQueue.filter((w) => w.id !== currentWord.id);
+        const isRoundComplete = !willTuck && nextQueue.length === 0;
+        const soloCard = willTuck && prevQueue.length <= 1;
+        const prevExtraMode = extraQueueModeRef.current;
+
+        // 乐观先行推进牌堆与动画，杜绝松手瞬间的 IndexedDB 写入停顿（0ms 动量衔接）
+        queueRef.current = nextQueue;
+        if (nextQueue.length === 0) {
+          extraQueueModeRef.current = null;
+        }
+        setLastExitTransition({
+          id: `${currentWord.id}-${now}-${Math.random().toString(36).slice(2, 6)}`,
+          word: currentWord,
+          completedCount: completedBefore,
+          totalCount: totalBefore,
+          rating,
+          outcome: willTuck ? 'tuck' : 'toss',
+          soloCard,
+          nextDeckLength: nextQueue.length,
+          dragContext,
         });
-
-        const isRoundComplete = result.requeueOffset === null && queueRef.current.length <= 1;
-
-        setQueue((prev) => {
-          const next =
-            result.requeueOffset !== null
-              ? insertBackIntoQueue(prev, result.updatedWord, result.requeueOffset)
-              : prev.filter((w) => w.id !== currentWord.id);
-          queueRef.current = next;
-          if (next.length === 0) {
-            extraQueueModeRef.current = null;
-          }
-          return next;
-        });
-
+        setQueue(nextQueue);
         setRevealed(false);
         showToast(
           result.nextIntervalLabel,
           rating === 1 ? 'warn' : rating >= 3 ? 'success' : 'neutral'
         );
+
+        try {
+          await db.transaction('rw', db.words, db.reviewLogs, async () => {
+            await db.words.put(result.updatedWord);
+            await db.reviewLogs.put(log);
+          });
+        } catch (err) {
+          queueRef.current = prevQueue;
+          extraQueueModeRef.current = prevExtraMode;
+          setQueue(prevQueue);
+          throw err;
+        }
+
         notifyLocalDataChanged({ immediate: isRoundComplete });
       } finally {
         ratingInFlightRef.current = false;
       }
     },
-    [currentWord, settings.intervalsHours, showToast]
+    [currentWord, settings.intervalsHours, showToast, todayStats.completedUnique]
   );
 
   const loadMoreNewWords = useCallback(
@@ -379,6 +423,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       });
       setQueue(extraNew);
       setRevealed(false);
+      setLastExitTransition(null);
       showToast(`已载入 ${extraNew.length} 个新词`, 'success');
     },
     [
@@ -408,6 +453,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       });
       setQueue(extraDue);
       setRevealed(false);
+      setLastExitTransition(null);
       showToast(`已载入 ${extraDue.length} 个积压复习词`, 'success');
     },
     [words, settings, studyDayStart, showToast]
@@ -430,6 +476,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       });
       setQueue(ahead);
       setRevealed(false);
+      setLastExitTransition(null);
       showToast(`已载入 ${ahead.length} 个即将到期的词`, 'success');
     },
     [words, settings, studyDayStart, showToast]
@@ -571,13 +618,18 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       !isWordDueForStudy(w, nowForCount)
   ).length;
 
+  const upcomingDeck = useMemo(() => queue.slice(0, 4), [queue]);
+
   return {
     loading: !initialized,
     currentWord,
+    upcomingDeck,
     queueLength: queue.length,
     revealed,
     exitDirection,
+    lastExitTransition,
     toast,
+    showToast,
     completedCount,
     totalSessionPlanned,
     progressPercent,

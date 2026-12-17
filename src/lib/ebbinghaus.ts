@@ -211,6 +211,17 @@ export function getRetryProgress(word: WordItem): {
 }
 
 /**
+ * 预测本次评分后该词是否会插回本轮牌堆（与 scheduleNextReview 的 requeueOffset !== null 保持严格一致）
+ */
+export function willRatingRequeue(word: WordItem, rating: ReviewRating): boolean {
+  if (rating === 1 || rating === 2) return true;
+  if (rating === 3 && word.inSessionRetry) {
+    return getRetryProgress(word).remaining > 1;
+  }
+  return false;
+}
+
+/**
  * 核心调度：结合会话内阶梯巩固（忘记 3 次 / 模糊 2 次）+ 自定义艾宾浩斯节点 + 动态难度系数 ease
  */
 export function scheduleNextReview(

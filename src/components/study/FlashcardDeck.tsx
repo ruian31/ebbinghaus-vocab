@@ -1,0 +1,811 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { AccentType, ReviewRating, ShortcutMap, WordItem } from '../../types/vocab';
+import { willRatingRequeue } from '../../lib/ebbinghaus';
+import type { CardDragContext, CardExitTransition } from '../../hooks/useStudySession';
+import { Flashcard, type CardTone, type FlashcardStamp } from './Flashcard';
+
+interface FlashcardDeckProps {
+  upcomingDeck: WordItem[];
+  completedCount: number;
+  totalCount: number;
+  revealed: boolean;
+  accent: AccentType;
+  shortcuts: ShortcutMap;
+  hoveredRating: ReviewRating | null;
+  lastExitTransition: CardExitTransition | null;
+  onReveal: () => void;
+  onRate: (rating: ReviewRating, dragContext?: CardDragContext) => Promise<void>;
+  onSpeak: () => void;
+  onToggleAccent: () => void;
+  onSelectMnemonicIndex: (wordId: string, nextIndex: number) => Promise<void>;
+  onAppendMnemonic: (wordId: string, text: string) => Promise<void>;
+  onEditMnemonicAt: (wordId: string, index: number, text: string) => Promise<void>;
+  onUnrevealedDragHint?: () => void;
+}
+
+const LAYER_STYLE = [
+  { y: 0, scale: 1, opacity: 1, z: 30 },
+  { y: 9, scale: 0.96, opacity: 0.92, z: 20 },
+  { y: 17, scale: 0.922, opacity: 0.68, z: 10 },
+  { y: 24, scale: 0.885, opacity: 0.42, z: 5 },
+] as const;
+
+const DRAG_COMMIT_DISTANCE = 84;
+const DRAG_FLICK_DISTANCE = 38;
+const DRAG_FLICK_VELOCITY = 0.42;
+
+const RATING_TONE: Record<ReviewRating, CardTone> = {
+  1: 'error',
+  2: 'warn',
+  3: 'info',
+  4: 'success',
+};
+
+const BORDER_TONE_CLASS: Record<CardTone, string> = {
+  error: '!border-rose-500/60 dark:!border-rose-400/60',
+  warn: '!border-amber-500/60 dark:!border-amber-400/60',
+  info: '!border-blue-500/60 dark:!border-blue-400/60',
+  success: '!border-emerald-500/60 dark:!border-emerald-400/60',
+};
+
+function getStampForRating(
+  word: WordItem,
+  rating: ReviewRating,
+  opacity: number
+): FlashcardStamp {
+  const willTuck = willRatingRequeue(word, rating);
+  const tone = RATING_TONE[rating];
+  if (willTuck) {
+    const text =
+      rating === 1 ? '↩ 插回重学' : rating === 2 ? '↩ 插回巩固' : '↩ 巩固插回';
+    return { text, tone, align: 'right', opacity };
+  }
+  const text = rating === 4 ? '简单 ↗' : '记得 ↗';
+  return { text, tone, align: 'left', opacity };
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+interface OutgoingCardLayerProps {
+  item: CardExitTransition;
+  accent: AccentType;
+  shortcuts: ShortcutMap;
+  onTuckLanded: () => void;
+  onComplete: (id: string) => void;
+}
+
+function OutgoingCardLayer({
+  item,
+  accent,
+  shortcuts,
+  onTuckLanded,
+  onComplete,
+}: OutgoingCardLayerProps) {
+  const topCardRef = useRef<HTMLDivElement | null>(null);
+  const underCardRef = useRef<HTMLDivElement | null>(null);
+  const onTuckLandedRef = useRef(onTuckLanded);
+  const onCompleteRef = useRef(onComplete);
+  onTuckLandedRef.current = onTuckLanded;
+  onCompleteRef.current = onComplete;
+
+  useLayoutEffect(() => {
+    const topEl = topCardRef.current;
+    if (!topEl) return;
+
+    let cancelled = false;
+    const animations: Animation[] = [];
+    const finish = () => {
+      if (!cancelled) {
+        onCompleteRef.current(item.id);
+      }
+    };
+
+    if (prefersReducedMotion()) {
+      topEl.style.zIndex = '40';
+      const anim = topEl.animate(
+        [
+          { opacity: 1, transform: 'scale(1)' },
+          { opacity: 0, transform: 'scale(0.985)' },
+        ],
+        { duration: 120, easing: 'ease-out', fill: 'forwards' }
+      );
+      animations.push(anim);
+      anim.onfinish = finish;
+      return () => {
+        cancelled = true;
+        animations.forEach((a) => a.cancel());
+      };
+    }
+
+    const drag = item.dragContext;
+
+    // === TOSS OFF SCREEN ===
+    if (item.outcome === 'toss') {
+      topEl.style.zIndex = '40';
+      const sx = drag ? drag.fromX : 0;
+      const sy = drag ? drag.fromY : 0;
+      const srot = drag ? drag.fromRot : 0;
+      const speedBoost = drag ? Math.min(90, Math.abs(drag.velocityX) * 80) : 0;
+      const duration = drag ? Math.max(180, 255 - speedBoost) : 295;
+      const endX = Math.max(460, sx + 340);
+
+      const anim = topEl.animate(
+        [
+          {
+            transform: `translate3d(${sx}px, ${sy}px, 0) rotate(${srot}deg) scale(1)`,
+            opacity: 1,
+          },
+          {
+            transform: `translate3d(${endX}px, ${sy - 62}px, 0) rotate(${srot + 15}deg) scale(0.95)`,
+            opacity: 0,
+          },
+        ],
+        {
+          duration,
+          easing: drag ? 'cubic-bezier(0.22, 0.61, 0.36, 1)' : 'cubic-bezier(0.32, 0, 0.25, 1)',
+          fill: 'forwards',
+        }
+      );
+      animations.push(anim);
+      anim.onfinish = finish;
+
+      return () => {
+        cancelled = true;
+        animations.forEach((a) => a.cancel());
+      };
+    }
+
+    // === TUCK BACK BEHIND THE DECK (Continuous Elliptical Arc + Dual-Layer Optical Crossfade) ===
+    const underEl = underCardRef.current;
+    const cardWidth = topEl.offsetWidth || 420;
+    const backIdx = Math.min(
+      Math.max(1, item.nextDeckLength - 1),
+      LAYER_STYLE.length - 1
+    );
+    const backCfg = LAYER_STYLE[backIdx];
+
+    const isNarrowViewport =
+      typeof window !== 'undefined' && window.innerWidth < 640;
+
+    let startX = 0;
+    let startY = 0;
+    let startRot = 0;
+    let apexX: number;
+    let apexY: number;
+    let apexRot: number;
+    let midX: number;
+    let midY: number;
+    let midRot: number;
+    let duration: number;
+    let apexOffset: number;
+    let midOffset: number;
+
+    if (drag) {
+      const dir = drag.fromX <= 0 ? -1 : 1;
+      const minApex = Math.min(230, Math.max(145, cardWidth * 0.42));
+      const velBoost = Math.min(50, Math.abs(drag.velocityX) * 42);
+      startX = drag.fromX;
+      startY = drag.fromY;
+      startRot = drag.fromRot;
+      apexX = dir * Math.min(270, Math.max(minApex, Math.abs(drag.fromX) + 32 + velBoost));
+      apexY = drag.fromY + 22;
+      apexRot = dir * 7.5;
+      midX = apexX * 0.44;
+      midY = backCfg.y + 18;
+      midRot = dir * 2.2;
+      duration = 345;
+      apexOffset = 0.32;
+      midOffset = 0.68;
+    } else if (isNarrowViewport) {
+      apexX = -28;
+      apexY = -58;
+      apexRot = -4;
+      midX = -14;
+      midY = backCfg.y - 8;
+      midRot = -1.2;
+      duration = 365;
+      apexOffset = 0.38;
+      midOffset = 0.72;
+    } else {
+      const dist = Math.min(235, Math.max(155, cardWidth * 0.42));
+      apexX = -dist;
+      apexY = 20;
+      apexRot = -7.5;
+      midX = -dist * 0.44;
+      midY = backCfg.y + 18;
+      midRot = -2.2;
+      duration = 370;
+      apexOffset = 0.38;
+      midOffset = 0.72;
+    }
+
+    const endY = item.soloCard ? 0 : backCfg.y;
+    const endScale = item.soloCard ? 1 : backCfg.scale;
+    const apexScale = 0.905;
+    const midScale = (apexScale + endScale) * 0.5;
+
+    const motionKeyframes: Keyframe[] = [
+      {
+        offset: 0,
+        transform: `translate3d(${startX}px, ${startY}px, 0) rotate(${startRot}deg) scale(1)`,
+        easing: 'cubic-bezier(0.25, 0.46, 0.45, 0.94)',
+      },
+      {
+        offset: apexOffset,
+        transform: `translate3d(${apexX}px, ${apexY}px, 0) rotate(${apexRot}deg) scale(${apexScale})`,
+        easing: 'cubic-bezier(0.32, 0.05, 0.25, 1)',
+      },
+      {
+        offset: midOffset,
+        transform: `translate3d(${midX}px, ${midY}px, 0) rotate(${midRot}deg) scale(${midScale})`,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+      {
+        offset: 1,
+        transform: `translate3d(0, ${endY}px, 0) rotate(0deg) scale(${endScale})`,
+      },
+    ];
+
+    topEl.style.zIndex = '40';
+
+    if (item.soloCard || !underEl) {
+      // Solo card: smooth arc out & gentle dissolve back into the refreshed front card
+      const topAnim = topEl.animate(
+        motionKeyframes.map((kf, idx) => ({
+          ...kf,
+          opacity: idx <= 1 ? 1 : idx === 2 ? 0.55 : 0,
+        })),
+        { duration, fill: 'forwards' }
+      );
+      animations.push(topAnim);
+      topAnim.onfinish = finish;
+      return () => {
+        cancelled = true;
+        animations.forEach((a) => a.cancel());
+      };
+    }
+
+    // Both layers share the exact GPU transform timeline; synchronized optical crossfade
+    // around the outer elliptical apex eliminates any 1-frame z-index pop or clipping.
+    underEl.style.zIndex = '2';
+
+    const fadeStart = Math.max(0.18, apexOffset - 0.06);
+    const fadeEnd = Math.min(0.62, apexOffset + 0.14);
+    const underReveal = Math.max(0.12, fadeStart - 0.06);
+
+    const topMove = topEl.animate(motionKeyframes, { duration, fill: 'forwards' });
+    const topOpacity = topEl.animate(
+      [
+        { offset: 0, opacity: 1 },
+        { offset: fadeStart, opacity: 1, easing: 'ease-in-out' },
+        { offset: fadeEnd, opacity: 0 },
+        { offset: 1, opacity: 0 },
+      ],
+      { duration, fill: 'forwards' }
+    );
+
+    const underMove = underEl.animate(motionKeyframes, { duration, fill: 'forwards' });
+    const underOpacity = underEl.animate(
+      [
+        { offset: 0, opacity: 0 },
+        { offset: underReveal, opacity: 0 },
+        { offset: fadeStart, opacity: 0.94 },
+        { offset: fadeEnd, opacity: 0.92, easing: 'ease-out' },
+        { offset: 1, opacity: backCfg.opacity },
+      ],
+      { duration, fill: 'forwards' }
+    );
+
+    animations.push(topMove, topOpacity, underMove, underOpacity);
+    underMove.onfinish = () => {
+      if (cancelled) return;
+      onTuckLandedRef.current();
+      finish();
+    };
+
+    return () => {
+      cancelled = true;
+      animations.forEach((a) => a.cancel());
+    };
+  }, [item]);
+
+  const tone = RATING_TONE[item.rating];
+  const stamp = getStampForRating(item.word, item.rating, 1);
+
+  return (
+    <>
+      {item.outcome === 'tuck' && !item.soloCard && (
+        <Flashcard
+          ref={underCardRef}
+          word={item.word}
+          completedCount={item.completedCount}
+          totalCount={item.totalCount}
+          revealed={false}
+          accent={accent}
+          shortcuts={shortcuts}
+          interactive={false}
+          dimBody={true}
+          style={{ opacity: 0, zIndex: 2 }}
+          className="!absolute inset-0 !shadow-none"
+        />
+      )}
+      <Flashcard
+        ref={topCardRef}
+        word={item.word}
+        completedCount={item.completedCount}
+        totalCount={item.totalCount}
+        revealed={true}
+        accent={accent}
+        shortcuts={shortcuts}
+        interactive={false}
+        stamp={stamp}
+        style={{ zIndex: 40 }}
+        className={`!absolute inset-0 ${BORDER_TONE_CLASS[tone]}`}
+      />
+    </>
+  );
+}
+
+interface DragState {
+  active: boolean;
+  dx: number;
+  dy: number;
+  rot: number;
+  progress: number;
+  committingKey: string | null;
+}
+
+const IDLE_DRAG: DragState = {
+  active: false,
+  dx: 0,
+  dy: 0,
+  rot: 0,
+  progress: 0,
+  committingKey: null,
+};
+
+export function FlashcardDeck({
+  upcomingDeck,
+  completedCount,
+  totalCount,
+  revealed,
+  accent,
+  shortcuts,
+  hoveredRating,
+  lastExitTransition,
+  onReveal,
+  onRate,
+  onSpeak,
+  onToggleAccent,
+  onSelectMnemonicIndex,
+  onAppendMnemonic,
+  onEditMnemonicAt,
+  onUnrevealedDragHint,
+}: FlashcardDeckProps) {
+  const deckSlotRef = useRef<HTMLDivElement | null>(null);
+  const [outgoingList, setOutgoingList] = useState<CardExitTransition[]>([]);
+  const lastSeenTransitionIdRef = useRef<string | null>(null);
+  const [drag, setDrag] = useState<DragState>(IDLE_DRAG);
+
+  const frontWord = upcomingDeck[0] ?? null;
+  const frontCardKey = frontWord ? `${frontWord.id}-${frontWord.reviewCount}` : null;
+
+  // Pointer gesture tracking (kept in ref for zero stale closures)
+  const gestureRef = useRef<{
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastTime: number;
+    velocityX: number;
+    dx: number;
+    dy: number;
+    rot: number;
+    axisLock: 'none' | 'x' | 'y';
+    moved: boolean;
+    captured: boolean;
+    cardKey: string | null;
+  }>({
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastTime: 0,
+    velocityX: 0,
+    dx: 0,
+    dy: 0,
+    rot: 0,
+    axisLock: 'none',
+    moved: false,
+    captured: false,
+    cardKey: null,
+  });
+
+  // Queue outgoing animation whenever a new exit transition arrives
+  useEffect(() => {
+    if (!lastExitTransition) {
+      setOutgoingList([]);
+      lastSeenTransitionIdRef.current = null;
+      return;
+    }
+    if (lastExitTransition.id === lastSeenTransitionIdRef.current) return;
+    lastSeenTransitionIdRef.current = lastExitTransition.id;
+    setOutgoingList((prev) => [...prev.slice(-2), lastExitTransition]);
+  }, [lastExitTransition]);
+
+  // Clear parked drag state the instant the front card advances
+  useEffect(() => {
+    setDrag((prev) =>
+      prev.committingKey && prev.committingKey !== frontCardKey ? IDLE_DRAG : prev
+    );
+  }, [frontCardKey]);
+
+  const handleOutgoingComplete = useCallback((id: string) => {
+    setOutgoingList((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const handleTuckLanded = useCallback(() => {
+    const slot = deckSlotRef.current;
+    if (!slot || prefersReducedMotion()) return;
+    slot.animate(
+      [
+        { transform: 'translateY(0)' },
+        { transform: 'translateY(2.5px)' },
+        { transform: 'translateY(0)' },
+      ],
+      { duration: 140, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    );
+  }, []);
+
+  const handlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!frontWord || !frontCardKey) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      // Never hijack clicks on inner interactive controls (accent/speak/mnemonic buttons)
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button, a, input, textarea, [data-no-drag="true"]')) {
+        return;
+      }
+
+      gestureRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: e.clientX,
+        lastTime: performance.now(),
+        velocityX: 0,
+        dx: 0,
+        dy: 0,
+        rot: 0,
+        axisLock: 'none',
+        moved: false,
+        captured: false,
+        cardKey: frontCardKey,
+      };
+    },
+    [frontWord, frontCardKey]
+  );
+
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const g = gestureRef.current;
+      if (g.pointerId !== e.pointerId) return;
+
+      const rawDx = e.clientX - g.startX;
+      const rawDy = e.clientY - g.startY;
+
+      if (g.axisLock === 'none') {
+        const dist = Math.hypot(rawDx, rawDy);
+        if (dist < 7) return;
+        // Let vertical scrolling inside revealed card proceed natively
+        if (Math.abs(rawDy) > Math.abs(rawDx) * 1.1) {
+          g.axisLock = 'y';
+          return;
+        }
+        g.axisLock = 'x';
+        g.moved = true;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          g.captured = true;
+        } catch {
+          // ignore capture failure
+        }
+      }
+
+      if (g.axisLock !== 'x') return;
+
+      const now = performance.now();
+      const dt = Math.max(1, now - g.lastTime);
+      const instantVel = (e.clientX - g.lastX) / dt;
+      g.velocityX = g.velocityX * 0.55 + instantVel * 0.45;
+      g.lastX = e.clientX;
+      g.lastTime = now;
+
+      if (!revealed) {
+        // Gentle rubber-band resistance before reveal
+        const dampX = Math.tanh(rawDx / 90) * 18;
+        const dampY = Math.tanh(rawDy / 90) * 7;
+        const dampRot = dampX * 0.06;
+        g.dx = dampX;
+        g.dy = dampY;
+        g.rot = dampRot;
+        setDrag({
+          active: true,
+          dx: dampX,
+          dy: dampY,
+          rot: dampRot,
+          progress: 0,
+          committingKey: null,
+        });
+        return;
+      }
+
+      const dx = Math.max(-210, Math.min(210, rawDx));
+      const dy = Math.max(-52, Math.min(46, rawDy * 0.25));
+      const rot = dx * 0.045;
+      const progress = Math.min(1, Math.abs(dx) / DRAG_COMMIT_DISTANCE);
+
+      g.dx = dx;
+      g.dy = dy;
+      g.rot = rot;
+
+      setDrag({
+        active: true,
+        dx,
+        dy,
+        rot,
+        progress,
+        committingKey: null,
+      });
+    },
+    [revealed]
+  );
+
+  const finishPointer = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+      const g = gestureRef.current;
+      if (g.pointerId !== e.pointerId) return;
+
+      if (g.captured) {
+        try {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+      }
+
+      const wasHorizontal = g.axisLock === 'x';
+      const wasTap = !cancelled && g.axisLock === 'none' && !g.moved;
+      const finalDx = g.dx;
+      const finalDy = g.dy;
+      const finalRot = g.rot;
+      const finalVelX = g.velocityX;
+      const keyAtStart = g.cardKey;
+
+      g.pointerId = null;
+      g.axisLock = 'none';
+      g.captured = false;
+      g.moved = false;
+
+      if (wasTap) {
+        if (!revealed) {
+          onReveal();
+        }
+        return;
+      }
+
+      if (!wasHorizontal || cancelled) {
+        setDrag(IDLE_DRAG);
+        return;
+      }
+
+      if (!revealed) {
+        setDrag(IDLE_DRAG);
+        onUnrevealedDragHint?.();
+        return;
+      }
+
+      const passedDistance = Math.abs(finalDx) >= DRAG_COMMIT_DISTANCE;
+      const passedFlick =
+        Math.abs(finalDx) >= DRAG_FLICK_DISTANCE &&
+        Math.abs(finalVelX) >= DRAG_FLICK_VELOCITY &&
+        Math.sign(finalDx) === Math.sign(finalVelX);
+
+      if (passedDistance || passedFlick) {
+        const rating: ReviewRating = finalDx < 0 ? 1 : 3;
+        // Park at release coordinates during the brief IndexedDB commit so handoff is seamless
+        setDrag({
+          active: false,
+          dx: finalDx,
+          dy: finalDy,
+          rot: finalRot,
+          progress: 1,
+          committingKey: keyAtStart,
+        });
+        void onRate(rating, {
+          fromX: finalDx,
+          fromY: finalDy,
+          fromRot: finalRot,
+          velocityX: finalVelX,
+        }).finally(() => {
+          setDrag((prev) =>
+            prev.committingKey === keyAtStart ? IDLE_DRAG : prev
+          );
+        });
+      } else {
+        setDrag(IDLE_DRAG);
+      }
+    },
+    [revealed, onReveal, onRate, onUnrevealedDragHint]
+  );
+
+  // Derive active front card visual feedback (drag takes priority over button hover)
+  const isFrontDragged = drag.active || Boolean(drag.committingKey && drag.committingKey === frontCardKey);
+  const dragDir = drag.dx < -10 ? -1 : drag.dx > 10 ? 1 : 0;
+
+  let frontTransform = 'translate3d(0, 0, 0) scale(1)';
+  let frontBorderClass = '';
+  let frontStamp: FlashcardStamp | null = null;
+
+  if (frontWord) {
+    if (isFrontDragged) {
+      frontTransform = `translate3d(${drag.dx}px, ${drag.dy}px, 0) rotate(${drag.rot}deg)`;
+      if (revealed && dragDir !== 0) {
+        const dragRating: ReviewRating = dragDir < 0 ? 1 : 3;
+        frontBorderClass = BORDER_TONE_CLASS[RATING_TONE[dragRating]];
+        frontStamp = getStampForRating(frontWord, dragRating, Math.min(1, drag.progress * 1.1));
+      }
+    } else if (revealed && hoveredRating !== null) {
+      const willTuck = willRatingRequeue(frontWord, hoveredRating);
+      frontTransform = willTuck
+        ? 'translate3d(-7px, 2px, 0) rotate(-1.1deg)'
+        : 'translate3d(8px, -4px, 0) rotate(1.3deg)';
+      frontBorderClass = BORDER_TONE_CLASS[RATING_TONE[hoveredRating]];
+      frontStamp = getStampForRating(frontWord, hoveredRating, 0.9);
+    }
+  }
+
+  // Dynamic edge drag cues (hidden at rest, appear smoothly ONLY while dragging a revealed card)
+  const showLeftCue = drag.active && revealed && dragDir < 0 && drag.progress > 0.08;
+  const showRightCue = drag.active && revealed && dragDir > 0 && drag.progress > 0.08;
+  const rightWillTuck = frontWord ? willRatingRequeue(frontWord, 3) : false;
+
+  // Render back-to-front so DOM stacking matches z-index cleanly
+  const visibleDeck = upcomingDeck.slice(0, LAYER_STYLE.length);
+
+  return (
+    <div className="relative w-full pb-6">
+      {/* Left Dynamic Edge Signal */}
+      <div
+        aria-hidden="true"
+        style={{
+          opacity: showLeftCue ? Math.min(1, drag.progress * 1.15) : 0,
+          transform: `translateY(-50%) translateX(${showLeftCue ? (1 - drag.progress) * -6 : -10}px) scale(${
+            showLeftCue ? 0.92 + drag.progress * 0.1 : 0.9
+          })`,
+        }}
+        className="pointer-events-none absolute left-2 lg:-left-14 top-[194px] md:top-[210px] z-50 flex flex-col items-center gap-1 rounded-xl border border-rose-500/45 bg-rose-50/95 px-2 py-2.5 text-[12px] font-semibold text-rose-600 shadow-sm backdrop-blur-xs transition-[opacity,transform] duration-75 dark:border-rose-400/45 dark:bg-rose-950/90 dark:text-rose-300"
+      >
+        <span>↩</span>
+        <span style={{ writingMode: 'vertical-rl' }}>插回重学</span>
+      </div>
+
+      {/* Right Dynamic Edge Signal */}
+      <div
+        aria-hidden="true"
+        style={{
+          opacity: showRightCue ? Math.min(1, drag.progress * 1.15) : 0,
+          transform: `translateY(-50%) translateX(${showRightCue ? (1 - drag.progress) * 6 : 10}px) scale(${
+            showRightCue ? 0.92 + drag.progress * 0.1 : 0.9
+          })`,
+        }}
+        className="pointer-events-none absolute right-2 lg:-right-14 top-[194px] md:top-[210px] z-50 flex flex-col items-center gap-1 rounded-xl border border-blue-500/45 bg-blue-50/95 px-2 py-2.5 text-[12px] font-semibold text-blue-600 shadow-sm backdrop-blur-xs transition-[opacity,transform] duration-75 dark:border-blue-400/45 dark:bg-blue-950/90 dark:text-blue-300"
+      >
+        <span>{rightWillTuck ? '↩' : '↗'}</span>
+        <span style={{ writingMode: 'vertical-rl' }}>
+          {rightWillTuck ? '巩固插回' : '记得抛出'}
+        </span>
+      </div>
+
+      {/* Stacked Card Deck Slot */}
+      <div
+        ref={deckSlotRef}
+        className="relative h-[388px] md:h-[420px] w-full"
+      >
+        {/* Live Deck Layers (Back -> Front, keyed stably so cards smoothly glide forward) */}
+        {[...visibleDeck].reverse().map((word, reverseIdx) => {
+          const layerIdx = visibleDeck.length - 1 - reverseIdx;
+          const isFront = layerIdx === 0;
+          const cardKey = `${word.id}-${word.reviewCount}`;
+
+          if (isFront) {
+            return (
+              <Flashcard
+                key={cardKey}
+                word={word}
+                completedCount={completedCount}
+                totalCount={totalCount}
+                revealed={revealed}
+                accent={accent}
+                shortcuts={shortcuts}
+                interactive={true}
+                stamp={frontStamp}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={(e) => finishPointer(e, false)}
+                onPointerCancel={(e) => finishPointer(e, true)}
+                onReveal={onReveal}
+                onSpeak={onSpeak}
+                onToggleAccent={onToggleAccent}
+                onSelectMnemonicIndex={onSelectMnemonicIndex}
+                onAppendMnemonic={onAppendMnemonic}
+                onEditMnemonicAt={onEditMnemonicAt}
+                style={{
+                  zIndex: LAYER_STYLE[0].z,
+                  transform: frontTransform,
+                  touchAction: 'pan-y',
+                  transition: isFrontDragged
+                    ? 'none'
+                    : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease, border-color 150ms ease, box-shadow 150ms ease',
+                }}
+                className={`!absolute inset-0 ${
+                  drag.active ? '!cursor-grabbing' : ''
+                } ${frontBorderClass}`}
+              />
+            );
+          }
+
+          // Background deck layers: smoothly lift forward with parallax while top card is dragged
+          const cur = LAYER_STYLE[layerIdx];
+          const prev = LAYER_STYLE[layerIdx - 1];
+          const liftT = drag.active && revealed ? drag.progress * 0.65 : 0;
+          const y = cur.y + (prev.y - cur.y) * liftT;
+          const scale = cur.scale + (prev.scale - cur.scale) * liftT;
+          const opacity = cur.opacity + (prev.opacity - cur.opacity) * liftT;
+
+          return (
+            <Flashcard
+              key={cardKey}
+              word={word}
+              completedCount={completedCount + layerIdx}
+              totalCount={totalCount}
+              revealed={false}
+              accent={accent}
+              shortcuts={shortcuts}
+              interactive={false}
+              dimBody={true}
+              style={{
+                zIndex: cur.z,
+                transform: `translate3d(0, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`,
+                opacity: Number(opacity.toFixed(3)),
+                transition:
+                  drag.active && revealed
+                    ? 'none'
+                    : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease',
+              }}
+              className="!absolute inset-0"
+            />
+          );
+        })}
+
+        {/* Outgoing Animated Cards (Tuck behind stack / Toss off screen) */}
+        {outgoingList.map((item) => (
+          <OutgoingCardLayer
+            key={item.id}
+            item={item}
+            accent={accent}
+            shortcuts={shortcuts}
+            onTuckLanded={handleTuckLanded}
+            onComplete={handleOutgoingComplete}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
