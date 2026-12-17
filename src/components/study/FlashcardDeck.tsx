@@ -4,7 +4,7 @@ import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import type { AccentType, ReviewRating, ShortcutMap, WordItem } from '../../types/vocab';
 import { willRatingRequeue } from '../../lib/ebbinghaus';
 import type { CardDragContext, CardExitTransition } from '../../hooks/useStudySession';
-import { Flashcard, type CardTone } from './Flashcard';
+import { Flashcard, type CardBorderEmphasis, type CardTone } from './Flashcard';
 
 interface FlashcardDeckProps {
   upcomingDeck: WordItem[];
@@ -43,20 +43,6 @@ const RATING_TONE: Record<ReviewRating, CardTone> = {
   2: 'warn',
   3: 'info',
   4: 'success',
-};
-
-const BORDER_TONE_CLASS: Record<CardTone, string> = {
-  error: '!border-rose-500/60 dark:!border-rose-400/60',
-  warn: '!border-amber-500/60 dark:!border-amber-400/60',
-  info: '!border-blue-500/60 dark:!border-blue-400/60',
-  success: '!border-emerald-500/60 dark:!border-emerald-400/60',
-};
-
-const HOVER_BORDER_TONE_CLASS: Record<CardTone, string> = {
-  error: '!border-rose-500/40 dark:!border-rose-400/40',
-  warn: '!border-amber-500/40 dark:!border-amber-400/40',
-  info: '!border-blue-500/40 dark:!border-blue-400/40',
-  success: '!border-emerald-500/40 dark:!border-emerald-400/40',
 };
 
 function prefersReducedMotion(): boolean {
@@ -339,8 +325,11 @@ function OutgoingCardLayer({
         shortcuts={shortcuts}
         interactive={false}
         useGlass={true}
+        borderTone={tone}
+        borderEmphasis="active"
+        borderIntensity={1}
         style={{ zIndex: 40, transformOrigin: 'center bottom' }}
-        className={`!absolute inset-0 ${BORDER_TONE_CLASS[tone]}`}
+        className="!absolute inset-0"
       />
     </>
   );
@@ -706,17 +695,23 @@ export function FlashcardDeck({
   const dragDir = drag.dx < -10 ? -1 : drag.dx > 10 ? 1 : 0;
 
   let frontTransform = 'translate3d(0, 0, 0) scale(1)';
-  let frontBorderClass = '';
+  let frontBorderTone: CardTone | null = null;
+  let frontBorderEmphasis: CardBorderEmphasis = 'active';
+  let frontBorderIntensity = 0;
 
   if (frontWord) {
     if (isFrontDragged) {
       frontTransform = `translate3d(${drag.dx}px, ${drag.dy}px, 0) rotate(${drag.rot}deg)`;
       if (revealed && dragDir !== 0) {
         const dragRating: ReviewRating = dragDir < 0 ? 1 : 3;
-        frontBorderClass = BORDER_TONE_CLASS[RATING_TONE[dragRating]];
+        frontBorderTone = RATING_TONE[dragRating];
+        frontBorderEmphasis = 'active';
+        frontBorderIntensity = Math.min(1, 0.24 + drag.progress * 0.76);
       }
     } else if (revealed && hoveredRating !== null) {
-      frontBorderClass = HOVER_BORDER_TONE_CLASS[RATING_TONE[hoveredRating]];
+      frontBorderTone = RATING_TONE[hoveredRating];
+      frontBorderEmphasis = 'hover';
+      frontBorderIntensity = 0.65;
     }
   }
 
@@ -818,6 +813,9 @@ export function FlashcardDeck({
                 shortcuts={shortcuts}
                 interactive={true}
                 dragging={drag.active}
+                borderTone={frontBorderTone}
+                borderEmphasis={frontBorderEmphasis}
+                borderIntensity={frontBorderIntensity}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={(e) => finishPointer(e, false)}
@@ -838,7 +836,7 @@ export function FlashcardDeck({
                 }}
                 className={`!absolute inset-0 ${
                   drag.active ? '!cursor-grabbing' : ''
-                } ${frontBorderClass}`}
+                }`}
               />
             );
           }

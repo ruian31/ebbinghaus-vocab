@@ -1,4 +1,4 @@
-import { forwardRef, type CSSProperties, type HTMLAttributes } from 'react';
+import { forwardRef, useRef, type CSSProperties, type HTMLAttributes } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Volume2 } from 'lucide-react';
 import {
@@ -6,6 +6,7 @@ import {
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
   GlassCard,
+  type GlassOptics,
 } from '@/components/liquid-glass';
 import type { AccentType, ShortcutMap, WordItem } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
@@ -14,6 +15,143 @@ import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { MnemonicBox } from './MnemonicBox';
 
 export type CardTone = 'error' | 'warn' | 'info' | 'success';
+export type CardBorderEmphasis = 'active' | 'hover';
+
+const FLAT_BORDER_TONE_CLASS: Record<CardTone, Record<CardBorderEmphasis, string>> = {
+  error: {
+    active: '!border-rose-500/80 dark:!border-rose-400/90',
+    hover: '!border-rose-500/55 dark:!border-rose-400/65',
+  },
+  warn: {
+    active: '!border-amber-500/80 dark:!border-amber-400/90',
+    hover: '!border-amber-500/55 dark:!border-amber-400/65',
+  },
+  info: {
+    active: '!border-blue-500/80 dark:!border-blue-400/90',
+    hover: '!border-blue-500/55 dark:!border-blue-400/65',
+  },
+  success: {
+    active: '!border-emerald-500/80 dark:!border-emerald-400/90',
+    hover: '!border-emerald-500/55 dark:!border-emerald-400/65',
+  },
+};
+
+const GLASS_FALLBACK_BORDER_CLASS: Record<CardTone, Record<CardBorderEmphasis, string>> = {
+  error: {
+    active:
+      '[&:not([data-glass-ready])]:!border-rose-500/80 dark:[&:not([data-glass-ready])]:!border-rose-400/90',
+    hover:
+      '[&:not([data-glass-ready])]:!border-rose-500/55 dark:[&:not([data-glass-ready])]:!border-rose-400/70',
+  },
+  warn: {
+    active:
+      '[&:not([data-glass-ready])]:!border-amber-500/80 dark:[&:not([data-glass-ready])]:!border-amber-400/90',
+    hover:
+      '[&:not([data-glass-ready])]:!border-amber-500/55 dark:[&:not([data-glass-ready])]:!border-amber-400/70',
+  },
+  info: {
+    active:
+      '[&:not([data-glass-ready])]:!border-blue-500/80 dark:[&:not([data-glass-ready])]:!border-blue-400/90',
+    hover:
+      '[&:not([data-glass-ready])]:!border-blue-500/55 dark:[&:not([data-glass-ready])]:!border-blue-400/70',
+  },
+  success: {
+    active:
+      '[&:not([data-glass-ready])]:!border-emerald-500/80 dark:[&:not([data-glass-ready])]:!border-emerald-400/90',
+    hover:
+      '[&:not([data-glass-ready])]:!border-emerald-500/55 dark:[&:not([data-glass-ready])]:!border-emerald-400/70',
+  },
+};
+
+// Referentially stable per-(tone, emphasis) WebGL2 rim optics; outlineAlpha=0 eliminates any dark seam next to the outer halo.
+const GLASS_BORDER_OPTICS: Record<CardTone, Record<CardBorderEmphasis, GlassOptics>> = {
+  error: {
+    active: {
+      borderColor: '#f43f5e',
+      borderAlpha: 0.85,
+      borderWidth: 1.15,
+      outlineAlpha: 0,
+      dark: { borderColor: '#fb7185', borderAlpha: 0.94, outlineAlpha: 0 },
+    },
+    hover: {
+      borderColor: '#f43f5e',
+      borderAlpha: 0.62,
+      borderWidth: 1.05,
+      outlineAlpha: 0,
+      dark: { borderColor: '#fb7185', borderAlpha: 0.74, outlineAlpha: 0 },
+    },
+  },
+  warn: {
+    active: {
+      borderColor: '#f59e0b',
+      borderAlpha: 0.85,
+      borderWidth: 1.15,
+      outlineAlpha: 0,
+      dark: { borderColor: '#fbbf24', borderAlpha: 0.94, outlineAlpha: 0 },
+    },
+    hover: {
+      borderColor: '#f59e0b',
+      borderAlpha: 0.62,
+      borderWidth: 1.05,
+      outlineAlpha: 0,
+      dark: { borderColor: '#fbbf24', borderAlpha: 0.74, outlineAlpha: 0 },
+    },
+  },
+  info: {
+    active: {
+      borderColor: '#3b82f6',
+      borderAlpha: 0.85,
+      borderWidth: 1.15,
+      outlineAlpha: 0,
+      dark: { borderColor: '#60a5fa', borderAlpha: 0.94, outlineAlpha: 0 },
+    },
+    hover: {
+      borderColor: '#3b82f6',
+      borderAlpha: 0.62,
+      borderWidth: 1.05,
+      outlineAlpha: 0,
+      dark: { borderColor: '#60a5fa', borderAlpha: 0.74, outlineAlpha: 0 },
+    },
+  },
+  success: {
+    active: {
+      borderColor: '#10b981',
+      borderAlpha: 0.85,
+      borderWidth: 1.15,
+      outlineAlpha: 0,
+      dark: { borderColor: '#34d399', borderAlpha: 0.94, outlineAlpha: 0 },
+    },
+    hover: {
+      borderColor: '#10b981',
+      borderAlpha: 0.62,
+      borderWidth: 1.05,
+      outlineAlpha: 0,
+      dark: { borderColor: '#34d399', borderAlpha: 0.74, outlineAlpha: 0 },
+    },
+  },
+};
+
+const INNER_GLOW_CLASS: Record<CardTone, string> = {
+  error:
+    'shadow-[inset_0_0_4px_0_rgba(244,63,94,0.45),inset_0_0_18px_-2px_rgba(244,63,94,0.20),inset_0_0_36px_-6px_rgba(244,63,94,0.08)] dark:shadow-[inset_0_0_4px_0_rgba(251,113,133,0.74),inset_0_0_18px_-2px_rgba(251,113,133,0.34),inset_0_0_36px_-6px_rgba(251,113,133,0.14)]',
+  warn:
+    'shadow-[inset_0_0_4px_0_rgba(245,158,11,0.45),inset_0_0_18px_-2px_rgba(245,158,11,0.20),inset_0_0_36px_-6px_rgba(245,158,11,0.08)] dark:shadow-[inset_0_0_4px_0_rgba(251,191,36,0.74),inset_0_0_18px_-2px_rgba(251,191,36,0.34),inset_0_0_36px_-6px_rgba(251,191,36,0.14)]',
+  info:
+    'shadow-[inset_0_0_4px_0_rgba(59,130,246,0.45),inset_0_0_18px_-2px_rgba(59,130,246,0.20),inset_0_0_36px_-6px_rgba(59,130,246,0.08)] dark:shadow-[inset_0_0_4px_0_rgba(96,165,250,0.74),inset_0_0_18px_-2px_rgba(96,165,250,0.34),inset_0_0_36px_-6px_rgba(96,165,250,0.14)]',
+  success:
+    'shadow-[inset_0_0_4px_0_rgba(16,185,129,0.45),inset_0_0_18px_-2px_rgba(16,185,129,0.20),inset_0_0_36px_-6px_rgba(16,185,129,0.08)] dark:shadow-[inset_0_0_4px_0_rgba(52,211,153,0.74),inset_0_0_18px_-2px_rgba(52,211,153,0.34),inset_0_0_36px_-6px_rgba(52,211,153,0.14)]',
+};
+
+const OUTER_GLOW_CLASS: Record<CardTone, string> = {
+  error:
+    'shadow-[0_0_10px_0_rgba(244,63,94,0.44),0_0_26px_2px_rgba(244,63,94,0.24),0_0_52px_5px_rgba(244,63,94,0.12)] dark:shadow-[0_0_10px_0_rgba(251,113,133,0.72),0_0_28px_2px_rgba(251,113,133,0.42),0_0_56px_6px_rgba(251,113,133,0.22)]',
+  warn:
+    'shadow-[0_0_10px_0_rgba(245,158,11,0.44),0_0_26px_2px_rgba(245,158,11,0.24),0_0_52px_5px_rgba(245,158,11,0.12)] dark:shadow-[0_0_10px_0_rgba(251,191,36,0.72),0_0_28px_2px_rgba(251,191,36,0.42),0_0_56px_6px_rgba(251,191,36,0.22)]',
+  info:
+    'shadow-[0_0_10px_0_rgba(59,130,246,0.44),0_0_26px_2px_rgba(59,130,246,0.24),0_0_52px_5px_rgba(59,130,246,0.12)] dark:shadow-[0_0_10px_0_rgba(96,165,250,0.72),0_0_28px_2px_rgba(96,165,250,0.42),0_0_56px_6px_rgba(96,165,250,0.22)]',
+  success:
+    'shadow-[0_0_10px_0_rgba(16,185,129,0.44),0_0_26px_2px_rgba(16,185,129,0.24),0_0_52px_5px_rgba(16,185,129,0.12)] dark:shadow-[0_0_10px_0_rgba(52,211,153,0.72),0_0_28px_2px_rgba(52,211,153,0.42),0_0_56px_6px_rgba(52,211,153,0.22)]',
+};
 
 export interface FlashcardProps
   extends Omit<HTMLAttributes<HTMLDivElement>, 'style' | 'className'> {
@@ -26,6 +164,9 @@ export interface FlashcardProps
   interactive?: boolean;
   useGlass?: boolean;
   dragging?: boolean;
+  borderTone?: CardTone | null;
+  borderEmphasis?: CardBorderEmphasis;
+  borderIntensity?: number;
   skipGlassBackdrop?: boolean;
   dimBody?: boolean;
   hideContent?: boolean;
@@ -52,6 +193,9 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     interactive = true,
     useGlass = true,
     dragging = false,
+    borderTone = null,
+    borderEmphasis = 'active',
+    borderIntensity,
     skipGlassBackdrop = true,
     dimBody = false,
     hideContent = false,
@@ -68,6 +212,20 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
   ref
 ) {
   const glass = useLiquidGlassEnabled();
+  const lastToneRef = useRef<CardTone | null>(borderTone);
+  if (borderTone) {
+    lastToneRef.current = borderTone;
+  }
+  const activeGlowTone = borderTone ?? lastToneRef.current;
+  const glowOpacity = borderTone
+    ? Math.max(0, Math.min(1, borderIntensity ?? (borderEmphasis === 'hover' ? 0.65 : 1)))
+    : 0;
+  const glowTransitionClass = dragging ? 'transition-opacity duration-75' : 'transition-opacity duration-200';
+  const flatBorderClass = borderTone ? FLAT_BORDER_TONE_CLASS[borderTone][borderEmphasis] : '';
+  const glassFallbackBorderClass = borderTone
+    ? GLASS_FALLBACK_BORDER_CLASS[borderTone][borderEmphasis]
+    : '';
+  const glassBorderOptics = borderTone ? GLASS_BORDER_OPTICS[borderTone][borderEmphasis] : undefined;
   const safeShortcuts = shortcuts ?? DEFAULT_SHORTCUTS;
   const revealKey = formatKeyCode(safeShortcuts.reveal);
   const speakKey = formatKeyCode(safeShortcuts.speak);
@@ -270,12 +428,28 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         ref={ref}
         style={style}
         aria-hidden={!interactive || undefined}
-        className={`relative flex h-[388px] md:h-[420px] w-full flex-col overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-6 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform select-none ${
+        className={`relative flex h-[388px] md:h-[420px] w-full flex-col rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-6 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform select-none ${
           interactive ? (revealed ? 'cursor-grab' : 'cursor-pointer') : 'pointer-events-none'
-        } ${className}`}
+        } ${flatBorderClass} ${className}`}
         {...rest}
       >
-        {cardInner}
+        {activeGlowTone && (
+          <>
+            <span
+              aria-hidden="true"
+              style={{ opacity: glowOpacity }}
+              className={`pointer-events-none absolute -inset-[1px] z-0 rounded-[20px] ${glowTransitionClass} ${OUTER_GLOW_CLASS[activeGlowTone]}`}
+            />
+            <span
+              aria-hidden="true"
+              style={{ opacity: glowOpacity }}
+              className={`pointer-events-none absolute inset-0 z-0 rounded-[19px] ${glowTransitionClass} ${INNER_GLOW_CLASS[activeGlowTone]}`}
+            />
+          </>
+        )}
+        <div className="relative z-10 flex h-full w-full flex-col">
+          {cardInner}
+        </div>
       </div>
     );
   }
@@ -287,7 +461,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         style={style}
         aria-hidden={!interactive || undefined}
         data-glass-skip={skipGlassBackdrop ? '' : undefined}
-        className={`relative h-[388px] md:h-[420px] w-full rounded-[24px] border border-transparent will-change-transform select-none ${
+        className={`relative h-[388px] md:h-[420px] w-full rounded-[24px] will-change-transform select-none ${
           interactive
             ? revealed
               ? 'cursor-grab'
@@ -296,13 +470,34 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         } ${className}`}
         {...rest}
       >
+        {activeGlowTone && (
+          <span
+            aria-hidden="true"
+            data-glass-skip=""
+            style={{ opacity: glowOpacity }}
+            className={`pointer-events-none absolute inset-0 rounded-[24px] ${glowTransitionClass} ${OUTER_GLOW_CLASS[activeGlowTone]}`}
+          />
+        )}
         <GlassCard
           live={interactive && dragging}
           tint={interactive ? (dragging ? 0.56 : 0.68) : 0.72}
           blur={interactive ? (dragging ? 5 : 7) : 8}
-          className="relative flex h-full w-full flex-col rounded-[24px] px-6 py-6 md:px-9 md:py-8"
+          optics={glassBorderOptics}
+          className={`relative flex h-full w-full flex-col rounded-[24px] px-6 py-6 md:px-9 md:py-8 ${glassFallbackBorderClass}`}
         >
-          <div className={`flex h-full w-full flex-col transition-opacity duration-200 ${hideContent ? 'opacity-0' : 'opacity-100'}`}>
+          {activeGlowTone && (
+            <span
+              aria-hidden="true"
+              data-glass-skip=""
+              style={{ opacity: glowOpacity }}
+              className={`pointer-events-none absolute -inset-[1px] z-0 rounded-[24px] ${glowTransitionClass} ${INNER_GLOW_CLASS[activeGlowTone]}`}
+            />
+          )}
+          <div
+            className={`relative z-10 flex h-full w-full flex-col transition-opacity duration-200 ${
+              hideContent ? 'opacity-0' : 'opacity-100'
+            }`}
+          >
             {cardInner}
           </div>
         </GlassCard>
@@ -316,7 +511,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
       style={style}
       aria-hidden={true}
       data-glass-skip={skipGlassBackdrop ? '' : undefined}
-      className={`relative flex h-[388px] md:h-[420px] w-full flex-col overflow-hidden rounded-[24px] border border-black/10 dark:border-white/18 bg-white/90 dark:bg-[#1a1e28]/92 backdrop-blur-xl px-6 py-6 md:px-9 md:py-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_16px_36px_rgba(0,0,0,0.16)] will-change-transform select-none pointer-events-none ${className}`}
+      className={`relative flex h-[388px] md:h-[420px] w-full flex-col overflow-hidden rounded-[24px] border border-black/10 dark:border-white/18 bg-white/90 dark:bg-[#1a1e28]/92 backdrop-blur-xl px-6 py-6 md:px-9 md:py-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_16px_36px_rgba(0,0,0,0.16)] will-change-transform select-none pointer-events-none ${flatBorderClass} ${className}`}
       {...rest}
     >
       {cardInner}
