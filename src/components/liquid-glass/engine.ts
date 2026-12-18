@@ -2101,6 +2101,7 @@ function createEngine(): GlassEngine | null {
 
   const views = new Set<GlassView>()
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const coarse = window.matchMedia('(pointer: coarse)')
   let dead = false
 
   // Colour resolving: paint any CSS colour into a 1×1 canvas and read it back.
@@ -2661,7 +2662,13 @@ function createEngine(): GlassEngine | null {
       st.width = `${m.width}px`
       st.height = `${m.height}px`
     }
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const unit = m.unit
+    const r = m.refraction
+    // A painter that takes only `back` has no front layer: none is cleared or uploaded.
+    const fronted = !!r && r.paint.length > 1
+    // Views with a `front` layer (GlassLens tabs) draw text/icons inside the canvas,
+    // so preserve full 2x DPR for crisp labels; frosted background-only glass stays 1x on mobile.
+    const dpr = Math.min(window.devicePixelRatio || 1, coarse.matches && !fronted ? 1 : 2)
     const devW = Math.max(2, Math.round(m.width * dpr))
     const devH = Math.max(2, Math.round(m.height * dpr))
     if (v.canvas.width !== devW || v.canvas.height !== devH) {
@@ -2672,15 +2679,11 @@ function createEngine(): GlassEngine | null {
 
     // Nothing is asked of the GPU until this frame is known to differ from the one on the canvas:
     // the layers are painted here, on plain 2D canvases, and put into their textures at the end.
-    const unit = m.unit
-    const r = m.refraction
     /** The layers are the ones this view was last drawn with. */
     let fresh = true
     let p: Painted | undefined
     /** The layers painted on this frame, to upload. */
     let layers: Layers | undefined
-    // A painter that takes only `back` has no front layer: none is cleared or uploaded.
-    const fronted = !!r && r.paint.length > 1
     const skip = backSkipOf(m, dpr)
     /** What of the page's picture the glass reads (`refraction.part`): null = all of it. */
     const part = r?.part ? partOf(v, m, dpr, devW, devH, skip) : null
@@ -2733,7 +2736,7 @@ function createEngine(): GlassEngine | null {
     // (Unlit is a strength of 1e-4, never 0: the shadow is divided by it. A mirror that faint is
     // under a thousandth of a level on screen, and its picture was a walk of the page for nothing.)
     const clear = r ? clamp((1 - r.frost) / 0.4) : 0
-    const mirror = m.strength * Math.max(0, m.tune?.mirror ?? 1) * clear
+    const mirror = coarse.matches ? 0 : m.strength * Math.max(0, m.tune?.mirror ?? 1) * clear
     const f = mirror > 1e-3 ? m.reflection : undefined
     if (refresh && m.reflection && !f) {
       const idle = mirrored.get(v)
@@ -3372,6 +3375,21 @@ function createEngine(): GlassEngine | null {
     'pointerdown',
     (e) => {
       if (!LIGHT.on || e.button !== 0 || HANDED_ON.has(e)) return
+      // On touch devices, only track pointer light when pressing an interactive glass button/control;
+      // dragging non-button surfaces (e.g. a flashcard) must not wake and redraw every glass view on screen.
+      if (e.pointerType !== 'mouse') {
+        if (!(e.target instanceof Node)) return
+        let overButton = false
+        for (const v of views) {
+          if (v.button !== true) continue
+          const host = hostOf(v)
+          if (host && (v.pressArea ?? host).contains(e.target)) {
+            overButton = true
+            break
+          }
+        }
+        if (!overButton) return
+      }
       beam.x = e.clientX
       beam.y = e.clientY
       beam.over = e.target
