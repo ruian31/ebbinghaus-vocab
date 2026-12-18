@@ -1,10 +1,15 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { Sliders, Sparkles } from 'lucide-react';
+import { Sliders, Smartphone, Sparkles } from 'lucide-react';
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import { toast } from '@/components/liquid-glass/glass-toast';
-import type { IntervalPresetId, ThemeMode, UserSettings } from '../../types/vocab';
+import type {
+  IntervalPresetId,
+  MobileRatingLayout,
+  ThemeMode,
+  UserSettings,
+} from '../../types/vocab';
 import { INTERVAL_PRESETS, formatIntervalHours } from '../../lib/ebbinghaus';
 import { SPRING_SNAPPY } from '../../lib/motion';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
@@ -60,6 +65,88 @@ export function PlanSettingsCard({
     { id: 'dark', label: '深色' },
     { id: 'system', label: '跟随系统' },
   ];
+
+  const mobileLayoutOptions: Array<{
+    id: MobileRatingLayout;
+    label: string;
+    badge?: string;
+    desc: string;
+  }> = [
+    {
+      id: 'grid2x2',
+      label: '2×2 大网格',
+      badge: '推荐',
+      desc: '按钮宽度翻倍，高频项靠下更顺手',
+    },
+    {
+      id: 'tiered',
+      label: '主次分层',
+      desc: '放大「忘记 / 记得」，辅助项轻量置顶',
+    },
+    {
+      id: 'slider',
+      label: '单手滑动条',
+      desc: '按住左右滑动选档松手提交，也支持轻点',
+    },
+    {
+      id: 'row4',
+      label: '经典四列',
+      desc: '四项横向平铺，占用纵向空间最少',
+    },
+  ];
+
+  const currentMobileLayout: MobileRatingLayout = settings.mobileRatingLayout ?? 'grid2x2';
+  const currentMobileSticky = settings.mobileRatingSticky ?? true;
+
+  const renderLayoutPreview = (id: MobileRatingLayout) => {
+    if (id === 'grid2x2') {
+      return (
+        <div className="grid w-14 shrink-0 grid-cols-2 gap-1" aria-hidden="true">
+          <span className="h-2.5 rounded-[4px] bg-amber-400/75" />
+          <span className="h-2.5 rounded-[4px] bg-emerald-500/75" />
+          <span className="h-3 rounded-[4px] bg-rose-500/85" />
+          <span className="h-3 rounded-[4px] bg-blue-500/85" />
+        </div>
+      );
+    }
+    if (id === 'tiered') {
+      return (
+        <div className="w-14 shrink-0 space-y-1" aria-hidden="true">
+          <div className="grid grid-cols-2 gap-1">
+            <span className="h-2 rounded-[3px] bg-amber-400/70" />
+            <span className="h-2 rounded-[3px] bg-emerald-500/70" />
+          </div>
+          <div className="grid grid-cols-5 gap-1">
+            <span className="col-span-2 h-3.5 rounded-[4px] bg-rose-500/85" />
+            <span className="col-span-3 h-3.5 rounded-[4px] bg-blue-500/85" />
+          </div>
+        </div>
+      );
+    }
+    if (id === 'slider') {
+      return (
+        <div
+          className="flex h-6 w-14 shrink-0 items-center rounded-md border border-[var(--border-strong)] bg-[var(--bg-surface)] px-0.5"
+          aria-hidden="true"
+        >
+          <div className="grid h-4 w-full grid-cols-4 items-center gap-0.5">
+            <span className="mx-auto h-1.5 w-1.5 rounded-full bg-rose-500/80" />
+            <span className="mx-auto h-1.5 w-1.5 rounded-full bg-amber-500/80" />
+            <span className="h-3.5 w-full rounded-[4px] bg-blue-500/90" />
+            <span className="mx-auto h-1.5 w-1.5 rounded-full bg-emerald-500/80" />
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="grid w-14 shrink-0 grid-cols-4 gap-0.5" aria-hidden="true">
+        <span className="h-4 rounded-[3px] bg-rose-500/80" />
+        <span className="h-4 rounded-[3px] bg-amber-400/80" />
+        <span className="h-4 rounded-[3px] bg-blue-500/85" />
+        <span className="h-4 rounded-[3px] bg-emerald-500/80" />
+      </div>
+    );
+  };
 
   return (
     <section
@@ -166,6 +253,68 @@ export function PlanSettingsCard({
             void onUpdate({ liquidGlass: checked });
           }}
         />
+      </div>
+
+      {/* Mobile Rating Controls Layout & Sticky Dock */}
+      <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
+        <div>
+          <div className="flex items-center gap-1.5 text-[13.5px] font-medium text-[var(--text-primary)]">
+            <Smartphone className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+            <span>手机端评分按钮样式</span>
+          </div>
+          <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+            按单手握持习惯选择评分按钮排布（桌面端始终保持四列横排与快捷键提示）
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {mobileLayoutOptions.map((opt) => {
+            const active = currentMobileLayout === opt.id;
+            return (
+              <motion.button
+                key={opt.id}
+                type="button"
+                whileTap={{ scale: 0.985 }}
+                onClick={() => void onUpdate({ mobileRatingLayout: opt.id })}
+                className={`flex items-center gap-3 rounded-xl border p-2.5 text-left transition-colors cursor-pointer ${
+                  active
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 hover:border-[var(--border-strong)]'
+                }`}
+              >
+                {renderLayoutPreview(opt.id)}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-primary)]">
+                    <span>{opt.label}</span>
+                    {opt.badge && (
+                      <span className="rounded-md bg-[var(--accent)]/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[var(--accent)]">
+                        {opt.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-[var(--text-muted)] line-clamp-1">
+                    {opt.desc}
+                  </div>
+                </div>
+              </motion.button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center justify-between gap-4 pt-1">
+          <div className="min-w-0">
+            <div className="text-[13px] font-medium text-[var(--text-primary)]">
+              底部吸底固定（拇指热区）
+            </div>
+            <p className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
+              固定贴合在底部导航栏上方，卡片释义或助记展开时按钮位置不跳动
+            </p>
+          </div>
+          <Switch
+            checked={currentMobileSticky}
+            onChange={(checked) => void onUpdate({ mobileRatingSticky: checked })}
+          />
+        </div>
       </div>
 
       {/* Adaptive Ebbinghaus Interval Presets & Custom */}
