@@ -854,7 +854,7 @@ export function FlashcardDeck({
                 style={{
                   zIndex: LAYER_STYLE[0].z,
                   transform: frontTransform,
-                  touchAction: 'none',
+                  touchAction: 'pan-y',
                   transition: isFrontDragged
                     ? 'none'
                     : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease, border-color 150ms ease, box-shadow 150ms ease',
