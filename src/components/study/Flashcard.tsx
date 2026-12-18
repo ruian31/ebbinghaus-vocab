@@ -480,8 +480,8 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         )}
         <GlassCard
           live={false}
-          tint={interactive ? (dragging ? 0.56 : 0.68) : 0.72}
-          blur={interactive ? (dragging ? 5 : 7) : 8}
+          tint={0.68}
+          blur={7}
           optics={glassBorderOptics}
           className={`relative flex h-full w-full flex-col rounded-[24px] px-6 py-6 md:px-9 md:py-8 ${glassFallbackBorderClass}`}
         >
@@ -511,10 +511,32 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
       style={style}
       aria-hidden={true}
       data-glass-skip={skipGlassBackdrop ? '' : undefined}
-      className={`relative flex h-[388px] md:h-[420px] w-full flex-col overflow-hidden rounded-[24px] border border-black/10 dark:border-white/18 bg-white/90 dark:bg-[#1a1e28]/92 backdrop-blur-xl px-6 py-6 md:px-9 md:py-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_16px_36px_rgba(0,0,0,0.16)] will-change-transform select-none pointer-events-none ${flatBorderClass} ${className}`}
+      className={`relative flex h-[388px] md:h-[420px] w-full flex-col rounded-[24px] border border-black/8 dark:border-white/30 bg-white/86 dark:bg-[#282828]/88 px-6 py-6 md:px-9 md:py-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.20),0_16px_36px_rgba(0,0,0,0.14)] will-change-transform select-none pointer-events-none ${flatBorderClass} ${className}`}
       {...rest}
     >
-      {cardInner}
+      {activeGlowTone && (
+        <>
+          <span
+            aria-hidden="true"
+            data-glass-skip=""
+            style={{ opacity: glowOpacity }}
+            className={`pointer-events-none absolute -inset-[1px] z-0 rounded-[24px] ${glowTransitionClass} ${OUTER_GLOW_CLASS[activeGlowTone]}`}
+          />
+          <span
+            aria-hidden="true"
+            data-glass-skip=""
+            style={{ opacity: glowOpacity }}
+            className={`pointer-events-none absolute inset-0 z-0 rounded-[23px] ${glowTransitionClass} ${INNER_GLOW_CLASS[activeGlowTone]}`}
+          />
+        </>
+      )}
+      <div
+        className={`relative z-10 flex h-full w-full flex-col transition-opacity duration-200 ${
+          hideContent ? 'opacity-0' : 'opacity-100'
+        }`}
+      >
+        {cardInner}
+      </div>
     </div>
   );
 });

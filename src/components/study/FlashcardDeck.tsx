@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { GlassLayer } from '@/components/liquid-glass';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import type { AccentType, ReviewRating, ShortcutMap, WordItem } from '../../types/vocab';
 import { willRatingRequeue } from '../../lib/ebbinghaus';
@@ -324,7 +323,7 @@ function OutgoingCardLayer({
         accent={accent}
         shortcuts={shortcuts}
         interactive={false}
-        useGlass={true}
+        useGlass={false}
         borderTone={tone}
         borderEmphasis="active"
         borderIntensity={1}
@@ -778,11 +777,11 @@ export function FlashcardDeck({
   const dragPillToneClass = glass
     ? pillDisplay.tone === 'left'
       ? pillDisplay.ready
-        ? 'bg-rose-500 text-white'
-        : 'text-rose-600 dark:text-rose-300'
+        ? 'border-rose-400/70 bg-rose-500/92 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.34),0_8px_22px_rgba(244,63,94,0.32)]'
+        : 'border-rose-500/35 bg-white/76 text-rose-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_8px_20px_rgba(0,0,0,0.08)] dark:border-rose-400/40 dark:bg-[#282828]/80 dark:text-rose-300 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_10px_24px_rgba(0,0,0,0.28)]'
       : pillDisplay.ready
-      ? 'bg-blue-600 text-white'
-      : 'text-blue-600 dark:text-blue-300'
+      ? 'border-blue-400/70 bg-blue-600/92 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.34),0_8px_22px_rgba(37,99,235,0.32)]'
+      : 'border-blue-500/35 bg-white/76 text-blue-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_8px_20px_rgba(0,0,0,0.08)] dark:border-blue-400/40 dark:bg-[#282828]/80 dark:text-blue-300 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_10px_24px_rgba(0,0,0,0.28)]'
     : pillDisplay.tone === 'left'
     ? pillDisplay.ready
       ? 'border-rose-500 bg-rose-500 text-white shadow-md shadow-rose-500/20 dark:border-rose-400 dark:bg-rose-500 dark:text-white'
@@ -799,41 +798,20 @@ export function FlashcardDeck({
 
   return (
     <div className="relative w-full pb-10">
-      {/* Live Drag Status Pill */}
-      {glass ? (
-        <div
-          aria-hidden="true"
-          data-glass-host=""
-          style={{
-            opacity: showDragPill ? Math.min(1, drag.progress * 1.25) : 0,
-            transform: `translate3d(calc(-50% + ${dragPillOffsetX.toFixed(1)}px), ${
-              showDragPill ? 0 : 6
-            }px, 0) scale(${showDragPill ? (dragReady ? 1.04 : 0.96 + drag.progress * 0.04) : 0.92})`,
-          }}
-          className={`pointer-events-none absolute -top-12 md:-top-13 left-1/2 z-50 inline-flex h-8 items-center whitespace-nowrap rounded-full px-4 text-[12.5px] font-semibold tracking-wide transition-[opacity,transform] duration-100 ${dragPillToneClass}`}
-        >
-          <GlassLayer
-            material={pillDisplay.ready ? 'tinted' : 'clear'}
-            swell={false}
-            pull={false}
-            live={showDragPill}
-          />
-          <span className="relative z-10 text-trim">{pillDisplay.text}</span>
-        </div>
-      ) : (
-        <div
-          aria-hidden="true"
-          style={{
-            opacity: showDragPill ? Math.min(1, drag.progress * 1.25) : 0,
-            transform: `translate3d(calc(-50% + ${dragPillOffsetX.toFixed(1)}px), ${
-              showDragPill ? 0 : 6
-            }px, 0) scale(${showDragPill ? (dragReady ? 1.04 : 0.96 + drag.progress * 0.04) : 0.92})`,
-          }}
-          className={`pointer-events-none absolute -top-11 md:-top-12 left-1/2 z-50 inline-flex items-center whitespace-nowrap rounded-full border px-3.5 py-1 text-[12.5px] font-semibold tracking-wide backdrop-blur-md transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-100 ${dragPillToneClass}`}
-        >
-          <span className="text-trim">{pillDisplay.text}</span>
-        </div>
-      )}
+      {/* Live Drag Status Pill (GPU-composited frosted pill, zero WebGL rebuild during drag) */}
+      <div
+        aria-hidden="true"
+        data-glass-skip=""
+        style={{
+          opacity: showDragPill ? Math.min(1, drag.progress * 1.25) : 0,
+          transform: `translate3d(calc(-50% + ${dragPillOffsetX.toFixed(1)}px), ${
+            showDragPill ? 0 : 6
+          }px, 0) scale(${showDragPill ? (dragReady ? 1.04 : 0.96 + drag.progress * 0.04) : 0.92})`,
+        }}
+        className={`pointer-events-none absolute -top-11 md:-top-12 left-1/2 z-50 inline-flex h-8 items-center whitespace-nowrap rounded-full border px-4 text-[12.5px] font-semibold tracking-wide backdrop-blur-md transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-100 will-change-transform ${dragPillToneClass}`}
+      >
+        <span className="text-trim">{pillDisplay.text}</span>
+      </div>
 
       {/* Stacked Card Deck Slot */}
       <div
@@ -906,8 +884,8 @@ export function FlashcardDeck({
               accent={accent}
               shortcuts={shortcuts}
               interactive={false}
-              useGlass={true}
-              skipGlassBackdrop={!(drag.active && layerIdx === 1)}
+              useGlass={false}
+              skipGlassBackdrop={true}
               dimBody={true}
               hideContent={layerIdx >= 2}
               style={{
