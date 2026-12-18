@@ -507,14 +507,54 @@ export function FlashcardDeck({
     );
   }, []);
 
+  // Suppress synthetic click on drag-passthrough children (e.g. MnemonicBox) right after a horizontal swipe
+  const suppressClickRef = useRef(false);
+  const suppressClickTimerRef = useRef<number | null>(null);
+
+  const armClickSuppression = useCallback(() => {
+    suppressClickRef.current = true;
+    if (suppressClickTimerRef.current !== null) {
+      window.clearTimeout(suppressClickTimerRef.current);
+    }
+    suppressClickTimerRef.current = window.setTimeout(() => {
+      suppressClickRef.current = false;
+      suppressClickTimerRef.current = null;
+    }, 320);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (suppressClickTimerRef.current !== null) {
+        window.clearTimeout(suppressClickTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleFrontClickCapture = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (!suppressClickRef.current) return;
+    suppressClickRef.current = false;
+    if (suppressClickTimerRef.current !== null) {
+      window.clearTimeout(suppressClickTimerRef.current);
+      suppressClickTimerRef.current = null;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (!frontWord || !frontCardKey) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (!e.isPrimary) return;
 
-      // Never hijack clicks on inner interactive controls (accent/speak/mnemonic buttons)
+      // Never hijack clicks on inner interactive controls (accent/speak buttons, inputs),
+      // while allowing swipes that start on drag-passthrough surfaces such as MnemonicBox.
       const target = e.target as HTMLElement | null;
-      if (target?.closest('button, a, input, textarea, [data-no-drag="true"]')) {
+      if (
+        target?.closest(
+          'button:not([data-drag-passthrough="true"]), a, input, textarea, [data-no-drag="true"]'
+        )
+      ) {
         return;
       }
 
@@ -548,8 +588,8 @@ export function FlashcardDeck({
       if (g.axisLock === 'none') {
         const dist = Math.hypot(rawDx, rawDy);
         if (dist < 7) return;
-        // Let vertical scrolling inside revealed card proceed natively
-        if (Math.abs(rawDy) > Math.abs(rawDx) * 1.1) {
+        // Ignore clearly vertical gestures while tolerating natural diagonal mobile thumb swipes
+        if (Math.abs(rawDy) > Math.abs(rawDx) * 1.45) {
           g.axisLock = 'y';
           return;
         }
@@ -626,7 +666,9 @@ export function FlashcardDeck({
       }
 
       const wasHorizontal = g.axisLock === 'x';
+      const wasVertical = g.axisLock === 'y';
       const wasTap = !cancelled && g.axisLock === 'none' && !g.moved;
+      const wasMoved = g.moved;
       const finalDx = g.dx;
       const finalDy = g.dy;
       const finalRot = g.rot;
@@ -637,6 +679,10 @@ export function FlashcardDeck({
       g.axisLock = 'none';
       g.captured = false;
       g.moved = false;
+
+      if (wasMoved || wasVertical) {
+        armClickSuppression();
+      }
 
       if (wasTap) {
         if (!revealed) {
@@ -686,7 +732,7 @@ export function FlashcardDeck({
         setDrag(IDLE_DRAG);
       }
     },
-    [revealed, onReveal, onRate]
+    [revealed, onReveal, onRate, armClickSuppression]
   );
 
   // Derive active front card visual feedback (drag takes priority over button hover)
@@ -816,6 +862,7 @@ export function FlashcardDeck({
                 borderTone={frontBorderTone}
                 borderEmphasis={frontBorderEmphasis}
                 borderIntensity={frontBorderIntensity}
+                onClickCapture={handleFrontClickCapture}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={(e) => finishPointer(e, false)}
@@ -829,7 +876,7 @@ export function FlashcardDeck({
                 style={{
                   zIndex: LAYER_STYLE[0].z,
                   transform: frontTransform,
-                  touchAction: 'pan-y',
+                  touchAction: 'none',
                   transition: isFrontDragged
                     ? 'none'
                     : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease, border-color 150ms ease, box-shadow 150ms ease',

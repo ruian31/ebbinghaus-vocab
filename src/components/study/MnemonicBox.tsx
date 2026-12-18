@@ -37,6 +37,7 @@ export function MnemonicBox({
       {list.length > 0 ? (
         <motion.button
           type="button"
+          data-drag-passthrough="true"
           whileTap={{ scale: 0.99 }}
           onClick={() => setOpen(true)}
           className={
@@ -71,6 +72,7 @@ export function MnemonicBox({
         <GlassButton
           size="sm"
           material="clear"
+          data-drag-passthrough="true"
           icon={<Lightbulb className="text-amber-500" />}
           iconPosition="start"
           onClick={() => setOpen(true)}
@@ -80,6 +82,7 @@ export function MnemonicBox({
       ) : (
         <motion.button
           type="button"
+          data-drag-passthrough="true"
           whileTap={{ scale: 0.97 }}
           onClick={() => setOpen(true)}
           className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed border-[var(--border-strong)] px-3 text-[12px] leading-none text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"

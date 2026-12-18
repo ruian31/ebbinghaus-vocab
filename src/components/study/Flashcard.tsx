@@ -364,8 +364,8 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
       {/* Meaning, Example & Multi-Mnemonic Selector (Fixed-Height Region -> Zero RatingBar Jump) */}
       <div
         className={`flex flex-1 min-h-0 flex-col justify-center overflow-y-auto pr-0.5 transition-opacity duration-200 ${
-          dimBody ? 'opacity-25' : 'opacity-100'
-        }`}
+          interactive ? 'touch-none' : ''
+        } ${dimBody ? 'opacity-25' : 'opacity-100'}`}
       >
         <AnimatePresence mode="wait" initial={false}>
           {revealed ? (
@@ -479,7 +479,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
           />
         )}
         <GlassCard
-          live={interactive && dragging}
+          live={false}
           tint={interactive ? (dragging ? 0.56 : 0.68) : 0.72}
           blur={interactive ? (dragging ? 5 : 7) : 8}
           optics={glassBorderOptics}
