@@ -12,6 +12,8 @@ export type SupabaseAuthMode = 'account' | 'passphrase';
 
 export type IntervalPresetId = 'standard' | 'relaxed' | 'intensive' | 'custom';
 
+export type MobileRatingLayout = 'row4' | 'grid2x2' | 'tiered' | 'slider';
+
 export type TabKey = 'study' | 'vocab' | 'stats' | 'settings';
 
 export type SettingsSection = 'plan' | 'shortcuts' | 'sync';
@@ -99,6 +101,10 @@ export interface UserSettings {
   theme: ThemeMode;
   /** 是否开启 WebGL2 液态玻璃动效（默认开启，关闭可切换为轻量模式提升低配设备流畅度） */
   liquidGlass: boolean;
+  /** 手机端评分按钮布局：row4=经典四列, grid2x2=2×2大网格, tiered=主次分层, slider=单手滑动条 */
+  mobileRatingLayout: MobileRatingLayout;
+  /** 手机端评分栏是否吸底固定在底部导航栏上方 */
+  mobileRatingSticky: boolean;
   intervalPreset: IntervalPresetId;
   /** 跨天基准艾宾浩斯间隔序列 (单位: 小时) */
   intervalsHours: number[];

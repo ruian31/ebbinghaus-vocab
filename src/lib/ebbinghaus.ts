@@ -119,6 +119,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   autoSpeak: false,
   theme: 'light',
   liquidGlass: true,
+  mobileRatingLayout: 'grid2x2',
+  mobileRatingSticky: true,
   intervalPreset: 'standard',
   intervalsHours: [...INTERVAL_PRESETS.standard.hours],
   activeBookId: 'starter-core',

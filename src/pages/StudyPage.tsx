@@ -8,6 +8,7 @@ import type { ReviewRating, UserSettings } from '../types/vocab';
 import { previewNextInterval } from '../lib/ebbinghaus';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../lib/shortcuts';
 import { speakWord } from '../lib/speech';
+import { useIsMobile } from '../hooks/useIsMobile';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import type { useStudySession } from '../hooks/useStudySession';
 import { FlashcardDeck } from '../components/study/FlashcardDeck';
@@ -66,6 +67,7 @@ export function StudyPage({
   } = session;
 
   const glass = useLiquidGlassEnabled();
+  const isMobile = useIsMobile();
   const [hoveredRating, setHoveredRating] = useState<ReviewRating | null>(null);
 
   useEffect(() => {
@@ -125,6 +127,10 @@ export function StudyPage({
       ? previewNextInterval(currentWord, settings.intervalsHours)
       : `第 ${currentWord.stage} 阶段 · ${previewNextInterval(currentWord, settings.intervalsHours)}`
     : '今日计划已完成';
+
+  const mobileLayout = settings.mobileRatingLayout ?? 'grid2x2';
+  const mobileSticky = settings.mobileRatingSticky ?? true;
+  const useStickyMobileDock = isMobile && mobileSticky && !loading && Boolean(currentWord);
 
   return (
     <div className="flex h-full flex-col">
@@ -223,7 +229,16 @@ export function StudyPage({
       )}
 
       {/* Main Centered Study Stage */}
-      <div className="relative flex flex-1 flex-col items-center justify-center overflow-y-auto overflow-x-clip px-4 py-5 md:px-8 md:py-10">
+      <div
+        className={`relative flex flex-1 min-h-0 flex-col items-center overflow-y-auto overflow-x-clip px-4 md:px-8 md:py-10 ${
+          useStickyMobileDock ? 'py-4' : 'justify-center py-5'
+        }`}
+      >
+        <div
+          className={`flex w-full max-w-[580px] flex-col items-center ${
+            useStickyMobileDock ? 'my-auto' : ''
+          }`}
+        >
         {/* Mobile Active Book Quick Switch + Undo Pills */}
         {glass ? (
           <div className="md:hidden mb-4 flex items-center justify-center gap-2.5 max-w-full">
@@ -327,13 +342,17 @@ export function StudyPage({
                 onEditMnemonicAt={handleEditMnemonicAt}
               />
 
-              <RatingBar
-                revealed={revealed}
-                shortcuts={settings.shortcuts}
-                onReveal={handleReveal}
-                onRate={handleRate}
-                onHoverRating={setHoveredRating}
-              />
+              {!useStickyMobileDock && (
+                <RatingBar
+                  revealed={revealed}
+                  shortcuts={settings.shortcuts}
+                  mobileLayout={mobileLayout}
+                  mobileSticky={false}
+                  onReveal={handleReveal}
+                  onRate={handleRate}
+                  onHoverRating={setHoveredRating}
+                />
+              )}
             </>
           ) : (
             <SessionComplete
@@ -350,7 +369,31 @@ export function StudyPage({
             />
           )}
         </div>
+        </div>
       </div>
+
+      {/* Mobile Sticky Bottom Rating Dock */}
+      {useStickyMobileDock && (
+        <div
+          className={`shrink-0 border-t border-[var(--border-subtle)] px-4 pt-2.5 pb-3 ${
+            glass
+              ? 'bg-[var(--bg-surface)]/72 backdrop-blur-xl'
+              : 'bg-[var(--bg-surface)]/95 backdrop-blur-md'
+          }`}
+        >
+          <div className="mx-auto w-full max-w-[580px]">
+            <RatingBar
+              revealed={revealed}
+              shortcuts={settings.shortcuts}
+              mobileLayout={mobileLayout}
+              mobileSticky={true}
+              onReveal={handleReveal}
+              onRate={handleRate}
+              onHoverRating={setHoveredRating}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
