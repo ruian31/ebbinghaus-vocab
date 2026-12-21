@@ -1,5 +1,4 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { Layers, Sparkles } from 'lucide-react';
 
 export interface GlassModeTransitionState {
   /** Target mode: true = enabling Liquid Glass, false = switching to classic mode */
@@ -53,13 +52,26 @@ export function GlassModeTransitionOverlay({
             initial={{ scale: 0.92, opacity: 0.6 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="flex h-[52px] w-[52px] items-center justify-center rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 text-[var(--accent)] shadow-[var(--card-shadow)] backdrop-blur-md"
+            className="flex h-[52px] w-[52px] items-center justify-center overflow-hidden rounded-[14px] shadow-[var(--card-shadow)]"
           >
-            {transition.target ? (
-              <Sparkles className="h-6 w-6 animate-pulse" strokeWidth={1.9} />
-            ) : (
-              <Layers className="h-6 w-6" strokeWidth={1.9} />
-            )}
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 128 128"
+              aria-hidden="true"
+              className="h-full w-full"
+            >
+              <rect width="128" height="128" fill="#2563EB" />
+              <path
+                d="M24 38 C36 86, 52 94, 62 50 C70 84, 86 88, 104 58"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="10"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx="62" cy="50" r="6" fill="#93C5FD" />
+              <circle cx="104" cy="58" r="6" fill="#86EFAC" />
+            </svg>
           </motion.div>
 
           <div className="flex flex-col items-center gap-2.5">

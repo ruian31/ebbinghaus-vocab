@@ -361,13 +361,14 @@ export function PlanSettingsCard({
               onValueChange={setCustomInput}
               clearLabel="清空复习间隔"
               placeholder="例如：12h, 1d, 2d, 4d, 7d, 15d, 30d"
-              className="flex-1 w-full"
+              className="min-w-0 flex-1"
               inputClassName="font-mono text-[13px]"
             />
             <GlassButton
               size="md"
               material="clear"
               onClick={() => void handleSaveCustomIntervals()}
+              className="shrink-0"
             >
               {intervalSaved ? '已应用' : '自定义应用'}
             </GlassButton>
@@ -378,13 +379,13 @@ export function PlanSettingsCard({
               value={customInput}
               onChange={(e) => setCustomInput(e.target.value)}
               placeholder="例如：12h, 1d, 2d, 4d, 7d, 15d, 30d"
-              className="flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] font-mono outline-none focus:border-[var(--accent)] transition-colors"
+              className="min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] font-mono outline-none focus:border-[var(--accent)] transition-colors"
             />
             <motion.button
               type="button"
               whileTap={{ scale: 0.96 }}
               onClick={() => void handleSaveCustomIntervals()}
-              className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-primary)] hover:opacity-90 cursor-pointer"
+              className="shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-primary)] hover:opacity-90 cursor-pointer"
             >
               {intervalSaved ? '已应用' : '自定义应用'}
             </motion.button>

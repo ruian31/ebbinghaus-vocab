@@ -263,7 +263,7 @@ export function MnemonicPickerModal({
               }}
               clearLabel="清空输入"
               placeholder="新增一条自己的词根、谐音或画面联想助记..."
-              className="min-w-0 flex-1 w-full"
+              className="min-w-0 flex-1"
             />
             <GlassButton
               size="md"
@@ -272,7 +272,7 @@ export function MnemonicPickerModal({
               iconPosition="start"
               disabled={!newText.trim()}
               onClick={() => void handleAdd()}
-              className="bg-blue-600 text-white"
+              className="shrink-0 bg-blue-600 text-white"
             >
               添加
             </GlassButton>

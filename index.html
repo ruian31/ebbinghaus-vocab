@@ -53,20 +53,15 @@
       .boot-splash-icon {
         width: 52px;
         height: 52px;
-        border-radius: 16px;
-        border: 1px solid #e9ecf1;
-        background: rgba(255, 255, 255, 0.85);
+        border-radius: 14px;
+        overflow: hidden;
         box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
         display: flex;
         align-items: center;
         justify-content: center;
-        color: #2563eb;
       }
       html.dark .boot-splash-icon {
-        border-color: #232938;
-        background: rgba(22, 26, 35, 0.85);
         box-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.28);
-        color: #3b82f6;
       }
       .boot-splash-title {
         font-size: 15.5px;
@@ -125,9 +120,11 @@
   <body>
     <div id="app-boot-splash" class="boot-splash" data-glass-skip="" role="status" aria-live="polite" aria-label="正在加载应用">
       <div class="boot-splash-icon">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 7v14" />
-          <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="52" height="52" aria-hidden="true">
+          <rect width="128" height="128" fill="#2563EB" />
+          <path d="M24 38 C36 86, 52 94, 62 50 C70 84, 86 88, 104 58" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="62" cy="50" r="6" fill="#93C5FD" />
+          <circle cx="104" cy="58" r="6" fill="#86EFAC" />
         </svg>
       </div>
       <div style="display:flex;flex-direction:column;align-items:center;gap:10px;">

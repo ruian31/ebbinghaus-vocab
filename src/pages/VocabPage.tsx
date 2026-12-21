@@ -233,7 +233,7 @@ export function VocabPage({
             start={<Search />}
             clearLabel="清空搜索"
             placeholder="搜索当前词书中的英文单词或中文释义..."
-            className="w-full flex-1"
+            className="w-full sm:w-auto sm:min-w-0 sm:flex-1"
           />
           <GlassTabs
             aria-label="单词状态筛选"

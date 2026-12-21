@@ -669,8 +669,8 @@ export function GlassToast({ children, icon, className = '', ...rest }: GlassToa
     >
       {/* The glass layer must be the host's first child. */}
       <GlassLayer material="clear" tint={glass.tint} blur={glass.blur} swell={false} slack={SLACK} optics={glass.optics} />
-      {/* A soft shadow under the glass: the toast stands off the page. An outer box-shadow never paints inside its own box. */}
-      <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[0_10px_30px_rgb(0_0_0/0.1)]" style={{ zIndex: -2 }} />
+      {/* A crisp elevation shadow & hairline ring under the glass so the toast stands out clearly against white or dark cards. */}
+      <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-black/12 shadow-[0_14px_36px_-6px_rgb(15_23_42/0.26),0_4px_12px_-2px_rgb(15_23_42/0.12)] dark:ring-white/20 dark:shadow-[0_16px_40px_-6px_rgb(0_0_0/0.62),0_4px_14px_-2px_rgb(0_0_0/0.4)]" style={{ zIndex: -2 }} />
       {/* What the toast says. It is cut to the toast's height: a toast behind the newest is as tall as the newest, and says nothing until the pile is opened into a list. (It goes quiet a moment late: by then the newer toast has come up over it.) As the toast goes it blurs away, and the blur begins a fifth of the way in: one that grew from nothing would be under a pixel on its first frame, which WebKit draws badly on an element that is also cut. */}
       <div
         ref={inner}
@@ -746,27 +746,27 @@ function ToastCorner() {
 /** The icon of the toast's type: only the one that matches `data-type` shows. A plain toast has none. */
 function TypeIcon() {
   const show = 'hidden size-5 shrink-0'
-  const stroke = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
+  const stroke = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
   return (
     <>
-      <svg {...stroke} className={`${show} group-data-[type=success]/toast:block`}>
-        <circle cx="12" cy="12" r="9" opacity="0.35" />
+      <svg {...stroke} className={`${show} text-emerald-600 dark:text-emerald-400 group-data-[type=success]/toast:block`}>
+        <circle cx="12" cy="12" r="9.5" fill="currentColor" fillOpacity="0.14" strokeOpacity="0.55" />
         <path data-glass-draw="" d="M8 12.5l2.75 2.75L16 9.5" />
       </svg>
-      <svg {...stroke} className={`${show} group-data-[type=info]/toast:block`}>
-        <circle cx="12" cy="12" r="9" opacity="0.35" />
+      <svg {...stroke} className={`${show} text-blue-600 dark:text-blue-400 group-data-[type=info]/toast:block`}>
+        <circle cx="12" cy="12" r="9.5" fill="currentColor" fillOpacity="0.14" strokeOpacity="0.55" />
         <path d="M12 11v5.5M12 7.75v.01" />
       </svg>
-      <svg {...stroke} className={`${show} group-data-[type=warning]/toast:block`}>
-        <path d="M12 4.5l8.5 14.5h-17z" opacity="0.35" />
+      <svg {...stroke} className={`${show} text-amber-600 dark:text-amber-400 group-data-[type=warning]/toast:block`}>
+        <path d="M12 4.5l8.5 14.5h-17z" fill="currentColor" fillOpacity="0.14" strokeOpacity="0.6" />
         <path d="M12 10.5v3.75M12 16.9v.01" />
       </svg>
-      <svg {...stroke} className={`${show} group-data-[type=error]/toast:block`}>
-        <circle cx="12" cy="12" r="9" opacity="0.35" />
+      <svg {...stroke} className={`${show} text-rose-600 dark:text-rose-400 group-data-[type=error]/toast:block`}>
+        <circle cx="12" cy="12" r="9.5" fill="currentColor" fillOpacity="0.14" strokeOpacity="0.55" />
         <path d="M9 9l6 6M15 9l-6 6" />
       </svg>
-      <svg {...stroke} data-glass-spin="" className={`${show} group-data-[type=loading]/toast:block`}>
-        <circle cx="12" cy="12" r="9" opacity="0.2" />
+      <svg {...stroke} data-glass-spin="" className={`${show} text-blue-600 dark:text-blue-400 group-data-[type=loading]/toast:block`}>
+        <circle cx="12" cy="12" r="9" opacity="0.25" />
         <path d="M21 12a9 9 0 0 0-9-9" />
       </svg>
     </>

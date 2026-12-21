@@ -244,14 +244,16 @@ export function GlassInput({
     }
   }, [shake])
 
-  // Your width, or 18rem.
-  const width = /(^|\s)!?(w-|max-w-full)/.test(className) ? '' : 'w-72 max-w-full'
+  // Your width, or 18rem. When placed in a flex row with `flex-1`/`flex-auto`, allow shrinking below intrinsic width.
+  const isFlexFill = /(^|\s)(flex-1|flex-auto|shrink(?!-0))/.test(className)
+  const width = /(^|\s)!?(w-|max-w-full)/.test(className) || isFlexFill ? '' : 'w-72 max-w-full'
+  const flexBehavior = isFlexFill ? 'min-w-0' : 'shrink-0'
   return (
     <InputGroup
       ref={host}
       data-glass-host=""
       style={{ height: s.h, paddingLeft: s.pad, paddingRight: s.pad }}
-      className={`group/glass relative inline-flex shrink-0 cursor-text items-center gap-2 rounded-full has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-40 ${s.text} ${s.icon} ${width} ${fallback[material]} ${className}`}
+      className={`group/glass relative inline-flex ${flexBehavior} cursor-text items-center gap-2 rounded-full has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-40 ${s.text} ${s.icon} ${width} ${fallback[material]} ${className}`}
     >
       {/* The glass layer must be the host's first child. Still under the pointer, as a field is. */}
       <GlassLayer material={material} tint={tint} blur={blur} swell={false} droplet={clearable ? (out ? 'apart' : 'merged') : 'none'} optics={glass} />
