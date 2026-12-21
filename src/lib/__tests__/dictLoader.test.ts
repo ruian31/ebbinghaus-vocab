@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest';
+import type { DictBookMeta } from '../../types/vocab';
+import {
+  STARTER_BOOK_ID,
+  mergeDictCatalogs,
+  resolveRemoteDictBaseUrl,
+} from '../dictLoader';
+
+const BUNDLED_BOOKS: DictBookMeta[] = [
+  {
+    id: 'cet4-core',
+    name: '四级核心词',
+    category: '大学四六级',
+    description: '本地内置版',
+    count: 1000,
+    file: '/dicts/cet4-core.json',
+    version: 'aaaa1111bbbb',
+  },
+  {
+    id: 'ielts-core',
+    name: '雅思核心词',
+    category: '出国留学',
+    description: '本地内置版',
+    count: 2000,
+    file: '/dicts/ielts-core.json',
+    version: 'cccc2222dddd',
+  },
+];
+
+describe('dictLoader hybrid catalog merging', () => {
+  it('detects newly published remote-only books and updated book versions', () => {
+    const remote: DictBookMeta[] = [
+      {
+        id: 'cet4-core',
+        name: '四级核心词（2026精校版）',
+        category: '大学四六级',
+        description: '补充例句与助记',
+        count: 1020,
+        file: '/dicts/cet4-core.json',
+        version: 'ffff9999eeee',
+      },
+      {
+        id: 'ielts-core',
+        name: '雅思核心词',
+        category: '出国留学',
+        description: '本地内置版',
+        count: 2000,
+        file: '/dicts/ielts-core.json',
+        version: 'cccc2222dddd',
+      },
+      {
+        id: 'ai-vocab',
+        name: 'AI 工程高频词',
+        category: '专项拓展',
+        description: 'Cloudflare 新增词书',
+        count: 450,
+        file: '/dicts/ai-vocab.json',
+        version: '1234abcd5678',
+      },
+    ];
+
+    const result = mergeDictCatalogs(BUNDLED_BOOKS, remote);
+
+    expect(result.catalog[0].id).toBe(STARTER_BOOK_ID);
+    expect(result.updatedBookIds).toEqual(['cet4-core']);
+    expect(result.addedBookIds).toEqual(['ai-vocab']);
+
+    const cet4 = result.catalog.find((b) => b.id === 'cet4-core');
+    expect(cet4?.hasRemoteUpdate).toBe(true);
+    expect(cet4?.remoteOnly).toBe(false);
+    expect(cet4?.version).toBe('ffff9999eeee');
+    expect(cet4?.name).toBe('四级核心词（2026精校版）');
+
+    const ielts = result.catalog.find((b) => b.id === 'ielts-core');
+    expect(ielts?.hasRemoteUpdate).toBe(false);
+    expect(ielts?.remoteOnly).toBe(false);
+
+    const aiBook = result.catalog.find((b) => b.id === 'ai-vocab');
+    expect(aiBook?.remoteOnly).toBe(true);
+    expect(aiBook?.hasRemoteUpdate).toBe(true);
+  });
+
+  it('gracefully preserves bundled catalog when remote list is empty (offline fallback)', () => {
+    const result = mergeDictCatalogs(BUNDLED_BOOKS, []);
+    expect(result.addedBookIds).toEqual([]);
+    expect(result.updatedBookIds).toEqual([]);
+    expect(result.catalog.map((b) => b.id)).toEqual([
+      STARTER_BOOK_ID,
+      'cet4-core',
+      'ielts-core',
+    ]);
+  });
+
+  it('detects remote update by count even if remote index does not carry version yet', () => {
+    const remoteWithoutVersion: DictBookMeta[] = [
+      {
+        id: 'cet4-core',
+        name: '四级核心词',
+        category: '大学四六级',
+        description: '远端增补',
+        count: 1050,
+        file: '/dicts/cet4-core.json',
+      },
+    ];
+
+    const result = mergeDictCatalogs(BUNDLED_BOOKS, remoteWithoutVersion);
+    expect(result.updatedBookIds).toEqual(['cet4-core']);
+    const cet4 = result.catalog.find((b) => b.id === 'cet4-core');
+    expect(cet4?.hasRemoteUpdate).toBe(true);
+    expect(cet4?.count).toBe(1050);
+  });
+
+  it('normalizes explicit remote dict base url cleanly', () => {
+    expect(resolveRemoteDictBaseUrl('https://app.ebbinghaus-vocab.workers.dev///')).toBe(
+      'https://app.ebbinghaus-vocab.workers.dev'
+    );
+    expect(resolveRemoteDictBaseUrl('')).toBe('');
+  });
+});

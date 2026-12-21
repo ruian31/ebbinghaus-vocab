@@ -1,5 +1,6 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import type { DictBookMeta, WordItem } from '../types/vocab';
-import { db } from './db';
+import { type CompactDictEntryRecord, db } from './db';
 import { createSeedData } from '../data/seedWords';
 import { getWordMnemonics, mergeMnemonicCandidates } from './mnemonics';
 
@@ -25,22 +26,218 @@ export const STARTER_BOOK: DictBookMeta = {
   builtIn: true,
 };
 
-interface CompactDictEntry {
-  w: string;
-  m: string;
-  p?: string;
-  s?: string;
-  r?: string;
-  rs?: string[];
-  e?: string;
-  ec?: string;
+export interface MergedCatalogResult {
+  catalog: DictBookMeta[];
+  addedBookIds: string[];
+  updatedBookIds: string[];
 }
 
+const DEFAULT_REMOTE_DICT_ORIGIN = 'https://app.ebbinghaus-vocab.workers.dev';
+const REMOTE_CATALOG_META_KEY = 'remote_dict_catalog_v1';
+const MATERIALIZED_BOOKS_KEY = 'materialized_books_v1';
+
 let catalogCache: DictBookMeta[] | null = null;
+let bundledCatalogCache: DictBookMeta[] | null = null;
 const previewCache = new Map<string, PreviewWordEntry[]>();
 const backfilledBooks = new Set<string>();
 const installingBooks = new Map<string, Promise<{ added: number; linked: number }>>();
-const MATERIALIZED_BOOKS_KEY = 'materialized_books_v1';
+let remoteRefreshInFlight: Promise<MergedCatalogResult | null> | null = null;
+
+function getEnvRemoteDictBaseUrl(): string {
+  const envMeta =
+    typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : undefined;
+  const raw = (envMeta?.VITE_DICT_REMOTE_BASE_URL ?? '').trim();
+  if (raw) return raw.replace(/\/+$/, '');
+  return Capacitor.isNativePlatform() ? DEFAULT_REMOTE_DICT_ORIGIN : '';
+}
+
+/**
+ * 解析词库云端热更源地址：
+ * - 原生 App 端默认指向已部署的 Cloudflare Workers 域名
+ * - Web 端若当前页面本身就运行在该同源域名下，则无需重复跨域拉取（返回空串）
+ */
+export function resolveRemoteDictBaseUrl(overrideBaseUrl?: string): string {
+  const raw = (overrideBaseUrl ?? getEnvRemoteDictBaseUrl()).trim().replace(/\/+$/, '');
+  if (!raw) return '';
+  if (!Capacitor.isNativePlatform() && typeof window !== 'undefined' && window.location?.origin) {
+    try {
+      const targetOrigin = new URL(raw).origin;
+      if (targetOrigin === window.location.origin) {
+        return '';
+      }
+    } catch {
+      return '';
+    }
+  }
+  return raw;
+}
+
+function buildRemoteUrl(baseUrl: string, filePath: string): string {
+  if (/^https?:\/\//i.test(filePath)) return filePath;
+  const normalizedPath = filePath.startsWith('/') ? filePath : `/${filePath}`;
+  return `${baseUrl.replace(/\/+$/, '')}${normalizedPath}`;
+}
+
+function isValidBookMeta(item: unknown): item is DictBookMeta {
+  if (!item || typeof item !== 'object') return false;
+  const candidate = item as Partial<DictBookMeta>;
+  return (
+    typeof candidate.id === 'string' &&
+    candidate.id.trim().length > 0 &&
+    typeof candidate.name === 'string' &&
+    typeof candidate.file === 'string'
+  );
+}
+
+/**
+ * 合并 APK/静态内置词书目录与云端权威目录：
+ * - 远端新增的词书标记 remoteOnly=true，可直接按需下载并缓存
+ * - 远端版本签名或词条数发生变化的词书标记 hasRemoteUpdate=true，优先拉取新版并无损回填
+ */
+export function mergeDictCatalogs(
+  bundled: DictBookMeta[],
+  remote: DictBookMeta[]
+): MergedCatalogResult {
+  const bundledMap = new Map<string, DictBookMeta>();
+  const mergedList: DictBookMeta[] = [];
+  const addedBookIds: string[] = [];
+  const updatedBookIds: string[] = [];
+
+  for (const b of bundled) {
+    if (!b.id || b.id === STARTER_BOOK_ID) continue;
+    bundledMap.set(b.id, { ...b, remoteOnly: false, hasRemoteUpdate: false });
+  }
+
+  const remoteMap = new Map<string, DictBookMeta>();
+  for (const r of remote) {
+    if (!r.id || r.id === STARTER_BOOK_ID) continue;
+    remoteMap.set(r.id, r);
+  }
+
+  // 1. 保留内置词书顺序，并合并远端最新版本信息
+  for (const b of bundledMap.values()) {
+    const r = remoteMap.get(b.id);
+    if (!r) {
+      mergedList.push(b);
+      continue;
+    }
+
+    const versionChanged = Boolean(
+      (r.version && b.version && r.version !== b.version) ||
+        (r.version && !b.version && r.count !== b.count) ||
+        (!r.version && r.count !== b.count)
+    );
+
+    if (versionChanged) {
+      updatedBookIds.push(b.id);
+    }
+
+    mergedList.push({
+      ...b,
+      name: r.name || b.name,
+      category: r.category || b.category,
+      description: r.description || b.description,
+      count: typeof r.count === 'number' && r.count > 0 ? r.count : b.count,
+      file: r.file || b.file,
+      version: r.version || b.version,
+      remoteOnly: false,
+      hasRemoteUpdate: versionChanged,
+    });
+  }
+
+  // 2. 追加远端新增词书（旧版 APK 内置包中尚不存在）
+  for (const r of remoteMap.values()) {
+    if (bundledMap.has(r.id)) continue;
+    addedBookIds.push(r.id);
+    mergedList.push({
+      ...r,
+      remoteOnly: true,
+      hasRemoteUpdate: true,
+    });
+  }
+
+  return {
+    catalog: [STARTER_BOOK, ...mergedList],
+    addedBookIds,
+    updatedBookIds,
+  };
+}
+
+async function fetchJsonAdaptive<T>(url: string, timeoutMs: number): Promise<T> {
+  const isRemoteAbsolute = /^https?:\/\//i.test(url);
+
+  if (Capacitor.isNativePlatform() && isRemoteAbsolute) {
+    const response = await CapacitorHttp.get({
+      url,
+      connectTimeout: timeoutMs,
+      readTimeout: timeoutMs,
+      headers: {
+        Accept: 'application/json',
+      },
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    if (typeof response.data === 'string') {
+      return JSON.parse(response.data) as T;
+    }
+    return response.data as T;
+  }
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer =
+    controller && typeof globalThis.setTimeout === 'function'
+      ? globalThis.setTimeout(() => controller.abort(), timeoutMs)
+      : null;
+
+  try {
+    const res = await fetch(url, {
+      signal: controller?.signal,
+      cache: isRemoteAbsolute ? 'no-cache' : 'default',
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return (await res.json()) as T;
+  } finally {
+    if (timer !== null) {
+      globalThis.clearTimeout(timer);
+    }
+  }
+}
+
+async function fetchBundledCatalog(): Promise<DictBookMeta[]> {
+  if (bundledCatalogCache) return bundledCatalogCache;
+  try {
+    const res = await fetch('/dicts/index.json');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const parsed = (await res.json()) as unknown;
+    bundledCatalogCache = Array.isArray(parsed) ? parsed.filter(isValidBookMeta) : [];
+    return bundledCatalogCache;
+  } catch {
+    return [];
+  }
+}
+
+async function loadCachedRemoteCatalog(): Promise<DictBookMeta[]> {
+  try {
+    const row = await db.meta.get(REMOTE_CATALOG_META_KEY);
+    if (row && Array.isArray(row.value)) {
+      return row.value.filter(isValidBookMeta);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [];
+}
+
+async function saveCachedRemoteCatalog(remote: DictBookMeta[]): Promise<void> {
+  try {
+    await db.meta.put({ key: REMOTE_CATALOG_META_KEY, value: remote });
+  } catch {
+    // ignore storage errors
+  }
+}
 
 async function getMaterializedBookSet(seedIfEmpty: string[] = []): Promise<Set<string>> {
   const row = await db.meta.get(MATERIALIZED_BOOKS_KEY);
@@ -69,7 +266,7 @@ async function unmarkBookMaterialized(bookId: string): Promise<void> {
   await db.meta.put({ key: MATERIALIZED_BOOKS_KEY, value: next });
 }
 
-function extractEntryMnemonics(entry: CompactDictEntry): string[] {
+function extractEntryMnemonics(entry: CompactDictEntryRecord): string[] {
   if (Array.isArray(entry.rs) && entry.rs.length > 0) {
     return mergeMnemonicCandidates(entry.rs);
   }
@@ -77,12 +274,88 @@ function extractEntryMnemonics(entry: CompactDictEntry): string[] {
 }
 
 /**
- * 仅在内存中按需拉取词书词表用于预览，不写入 IndexedDB（不污染用户本地词库）
+ * 混合加载词书原始词条（缓存命中 -> 云端新版热更 -> 本地内置兜底）：
+ * - 若远端有更新版本或 APK 内置不存在该词书，则优先从 Cloudflare 拉取并缓存入 IndexedDB dictCache
+ * - 断网或超时时自动无缝回退旧缓存或 APK 内置 JSON
+ */
+async function loadBookEntries(
+  book: DictBookMeta,
+  overrideRemoteBaseUrl?: string
+): Promise<CompactDictEntryRecord[]> {
+  if (book.builtIn || !book.file) {
+    return [];
+  }
+
+  let cachedRecord: { version: string; entries: CompactDictEntryRecord[] } | undefined;
+  try {
+    cachedRecord = await db.dictCache.get(book.id);
+  } catch {
+    cachedRecord = undefined;
+  }
+
+  const cacheMatchesVersion = Boolean(
+    cachedRecord &&
+      Array.isArray(cachedRecord.entries) &&
+      cachedRecord.entries.length > 0 &&
+      (!book.version || cachedRecord.version === book.version)
+  );
+
+  // 已命中当前版本的本地持久化缓存，毫秒级离线返回
+  if (cacheMatchesVersion && cachedRecord) {
+    return cachedRecord.entries;
+  }
+
+  const remoteBase = resolveRemoteDictBaseUrl(overrideRemoteBaseUrl);
+  const needsRemoteFetch = Boolean(remoteBase && (book.remoteOnly || book.hasRemoteUpdate));
+
+  if (needsRemoteFetch) {
+    try {
+      const remoteUrl = buildRemoteUrl(remoteBase, book.file);
+      const remoteEntries = await fetchJsonAdaptive<CompactDictEntryRecord[]>(remoteUrl, 12_000);
+      if (Array.isArray(remoteEntries) && remoteEntries.length > 0) {
+        try {
+          await db.dictCache.put({
+            bookId: book.id,
+            version: book.version || '',
+            entries: remoteEntries,
+            updatedAt: Date.now(),
+          });
+        } catch {
+          // ignore cache write failure
+        }
+        return remoteEntries;
+      }
+    } catch {
+      // 网络不可用或超时，继续回退旧缓存或内置词书
+      if (cachedRecord && cachedRecord.entries.length > 0) {
+        return cachedRecord.entries;
+      }
+      if (book.remoteOnly) {
+        throw new Error(`下载远端词书「${book.name}」失败，请检查网络连接后重试`);
+      }
+    }
+  }
+
+  // 回退读取本地内置静态词书（APK 资产或同源 Web 静态资源）
+  const res = await fetch(book.file);
+  if (!res.ok) {
+    if (cachedRecord && cachedRecord.entries.length > 0) {
+      return cachedRecord.entries;
+    }
+    throw new Error(`加载词书「${book.name}」失败 (HTTP ${res.status})`);
+  }
+  const bundledEntries = (await res.json()) as CompactDictEntryRecord[];
+  return Array.isArray(bundledEntries) ? bundledEntries : [];
+}
+
+/**
+ * 仅在内存中按需拉取词书词表用于预览，不写入 IndexedDB words（不污染用户本地词库）
  */
 export async function fetchBookPreviewWords(
   book: DictBookMeta
 ): Promise<PreviewWordEntry[]> {
-  const cached = previewCache.get(book.id);
+  const cacheKey = `${book.id}::${book.version || 'bundled'}`;
+  const cached = previewCache.get(cacheKey);
   if (cached) return cached;
 
   if (book.builtIn || !book.file) {
@@ -96,15 +369,11 @@ export async function fetchBookPreviewWords(
       example: w.example,
       exampleCn: w.exampleCn,
     }));
-    previewCache.set(book.id, list);
+    previewCache.set(cacheKey, list);
     return list;
   }
 
-  const res = await fetch(book.file);
-  if (!res.ok) {
-    throw new Error(`加载词书预览失败 (HTTP ${res.status})`);
-  }
-  const raw = (await res.json()) as CompactDictEntry[];
+  const raw = await loadBookEntries(book);
   const list: PreviewWordEntry[] = raw
     .filter((item) => item.w && item.m)
     .map((item) => ({
@@ -116,24 +385,87 @@ export async function fetchBookPreviewWords(
       example: item.e || '',
       exampleCn: item.ec || '',
     }));
-  previewCache.set(book.id, list);
+  previewCache.set(cacheKey, list);
   return list;
 }
 
 /**
- * 读取静态词书目录（public/dicts/index.json），体积极小，毫秒级加载
+ * 立即读取本地内置目录 + 已缓存的远端目录（毫秒级离线返回，绝不阻塞首屏）
  */
 export async function fetchDictCatalog(): Promise<DictBookMeta[]> {
   if (catalogCache) return catalogCache;
   try {
-    const res = await fetch('/dicts/index.json');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const remote = (await res.json()) as DictBookMeta[];
-    catalogCache = [STARTER_BOOK, ...remote];
+    const [bundled, cachedRemote] = await Promise.all([
+      fetchBundledCatalog(),
+      loadCachedRemoteCatalog(),
+    ]);
+    const merged = mergeDictCatalogs(bundled, cachedRemote);
+    catalogCache = merged.catalog;
     return catalogCache;
   } catch {
     return [STARTER_BOOK];
   }
+}
+
+/**
+ * 后台静默向 Cloudflare 权威源对齐最新词书目录（短超时，失败静默回退本地）
+ */
+export async function refreshRemoteDictCatalog(options?: {
+  timeoutMs?: number;
+  overrideBaseUrl?: string;
+}): Promise<MergedCatalogResult | null> {
+  const remoteBase = resolveRemoteDictBaseUrl(options?.overrideBaseUrl);
+  if (!remoteBase) return null;
+
+  if (remoteRefreshInFlight && !options?.overrideBaseUrl) {
+    return remoteRefreshInFlight;
+  }
+
+  const task = (async (): Promise<MergedCatalogResult | null> => {
+    try {
+      const [bundled, remoteRaw] = await Promise.all([
+        fetchBundledCatalog(),
+        fetchJsonAdaptive<unknown>(
+          buildRemoteUrl(remoteBase, '/dicts/index.json'),
+          options?.timeoutMs ?? 3500
+        ),
+      ]);
+
+      if (!Array.isArray(remoteRaw)) return null;
+      const remoteList = remoteRaw.filter(isValidBookMeta);
+      if (remoteList.length === 0) return null;
+
+      await saveCachedRemoteCatalog(remoteList);
+      const merged = mergeDictCatalogs(bundled, remoteList);
+      catalogCache = merged.catalog;
+
+      for (const id of [...merged.updatedBookIds, ...merged.addedBookIds]) {
+        backfilledBooks.delete(id);
+      }
+      return merged;
+    } catch {
+      return null;
+    }
+  })();
+
+  if (!options?.overrideBaseUrl) {
+    remoteRefreshInFlight = task;
+  }
+  try {
+    return await task;
+  } finally {
+    if (remoteRefreshInFlight === task) {
+      remoteRefreshInFlight = null;
+    }
+  }
+}
+
+export function resetDictLoaderCachesForTest(): void {
+  catalogCache = null;
+  bundledCatalogCache = null;
+  previewCache.clear();
+  backfilledBooks.clear();
+  remoteRefreshInFlight = null;
 }
 
 export function getWordBookIds(word: WordItem): string[] {
@@ -149,7 +481,7 @@ export function isWordInBook(word: WordItem, activeBookId: string): boolean {
 }
 
 /**
- * 按需拉取某本词书的静态 JSON 并写入本地 IndexedDB：
+ * 按需拉取某本词书的词条（内置兜底 + 云端新版）并写入本地 IndexedDB：
  * - 若单词已存在（例如在其他词书学过），保留全部学习进度与用户已选助记，合并补充多条候选助记与例句
  * - 生成确定性 ID（dict-<lowercase>），确保手机/电脑分别下载同一词书也能无缝合并进度
  */
@@ -166,11 +498,7 @@ export async function installBookIntoDB(
   }
 
   const task = (async () => {
-    const res = await fetch(book.file);
-    if (!res.ok) {
-      throw new Error(`下载词书「${book.name}」失败 (HTTP ${res.status})`);
-    }
-    const entries = (await res.json()) as CompactDictEntry[];
+    const entries = await loadBookEntries(book);
     const now = Date.now();
 
     const existingAll = await db.words.toArray();
@@ -277,11 +605,12 @@ export async function installBookIntoDB(
 }
 
 /**
- * 为本地已安装的老词书静默回填多条候选助记与双语例句（不改动学习进度与用户已选助记）
+ * 为本地已安装的词书静默回填多条候选助记与双语例句（含云端热更版本增量回填，绝不改动学习进度与用户已选助记）
  */
 export async function backfillBookMetadataInDB(book: DictBookMeta): Promise<number> {
-  if (backfilledBooks.has(book.id)) return 0;
-  backfilledBooks.add(book.id);
+  const backfillKey = `${book.id}::${book.version || 'bundled'}`;
+  if (backfilledBooks.has(backfillKey)) return 0;
+  backfilledBooks.add(backfillKey);
 
   try {
     const entries = await fetchBookPreviewWords(book);
@@ -308,12 +637,14 @@ export async function backfillBookMetadataInDB(book: DictBookMeta): Promise<numb
         (!Array.isArray(w.mnemonics) && mergedList.length > 0);
       const missingExample = !w.example && Boolean(src.example);
       const missingExampleCn = !w.exampleCn && Boolean(src.exampleCn);
+      const missingPhonetic = !w.phonetic && Boolean(src.phonetic);
 
-      if (hasNewMnemonics || missingExample || missingExampleCn) {
+      if (hasNewMnemonics || missingExample || missingExampleCn || missingPhonetic) {
         const activeIdx = w.activeMnemonicIndex ?? 0;
         const safeIdx = Math.min(activeIdx, Math.max(0, mergedList.length - 1));
         updates.push({
           ...w,
+          phonetic: w.phonetic || src.phonetic || '',
           mnemonics: mergedList,
           activeMnemonicIndex: safeIdx,
           mnemonic: w.mnemonic || mergedList[safeIdx] || '',
@@ -388,12 +719,22 @@ export async function reconcileRemovedBooksAndFindMissing(
 }
 
 /**
- * 后台按需补齐下载本机缺失的远端已选词书（单本失败不影响其他词书与同步状态）
+ * 后台按需补齐下载本机缺失的远端已选词书（自动先尝试刷新远端目录，确保电脑端新发布的词书也能顺利下载）
  */
 export async function downloadMissingSyncedBooks(missingIds: string[]): Promise<string[]> {
   if (missingIds.length === 0) return [];
-  const catalog = await fetchDictCatalog();
-  const byId = new Map(catalog.map((b) => [b.id, b]));
+  let catalog = await fetchDictCatalog();
+  let byId = new Map(catalog.map((b) => [b.id, b]));
+
+  const hasUnknownBook = missingIds.some((id) => !byId.has(id));
+  if (hasUnknownBook) {
+    const refreshed = await refreshRemoteDictCatalog();
+    if (refreshed) {
+      catalog = refreshed.catalog;
+      byId = new Map(catalog.map((b) => [b.id, b]));
+    }
+  }
+
   const installed: string[] = [];
 
   for (const id of missingIds) {

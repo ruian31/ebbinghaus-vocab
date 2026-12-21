@@ -30,10 +30,29 @@ interface MetaRecord {
   value: unknown;
 }
 
+export interface CompactDictEntryRecord {
+  w: string;
+  m: string;
+  p?: string;
+  s?: string;
+  r?: string;
+  rs?: string[];
+  e?: string;
+  ec?: string;
+}
+
+export interface CachedDictRecord {
+  bookId: string;
+  version: string;
+  entries: CompactDictEntryRecord[];
+  updatedAt: number;
+}
+
 class EbbinghausDB extends Dexie {
   words!: Table<WordItem, string>;
   reviewLogs!: Table<ReviewLog, string>;
   meta!: Table<MetaRecord, string>;
+  dictCache!: Table<CachedDictRecord, string>;
 
   constructor() {
     super('EbbinghausVocabDB');
@@ -41,6 +60,12 @@ class EbbinghausDB extends Dexie {
       words: 'id, word, status, nextReviewAt, updatedAt',
       reviewLogs: 'id, wordId, reviewedAt, dateKey',
       meta: 'key',
+    });
+    this.version(2).stores({
+      words: 'id, word, status, nextReviewAt, updatedAt',
+      reviewLogs: 'id, wordId, reviewedAt, dateKey',
+      meta: 'key',
+      dictCache: 'bookId, updatedAt',
     });
   }
 }

@@ -7,6 +7,7 @@ import {
   backfillBookMetadataInDB,
   fetchDictCatalog,
   installBookIntoDB,
+  refreshRemoteDictCatalog,
   uninstallBookFromDB,
 } from '../lib/dictLoader';
 
@@ -23,6 +24,11 @@ export function useDictCatalog(
     let mounted = true;
     fetchDictCatalog().then((list) => {
       if (mounted) setCatalog(list);
+    });
+    refreshRemoteDictCatalog().then((refreshed) => {
+      if (mounted && refreshed) {
+        setCatalog(refreshed.catalog);
+      }
     });
     return () => {
       mounted = false;

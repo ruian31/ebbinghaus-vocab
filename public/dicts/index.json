@@ -5,7 +5,8 @@
     "category": "小学英语",
     "description": "人教版新起点一年级上/下册词汇",
     "count": 97,
-    "file": "/dicts/pep-grade-1.json"
+    "file": "/dicts/pep-grade-1.json",
+    "version": "7db454b6b281"
   },
   {
     "id": "pep-grade-2",
@@ -13,7 +14,8 @@
     "category": "小学英语",
     "description": "人教版新起点二年级上/下册词汇",
     "count": 109,
-    "file": "/dicts/pep-grade-2.json"
+    "file": "/dicts/pep-grade-2.json",
+    "version": "26563c25e151"
   },
   {
     "id": "pep-grade-3",
@@ -21,7 +23,8 @@
     "category": "小学英语",
     "description": "人教版新起点三年级上/下册词汇",
     "count": 183,
-    "file": "/dicts/pep-grade-3.json"
+    "file": "/dicts/pep-grade-3.json",
+    "version": "61b3d91d472d"
   },
   {
     "id": "pep-grade-4",
@@ -29,7 +32,8 @@
     "category": "小学英语",
     "description": "人教版新起点四年级上/下册词汇",
     "count": 201,
-    "file": "/dicts/pep-grade-4.json"
+    "file": "/dicts/pep-grade-4.json",
+    "version": "5fb4bca4d8c5"
   },
   {
     "id": "pep-grade-5",
@@ -37,7 +41,8 @@
     "category": "小学英语",
     "description": "人教版新起点五年级上/下册词汇",
     "count": 162,
-    "file": "/dicts/pep-grade-5.json"
+    "file": "/dicts/pep-grade-5.json",
+    "version": "d22bd8daf132"
   },
   {
     "id": "pep-grade-6",
@@ -45,7 +50,8 @@
     "category": "小学英语",
     "description": "人教版新起点六年级上/下册词汇",
     "count": 140,
-    "file": "/dicts/pep-grade-6.json"
+    "file": "/dicts/pep-grade-6.json",
+    "version": "6e81659dbb08"
   },
   {
     "id": "pep-junior-7",
@@ -53,7 +59,8 @@
     "category": "初中英语",
     "description": "人教版七年级上/下册同步词汇",
     "count": 880,
-    "file": "/dicts/pep-junior-7.json"
+    "file": "/dicts/pep-junior-7.json",
+    "version": "3f7dd329f3dc"
   },
   {
     "id": "pep-junior-8",
@@ -61,7 +68,8 @@
     "category": "初中英语",
     "description": "人教版八年级上/下册同步词汇",
     "count": 878,
-    "file": "/dicts/pep-junior-8.json"
+    "file": "/dicts/pep-junior-8.json",
+    "version": "9ec813f0689e"
   },
   {
     "id": "pep-junior-9",
@@ -69,7 +77,8 @@
     "category": "初中英语",
     "description": "人教版九年级全册同步词汇",
     "count": 551,
-    "file": "/dicts/pep-junior-9.json"
+    "file": "/dicts/pep-junior-9.json",
+    "version": "aacfe515f433"
   },
   {
     "id": "zhongkao-core",
@@ -77,7 +86,8 @@
     "category": "初中英语",
     "description": "初中中考高频必考核心词汇",
     "count": 1418,
-    "file": "/dicts/zhongkao-core.json"
+    "file": "/dicts/zhongkao-core.json",
+    "version": "1624893521f2"
   },
   {
     "id": "pep-senior-1",
@@ -85,7 +95,8 @@
     "category": "高中英语",
     "description": "人教版高中英语必修 1 & 2 词汇",
     "count": 630,
-    "file": "/dicts/pep-senior-1.json"
+    "file": "/dicts/pep-senior-1.json",
+    "version": "e472d4af9263"
   },
   {
     "id": "pep-senior-2",
@@ -93,7 +104,8 @@
     "category": "高中英语",
     "description": "人教版高中英语必修 3 & 4 词汇",
     "count": 673,
-    "file": "/dicts/pep-senior-2.json"
+    "file": "/dicts/pep-senior-2.json",
+    "version": "70e83f81010a"
   },
   {
     "id": "pep-senior-3",
@@ -101,7 +113,8 @@
     "category": "高中英语",
     "description": "人教版高中英语必修 5 & 选修 6 词汇",
     "count": 745,
-    "file": "/dicts/pep-senior-3.json"
+    "file": "/dicts/pep-senior-3.json",
+    "version": "dfea714299ed"
   },
   {
     "id": "gaokao-core",
@@ -109,7 +122,8 @@
     "category": "高中英语",
     "description": "历年高考真题高频精选词",
     "count": 689,
-    "file": "/dicts/gaokao-core.json"
+    "file": "/dicts/gaokao-core.json",
+    "version": "b959431a4b38"
   },
   {
     "id": "gaokao-3500",
@@ -117,7 +131,8 @@
     "category": "高中英语",
     "description": "高考英语完整 3500 考纲词汇",
     "count": 3875,
-    "file": "/dicts/gaokao-3500.json"
+    "file": "/dicts/gaokao-3500.json",
+    "version": "b6bd6a8e9f28"
   },
   {
     "id": "cet4-core",
@@ -125,7 +140,8 @@
     "category": "大学四六级",
     "description": "四级高频核心精简词单（减法版）",
     "count": 1679,
-    "file": "/dicts/cet4-core.json"
+    "file": "/dicts/cet4-core.json",
+    "version": "0e808e960d79"
   },
   {
     "id": "cet4-full",
@@ -133,7 +149,8 @@
     "category": "大学四六级",
     "description": "大学英语四级完整考纲词库",
     "count": 2607,
-    "file": "/dicts/cet4-full.json"
+    "file": "/dicts/cet4-full.json",
+    "version": "16b84104ce30"
   },
   {
     "id": "cet6-core",
@@ -141,7 +158,8 @@
     "category": "大学四六级",
     "description": "六级高频核心精简词单（减法版）",
     "count": 1748,
-    "file": "/dicts/cet6-core.json"
+    "file": "/dicts/cet6-core.json",
+    "version": "ad35a0137495"
   },
   {
     "id": "cet6-full",
@@ -149,7 +167,8 @@
     "category": "大学四六级",
     "description": "大学英语六级完整考纲词库",
     "count": 2345,
-    "file": "/dicts/cet6-full.json"
+    "file": "/dicts/cet6-full.json",
+    "version": "7e73653111aa"
   },
   {
     "id": "kaoyan-core",
@@ -157,7 +176,8 @@
     "category": "考研 · 专四专八",
     "description": "全国硕士研究生入学英语核心大纲词",
     "count": 3727,
-    "file": "/dicts/kaoyan-core.json"
+    "file": "/dicts/kaoyan-core.json",
+    "version": "0dba0bc74716"
   },
   {
     "id": "tem-4",
@@ -165,7 +185,8 @@
     "category": "考研 · 专四专八",
     "description": "高校英语专业四级核心词汇",
     "count": 4025,
-    "file": "/dicts/tem-4.json"
+    "file": "/dicts/tem-4.json",
+    "version": "0f600eef7701"
   },
   {
     "id": "tem-8",
@@ -173,7 +194,8 @@
     "category": "考研 · 专四专八",
     "description": "高校英语专业八级高阶词汇",
     "count": 12197,
-    "file": "/dicts/tem-8.json"
+    "file": "/dicts/tem-8.json",
+    "version": "855c4a3bf312"
   },
   {
     "id": "ielts-core",
@@ -181,7 +203,8 @@
     "category": "出国留学",
     "description": "雅思听说读写高频核心词库",
     "count": 3575,
-    "file": "/dicts/ielts-core.json"
+    "file": "/dicts/ielts-core.json",
+    "version": "8f24fd561e5f"
   },
   {
     "id": "toefl-core",
@@ -189,7 +212,8 @@
     "category": "出国留学",
     "description": "托福学术与考试高频词汇",
     "count": 4264,
-    "file": "/dicts/toefl-core.json"
+    "file": "/dicts/toefl-core.json",
+    "version": "6c82a0f9e92e"
   },
   {
     "id": "gre-3000",
@@ -197,7 +221,8 @@
     "category": "出国留学",
     "description": "GRE 高阶学术核心词汇",
     "count": 3036,
-    "file": "/dicts/gre-3000.json"
+    "file": "/dicts/gre-3000.json",
+    "version": "19f8892eca49"
   },
   {
     "id": "sat-core",
@@ -205,7 +230,8 @@
     "category": "出国留学",
     "description": "美国本科 SAT 考试核心词库",
     "count": 4463,
-    "file": "/dicts/sat-core.json"
+    "file": "/dicts/sat-core.json",
+    "version": "3734f343f7d6"
   },
   {
     "id": "nce-1",
@@ -213,7 +239,8 @@
     "category": "新概念 · 剑桥",
     "description": "零基础入门与日常对话核心词",
     "count": 861,
-    "file": "/dicts/nce-1.json"
+    "file": "/dicts/nce-1.json",
+    "version": "0d29d55f5672"
   },
   {
     "id": "nce-2",
@@ -221,7 +248,8 @@
     "category": "新概念 · 剑桥",
     "description": "构建完整语法与阅读表达核心词",
     "count": 833,
-    "file": "/dicts/nce-2.json"
+    "file": "/dicts/nce-2.json",
+    "version": "ea3bc28c9a10"
   },
   {
     "id": "nce-3",
@@ -229,7 +257,8 @@
     "category": "新概念 · 剑桥",
     "description": "地道长难句与进阶写作词汇",
     "count": 1038,
-    "file": "/dicts/nce-3.json"
+    "file": "/dicts/nce-3.json",
+    "version": "b337dc54658b"
   },
   {
     "id": "nce-4",
@@ -237,7 +266,8 @@
     "category": "新概念 · 剑桥",
     "description": "流利阅读原版文章与高阶表达",
     "count": 775,
-    "file": "/dicts/nce-4.json"
+    "file": "/dicts/nce-4.json",
+    "version": "b01fe6366d38"
   },
   {
     "id": "cambridge-ket",
@@ -245,7 +275,8 @@
     "category": "新概念 · 剑桥",
     "description": "剑桥通用英语第一级（A2）词汇",
     "count": 892,
-    "file": "/dicts/cambridge-ket.json"
+    "file": "/dicts/cambridge-ket.json",
+    "version": "626b1f9155bf"
   },
   {
     "id": "cambridge-pet",
@@ -253,7 +284,8 @@
     "category": "新概念 · 剑桥",
     "description": "剑桥通用英语第二级（B1）词汇",
     "count": 1535,
-    "file": "/dicts/cambridge-pet.json"
+    "file": "/dicts/cambridge-pet.json",
+    "version": "5c556dbc8662"
   },
   {
     "id": "oxford-3000",
@@ -261,7 +293,8 @@
     "category": "实用 · 职场编程",
     "description": "Oxford 3000 全球最常用核心英语词表",
     "count": 1339,
-    "file": "/dicts/oxford-3000.json"
+    "file": "/dicts/oxford-3000.json",
+    "version": "165409387892"
   },
   {
     "id": "it-coder",
@@ -269,7 +302,8 @@
     "category": "实用 · 职场编程",
     "description": "程序员阅读文档、报错与技术交流高频词",
     "count": 1665,
-    "file": "/dicts/it-coder.json"
+    "file": "/dicts/it-coder.json",
+    "version": "45c11d39e516"
   },
   {
     "id": "bec-business",
@@ -277,6 +311,7 @@
     "category": "实用 · 职场编程",
     "description": "外企办公、邮件、会议与商务谈判词汇",
     "count": 2753,
-    "file": "/dicts/bec-business.json"
+    "file": "/dicts/bec-business.json",
+    "version": "c57c782f19be"
   }
 ]

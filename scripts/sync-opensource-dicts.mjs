@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { computeContentVersion } from './stamp-dict-versions.mjs';
 
 const BASE_RAW = 'https://raw.githubusercontent.com/RealKai42/qwerty-learner/master/public/dicts';
 const OUT_DIR = path.resolve(process.cwd(), 'public/dicts');
@@ -335,7 +336,8 @@ async function main() {
     }
 
     const outFile = `${spec.id}.json`;
-    await fs.writeFile(path.join(OUT_DIR, outFile), JSON.stringify(entries), 'utf8');
+    const serialized = JSON.stringify(entries);
+    await fs.writeFile(path.join(OUT_DIR, outFile), serialized, 'utf8');
     catalog.push({
       id: spec.id,
       name: spec.name,
@@ -343,6 +345,7 @@ async function main() {
       description: spec.description,
       count: entries.length,
       file: `/dicts/${outFile}`,
+      version: computeContentVersion(serialized),
     });
     console.log(`✓ ${spec.category} / ${spec.name}: ${entries.length} 词 -> public/dicts/${outFile}`);
   }

@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { stampDictVersions } from './stamp-dict-versions.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -244,6 +245,8 @@ async function main() {
       `  ${file.padEnd(24)} -> 有助记 ${anyPct}% | 多条可选 ${multiPct}% (${multiCount}/${list.length})`
     );
   }
+
+  await stampDictVersions(DICTS_DIR);
 
   console.log(
     `\n全部完成：共 ${totalWords} 词条，有助记 ${wordsWithAny} 条，其中 ${wordsWithMulti} 条拥有 2~4 条候选助记！`
