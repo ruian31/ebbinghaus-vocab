@@ -71,11 +71,18 @@ export function AppShell({
   };
 
   useLayoutEffect(() => {
+    if (activeTab === 'study' && internalMainRef.current) {
+      internalMainRef.current.scrollTop = 0;
+    }
+  }, [activeTab]);
+
+  useLayoutEffect(() => {
     if (restoreScrollTopRef && restoreScrollTopRef.current !== null && internalMainRef.current) {
-      internalMainRef.current.scrollTop = restoreScrollTopRef.current;
+      internalMainRef.current.scrollTop =
+        activeTab === 'study' ? 0 : restoreScrollTopRef.current;
       restoreScrollTopRef.current = null;
     }
-  }, [restoreScrollTopRef]);
+  }, [restoreScrollTopRef, activeTab]);
 
   const statusDotColor = !cloudSyncEnabled
     ? 'bg-slate-400/70'
@@ -210,7 +217,7 @@ export function AppShell({
         </aside>
 
         {/* Mobile Top Header */}
-        <header className="md:hidden sticky top-0 z-20 bg-[var(--bg-surface)]/90 backdrop-blur-md border-b border-[var(--border-subtle)]">
+        <header className="md:hidden sticky top-0 z-20 safe-top bg-[var(--bg-surface)]/90 backdrop-blur-md border-b border-[var(--border-subtle)]">
           <div className="flex h-12 items-center justify-between px-4">
             <span className="text-[16px] font-semibold tracking-[-0.015em]">
               艾宾浩斯背单词
@@ -253,7 +260,9 @@ export function AppShell({
         {/* Main Content Area */}
         <main
           ref={assignMainRef}
-          className="relative flex-1 flex flex-col min-w-0 overflow-y-auto scroll-stable"
+          className={`relative flex-1 flex flex-col min-w-0 ${
+            activeTab === 'study' ? 'overflow-hidden' : 'overflow-y-auto scroll-stable'
+          }`}
         >
           {children}
         </main>
@@ -402,7 +411,7 @@ export function AppShell({
       </aside>
 
       {/* Mobile Top Header */}
-      <header className="md:hidden sticky top-0 z-20 bg-[var(--bg-surface)]/75 backdrop-blur-md border-b border-[var(--border-subtle)]">
+      <header className="md:hidden sticky top-0 z-20 safe-top bg-[var(--bg-surface)]/75 backdrop-blur-md border-b border-[var(--border-subtle)]">
         <div className="flex h-12 items-center justify-between px-4">
           <span className="text-[16px] font-semibold tracking-[-0.015em]">
             艾宾浩斯背单词
@@ -445,7 +454,9 @@ export function AppShell({
       {/* Main Content Area */}
       <main
         ref={assignMainRef}
-        className="relative flex-1 flex flex-col min-w-0 overflow-y-auto scroll-stable"
+        className={`relative flex-1 flex flex-col min-w-0 ${
+          activeTab === 'study' ? 'overflow-hidden' : 'overflow-y-auto scroll-stable'
+        }`}
       >
         {children}
       </main>

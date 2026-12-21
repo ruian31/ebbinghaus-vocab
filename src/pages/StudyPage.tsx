@@ -69,6 +69,7 @@ export function StudyPage({
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
   const [hoveredRating, setHoveredRating] = useState<ReviewRating | null>(null);
+  const [dragPillVisible, setDragPillVisible] = useState(false);
 
   useEffect(() => {
     setHoveredRating(null);
@@ -133,7 +134,7 @@ export function StudyPage({
   const useStickyMobileDock = isMobile && mobileSticky && !loading && Boolean(currentWord);
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col overflow-hidden">
       {/* Desktop Top Status Header */}
       {glass ? (
         <header className="hidden md:flex h-[58px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-white/45 dark:bg-[#10131a]/45 backdrop-blur-xl px-7">
@@ -230,18 +231,22 @@ export function StudyPage({
 
       {/* Main Centered Study Stage */}
       <div
-        className={`relative flex flex-1 min-h-0 flex-col items-center overflow-y-auto overflow-x-clip px-4 md:px-8 md:py-10 ${
-          useStickyMobileDock ? 'py-4' : 'justify-center py-5'
+        className={`relative flex flex-1 min-h-0 flex-col items-center overflow-y-auto overflow-x-clip px-5 md:px-8 md:py-10 ${
+          useStickyMobileDock ? 'py-3' : 'justify-center py-4'
         }`}
       >
         <div
-          className={`flex w-full max-w-[580px] flex-col items-center ${
+          className={`flex w-full max-w-[356px] sm:max-w-[420px] md:max-w-[580px] flex-col items-center ${
             useStickyMobileDock ? 'my-auto' : ''
           }`}
         >
         {/* Mobile Active Book Quick Switch + Undo Pills */}
         {glass ? (
-          <div className="md:hidden mb-4 flex items-center justify-center gap-2.5 max-w-full">
+          <div
+            className={`md:hidden mb-5 flex items-center justify-center gap-2.5 max-w-full transition-[opacity,transform] duration-150 ${
+              dragPillVisible ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100 scale-100'
+            }`}
+          >
             <GlassButton
               size="sm"
               material="clear"
@@ -280,7 +285,11 @@ export function StudyPage({
             </AnimatePresence>
           </div>
         ) : (
-          <div className="md:hidden mb-4 flex items-center justify-center gap-2 max-w-full">
+          <div
+            className={`md:hidden mb-5 flex items-center justify-center gap-2 max-w-full transition-[opacity,transform] duration-150 ${
+              dragPillVisible ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100 scale-100'
+            }`}
+          >
             <button
               type="button"
               onClick={onOpenBookSelector}
@@ -314,9 +323,9 @@ export function StudyPage({
           </div>
         )}
 
-        <div className="w-full max-w-[580px] space-y-4 md:space-y-5">
+        <div className="w-full max-w-[356px] sm:max-w-[420px] md:max-w-[580px] space-y-3.5 md:space-y-5">
           {loading ? (
-            <div className="flex h-[388px] md:h-[420px] w-full items-center justify-center text-[13.5px] text-[var(--text-muted)]">
+            <div className="flex h-[326px] md:h-[420px] w-full items-center justify-center text-[13.5px] text-[var(--text-muted)]">
               正在准备今日复习计划...
             </div>
           ) : currentWord ? (
@@ -335,6 +344,7 @@ export function StudyPage({
                 onUndoAnimationComplete={consumeUndoEvent}
                 onReveal={handleReveal}
                 onRate={handleRate}
+                onDragPillVisibleChange={setDragPillVisible}
                 onSpeak={handleSpeak}
                 onToggleAccent={handleToggleAccent}
                 onSelectMnemonicIndex={handleSelectMnemonicIndex}

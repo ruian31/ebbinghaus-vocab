@@ -12,6 +12,7 @@ import type { AccentType, ShortcutMap, WordItem } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
 import { getRetryProgress } from '../../lib/ebbinghaus';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { MnemonicBox } from './MnemonicBox';
 
 export type CardTone = 'error' | 'warn' | 'info' | 'success';
@@ -133,24 +134,24 @@ const GLASS_BORDER_OPTICS: Record<CardTone, Record<CardBorderEmphasis, GlassOpti
 
 const INNER_GLOW_CLASS: Record<CardTone, string> = {
   error:
-    'shadow-[inset_0_0_4px_0_rgba(244,63,94,0.45),inset_0_0_18px_-2px_rgba(244,63,94,0.20),inset_0_0_36px_-6px_rgba(244,63,94,0.08)] dark:shadow-[inset_0_0_4px_0_rgba(251,113,133,0.74),inset_0_0_18px_-2px_rgba(251,113,133,0.34),inset_0_0_36px_-6px_rgba(251,113,133,0.14)]',
+    'shadow-[inset_0_0_4px_0_rgba(244,63,94,0.45),inset_0_0_16px_-2px_rgba(244,63,94,0.18)] dark:shadow-[inset_0_0_4px_0_rgba(251,113,133,0.72),inset_0_0_16px_-2px_rgba(251,113,133,0.32)]',
   warn:
-    'shadow-[inset_0_0_4px_0_rgba(245,158,11,0.45),inset_0_0_18px_-2px_rgba(245,158,11,0.20),inset_0_0_36px_-6px_rgba(245,158,11,0.08)] dark:shadow-[inset_0_0_4px_0_rgba(251,191,36,0.74),inset_0_0_18px_-2px_rgba(251,191,36,0.34),inset_0_0_36px_-6px_rgba(251,191,36,0.14)]',
+    'shadow-[inset_0_0_4px_0_rgba(245,158,11,0.45),inset_0_0_16px_-2px_rgba(245,158,11,0.18)] dark:shadow-[inset_0_0_4px_0_rgba(251,191,36,0.72),inset_0_0_16px_-2px_rgba(251,191,36,0.32)]',
   info:
-    'shadow-[inset_0_0_4px_0_rgba(59,130,246,0.45),inset_0_0_18px_-2px_rgba(59,130,246,0.20),inset_0_0_36px_-6px_rgba(59,130,246,0.08)] dark:shadow-[inset_0_0_4px_0_rgba(96,165,250,0.74),inset_0_0_18px_-2px_rgba(96,165,250,0.34),inset_0_0_36px_-6px_rgba(96,165,250,0.14)]',
+    'shadow-[inset_0_0_4px_0_rgba(59,130,246,0.45),inset_0_0_16px_-2px_rgba(59,130,246,0.18)] dark:shadow-[inset_0_0_4px_0_rgba(96,165,250,0.72),inset_0_0_16px_-2px_rgba(96,165,250,0.32)]',
   success:
-    'shadow-[inset_0_0_4px_0_rgba(16,185,129,0.45),inset_0_0_18px_-2px_rgba(16,185,129,0.20),inset_0_0_36px_-6px_rgba(16,185,129,0.08)] dark:shadow-[inset_0_0_4px_0_rgba(52,211,153,0.74),inset_0_0_18px_-2px_rgba(52,211,153,0.34),inset_0_0_36px_-6px_rgba(52,211,153,0.14)]',
+    'shadow-[inset_0_0_4px_0_rgba(16,185,129,0.45),inset_0_0_16px_-2px_rgba(16,185,129,0.18)] dark:shadow-[inset_0_0_4px_0_rgba(52,211,153,0.72),inset_0_0_16px_-2px_rgba(52,211,153,0.32)]',
 };
 
 const OUTER_GLOW_CLASS: Record<CardTone, string> = {
   error:
-    'shadow-[0_0_10px_0_rgba(244,63,94,0.44),0_0_26px_2px_rgba(244,63,94,0.24),0_0_52px_5px_rgba(244,63,94,0.12)] dark:shadow-[0_0_10px_0_rgba(251,113,133,0.72),0_0_28px_2px_rgba(251,113,133,0.42),0_0_56px_6px_rgba(251,113,133,0.22)]',
+    'shadow-[0_0_14px_1px_rgba(244,63,94,0.38)] md:shadow-[0_0_10px_0_rgba(244,63,94,0.44),0_0_26px_2px_rgba(244,63,94,0.24),0_0_48px_4px_rgba(244,63,94,0.12)] dark:shadow-[0_0_16px_1px_rgba(251,113,133,0.58)] md:dark:shadow-[0_0_10px_0_rgba(251,113,133,0.72),0_0_28px_2px_rgba(251,113,133,0.42),0_0_52px_5px_rgba(251,113,133,0.22)]',
   warn:
-    'shadow-[0_0_10px_0_rgba(245,158,11,0.44),0_0_26px_2px_rgba(245,158,11,0.24),0_0_52px_5px_rgba(245,158,11,0.12)] dark:shadow-[0_0_10px_0_rgba(251,191,36,0.72),0_0_28px_2px_rgba(251,191,36,0.42),0_0_56px_6px_rgba(251,191,36,0.22)]',
+    'shadow-[0_0_14px_1px_rgba(245,158,11,0.38)] md:shadow-[0_0_10px_0_rgba(245,158,11,0.44),0_0_26px_2px_rgba(245,158,11,0.24),0_0_48px_4px_rgba(245,158,11,0.12)] dark:shadow-[0_0_16px_1px_rgba(251,191,36,0.58)] md:dark:shadow-[0_0_10px_0_rgba(251,191,36,0.72),0_0_28px_2px_rgba(251,191,36,0.42),0_0_52px_5px_rgba(251,191,36,0.22)]',
   info:
-    'shadow-[0_0_10px_0_rgba(59,130,246,0.44),0_0_26px_2px_rgba(59,130,246,0.24),0_0_52px_5px_rgba(59,130,246,0.12)] dark:shadow-[0_0_10px_0_rgba(96,165,250,0.72),0_0_28px_2px_rgba(96,165,250,0.42),0_0_56px_6px_rgba(96,165,250,0.22)]',
+    'shadow-[0_0_14px_1px_rgba(59,130,246,0.38)] md:shadow-[0_0_10px_0_rgba(59,130,246,0.44),0_0_26px_2px_rgba(59,130,246,0.24),0_0_48px_4px_rgba(59,130,246,0.12)] dark:shadow-[0_0_16px_1px_rgba(96,165,250,0.58)] md:dark:shadow-[0_0_10px_0_rgba(96,165,250,0.72),0_0_28px_2px_rgba(96,165,250,0.42),0_0_52px_5px_rgba(96,165,250,0.22)]',
   success:
-    'shadow-[0_0_10px_0_rgba(16,185,129,0.44),0_0_26px_2px_rgba(16,185,129,0.24),0_0_52px_5px_rgba(16,185,129,0.12)] dark:shadow-[0_0_10px_0_rgba(52,211,153,0.72),0_0_28px_2px_rgba(52,211,153,0.42),0_0_56px_6px_rgba(52,211,153,0.22)]',
+    'shadow-[0_0_14px_1px_rgba(16,185,129,0.38)] md:shadow-[0_0_10px_0_rgba(16,185,129,0.44),0_0_26px_2px_rgba(16,185,129,0.24),0_0_48px_4px_rgba(16,185,129,0.12)] dark:shadow-[0_0_16px_1px_rgba(52,211,153,0.58)] md:dark:shadow-[0_0_10px_0_rgba(52,211,153,0.72),0_0_28px_2px_rgba(52,211,153,0.42),0_0_52px_5px_rgba(52,211,153,0.22)]',
 };
 
 export interface FlashcardProps
@@ -212,15 +213,22 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
   ref
 ) {
   const glass = useLiquidGlassEnabled();
+  const isMobile = useIsMobile();
+  // 移动端可拖拽卡片改用纯 GPU 合成的半透明玻璃表面，避免整卡 WebGL2 大画布导致 120Hz 滑动掉帧与显存瓦片超限
+  const useWebGLCard = glass && useGlass && !isMobile;
+
   const lastToneRef = useRef<CardTone | null>(borderTone);
   if (borderTone) {
     lastToneRef.current = borderTone;
   }
   const activeGlowTone = borderTone ?? lastToneRef.current;
-  const glowOpacity = borderTone
+  const fallbackGlowOpacity = borderTone
     ? Math.max(0, Math.min(1, borderIntensity ?? (borderEmphasis === 'hover' ? 0.65 : 1)))
     : 0;
-  const glowTransitionClass = dragging ? 'transition-opacity duration-75' : 'transition-opacity duration-200';
+  const glowStyle: CSSProperties = {
+    opacity: dragging ? (`var(--card-glow-opacity, ${fallbackGlowOpacity})` as unknown as number) : fallbackGlowOpacity,
+  };
+  const glowTransitionClass = dragging ? 'transition-none' : 'transition-opacity duration-200';
   const flatBorderClass = borderTone ? FLAT_BORDER_TONE_CLASS[borderTone][borderEmphasis] : '';
   const glassFallbackBorderClass = borderTone
     ? GLASS_FALLBACK_BORDER_CLASS[borderTone][borderEmphasis]
@@ -242,7 +250,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
   const cardInner = (
     <>
       {/* Card Top Meta */}
-      <div className="mb-3 flex items-center justify-between text-[12.5px] text-[var(--text-muted)]">
+      <div className="mb-2 md:mb-3 flex items-center justify-between text-[12px] md:text-[12.5px] text-[var(--text-muted)]">
         <span>
           {stageBadge} · {displayProgress}
         </span>
@@ -274,17 +282,17 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
       </div>
 
       {/* Main Word */}
-      <h1 className="text-[31px] md:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--text-primary)] break-words">
+      <h1 className="text-[26px] md:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--text-primary)] break-words">
         {word.word}
       </h1>
 
       {/* Phonetic + POS + US/UK Audio Pill */}
-      <div className="mt-2.5 flex flex-wrap items-center gap-2.5 text-[14px] text-[var(--text-secondary)]">
-        {word.phonetic && <span className="font-mono text-[13.5px]">{word.phonetic}</span>}
+      <div className="mt-1.5 md:mt-2.5 flex flex-wrap items-center gap-2 md:gap-2.5 text-[13px] md:text-[14px] text-[var(--text-secondary)]">
+        {word.phonetic && <span className="font-mono text-[12.5px] md:text-[13.5px]">{word.phonetic}</span>}
         {word.phonetic && word.pos && <span className="text-[var(--text-muted)]">·</span>}
         {word.pos && <span>[{word.pos}]</span>}
 
-        {glass ? (
+        {useWebGLCard ? (
           interactive ? (
             <GlassButtonGroup
               size="sm"
@@ -316,7 +324,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               </GlassButtonGroupItem>
             </GlassButtonGroup>
           ) : (
-            <div className="inline-flex h-8 items-center overflow-hidden rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)]/80 px-2.5 gap-2 text-[12.5px] leading-none">
+            <div className="inline-flex h-7 items-center overflow-hidden rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)]/80 px-2.5 gap-2 text-[12px] leading-none">
               <span className="font-medium text-[var(--text-secondary)]">
                 {accent === 'en-US' ? '美/英' : '英/美'}
               </span>
@@ -325,7 +333,16 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
             </div>
           )
         ) : (
-          <div className="inline-flex h-6 items-center overflow-hidden rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[12px] leading-none">
+          <div
+            data-no-drag="true"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className={`inline-flex h-7 items-center overflow-hidden text-[12px] leading-none ${
+              glass
+                ? 'rounded-full border border-black/10 dark:border-white/18 bg-white/80 dark:bg-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_2px_8px_rgba(15,23,42,0.06)]'
+                : 'rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)]'
+            }`}
+          >
             <motion.button
               type="button"
               tabIndex={interactive ? 0 : -1}
@@ -335,7 +352,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
                 onToggleAccent?.();
               }}
               title="点击切换美音/英音"
-              className="inline-flex h-full items-center px-2 font-medium leading-none text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              className="inline-flex h-full items-center px-2.5 font-medium leading-none text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:bg-black/5 dark:active:bg-white/10 transition-colors cursor-pointer"
             >
               {accent === 'en-US' ? '美/英' : '英/美'}
             </motion.button>
@@ -350,7 +367,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               }}
               aria-label="朗读单词"
               title={`朗读发音 (${speakKey})`}
-              className="inline-flex h-full items-center justify-center px-2 text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+              className="inline-flex h-full items-center justify-center px-2.5 text-[var(--text-secondary)] hover:text-[var(--accent)] active:bg-black/5 dark:active:bg-white/10 transition-colors cursor-pointer"
             >
               <Volume2 className="h-3.5 w-3.5" />
             </motion.button>
@@ -359,7 +376,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
       </div>
 
       {/* Hairline Divider */}
-      <div className="my-5 h-[1px] w-full shrink-0 bg-[var(--border-subtle)]" />
+      <div className="my-3.5 md:my-5 h-[1px] w-full shrink-0 bg-[var(--border-subtle)]" />
 
       {/* Meaning, Example & Multi-Mnemonic Selector (Fixed-Height Region -> Zero RatingBar Jump) */}
       <div
@@ -375,19 +392,19 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -3 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="my-auto space-y-3"
+              className="my-auto space-y-2.5 md:space-y-3"
             >
-              <p className="text-[16px] md:text-[17px] font-medium leading-relaxed text-[var(--text-primary)] line-clamp-2">
+              <p className="text-[15px] md:text-[17px] font-medium leading-relaxed text-[var(--text-primary)] line-clamp-2">
                 {word.meaning}
               </p>
 
               {word.example && (
                 <div className="space-y-0.5">
-                  <p className="text-[13.5px] md:text-[14px] italic leading-relaxed text-[var(--text-secondary)] line-clamp-2">
+                  <p className="text-[13px] md:text-[14px] italic leading-relaxed text-[var(--text-secondary)] line-clamp-2">
                     {word.example}
                   </p>
                   {word.exampleCn && (
-                    <p className="text-[12.5px] md:text-[13px] text-[var(--text-muted)] line-clamp-1">
+                    <p className="text-[12px] md:text-[13px] text-[var(--text-muted)] line-clamp-1">
                       （{word.exampleCn}）
                     </p>
                   )}
@@ -410,10 +427,10 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.12 }}
-              className="flex h-full min-h-[140px] flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-black/[0.025] dark:bg-white/[0.03] py-4 text-center"
+              className="flex h-full min-h-[108px] md:min-h-[140px] flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-black/[0.025] dark:bg-white/[0.03] py-3.5 text-center"
             >
-              <span className="text-[14px] font-medium text-[var(--text-secondary)]">
-                点击或按 {revealKey} 查看释义
+              <span className="text-[13.5px] md:text-[14px] font-medium text-[var(--text-secondary)]">
+                {isMobile ? '轻点卡片查看释义' : `点击或按 ${revealKey} 查看释义`}
               </span>
             </motion.div>
           )}
@@ -428,7 +445,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         ref={ref}
         style={style}
         aria-hidden={!interactive || undefined}
-        className={`relative flex h-[388px] md:h-[420px] w-full flex-col rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-6 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform select-none ${
+        className={`relative flex h-[326px] md:h-[420px] w-full flex-col rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4.5 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform select-none ${
           interactive ? (revealed ? 'cursor-grab' : 'cursor-pointer') : 'pointer-events-none'
         } ${flatBorderClass} ${className}`}
         {...rest}
@@ -437,12 +454,12 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
           <>
             <span
               aria-hidden="true"
-              style={{ opacity: glowOpacity }}
+              style={glowStyle}
               className={`pointer-events-none absolute -inset-[1px] z-0 rounded-[20px] ${glowTransitionClass} ${OUTER_GLOW_CLASS[activeGlowTone]}`}
             />
             <span
               aria-hidden="true"
-              style={{ opacity: glowOpacity }}
+              style={glowStyle}
               className={`pointer-events-none absolute inset-0 z-0 rounded-[19px] ${glowTransitionClass} ${INNER_GLOW_CLASS[activeGlowTone]}`}
             />
           </>
@@ -454,14 +471,14 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     );
   }
 
-  if (useGlass) {
+  if (useWebGLCard) {
     return (
       <div
         ref={ref}
         style={style}
         aria-hidden={!interactive || undefined}
         data-glass-skip={skipGlassBackdrop ? '' : undefined}
-        className={`relative h-[388px] md:h-[420px] w-full rounded-[24px] will-change-transform select-none ${
+        className={`relative h-[326px] md:h-[420px] w-full rounded-[24px] will-change-transform select-none ${
           interactive
             ? revealed
               ? 'cursor-grab'
@@ -474,7 +491,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
           <span
             aria-hidden="true"
             data-glass-skip=""
-            style={{ opacity: glowOpacity }}
+            style={glowStyle}
             className={`pointer-events-none absolute inset-0 rounded-[24px] ${glowTransitionClass} ${OUTER_GLOW_CLASS[activeGlowTone]}`}
           />
         )}
@@ -483,13 +500,13 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
           tint={0.68}
           blur={7}
           optics={glassBorderOptics}
-          className={`relative flex h-full w-full flex-col rounded-[24px] px-6 py-6 md:px-9 md:py-8 ${glassFallbackBorderClass}`}
+          className={`relative flex h-full w-full flex-col rounded-[24px] px-5 py-4.5 md:px-9 md:py-8 ${glassFallbackBorderClass}`}
         >
           {activeGlowTone && (
             <span
               aria-hidden="true"
               data-glass-skip=""
-              style={{ opacity: glowOpacity }}
+              style={glowStyle}
               className={`pointer-events-none absolute -inset-[1px] z-0 rounded-[24px] ${glowTransitionClass} ${INNER_GLOW_CLASS[activeGlowTone]}`}
             />
           )}
@@ -505,13 +522,24 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     );
   }
 
+  // Mobile translucent Liquid-Glass-styled GPU card (and background deck cards): zero WebGL2 tile overhead for locked 120fps drag
   return (
     <div
       ref={ref}
       style={style}
-      aria-hidden={true}
+      aria-hidden={!interactive || undefined}
       data-glass-skip={skipGlassBackdrop ? '' : undefined}
-      className={`relative flex h-[388px] md:h-[420px] w-full flex-col rounded-[24px] border border-black/8 dark:border-white/30 bg-white/86 dark:bg-[#282828]/88 px-6 py-6 md:px-9 md:py-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.20),0_16px_36px_rgba(0,0,0,0.14)] will-change-transform select-none pointer-events-none ${flatBorderClass} ${className}`}
+      className={`relative flex h-[326px] md:h-[420px] w-full flex-col rounded-[22px] md:rounded-[24px] border border-black/8 dark:border-white/18 px-5 py-4.5 md:px-9 md:py-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_12px_28px_-6px_rgba(15,23,42,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_14px_32px_-6px_rgba(0,0,0,0.45)] will-change-transform select-none ${
+        interactive
+          ? 'bg-white dark:bg-[#191e2a]'
+          : 'bg-white dark:bg-[#1d2331]'
+      } ${
+        interactive
+          ? revealed
+            ? 'cursor-grab'
+            : 'cursor-pointer'
+          : 'pointer-events-none'
+      } ${flatBorderClass} ${className}`}
       {...rest}
     >
       {activeGlowTone && (
@@ -519,14 +547,14 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
           <span
             aria-hidden="true"
             data-glass-skip=""
-            style={{ opacity: glowOpacity }}
-            className={`pointer-events-none absolute -inset-[1px] z-0 rounded-[24px] ${glowTransitionClass} ${OUTER_GLOW_CLASS[activeGlowTone]}`}
+            style={glowStyle}
+            className={`pointer-events-none absolute -inset-[1px] z-0 rounded-[22px] md:rounded-[24px] ${glowTransitionClass} ${OUTER_GLOW_CLASS[activeGlowTone]}`}
           />
           <span
             aria-hidden="true"
             data-glass-skip=""
-            style={{ opacity: glowOpacity }}
-            className={`pointer-events-none absolute inset-0 z-0 rounded-[23px] ${glowTransitionClass} ${INNER_GLOW_CLASS[activeGlowTone]}`}
+            style={glowStyle}
+            className={`pointer-events-none absolute inset-0 z-0 rounded-[21px] md:rounded-[23px] ${glowTransitionClass} ${INNER_GLOW_CLASS[activeGlowTone]}`}
           />
         </>
       )}

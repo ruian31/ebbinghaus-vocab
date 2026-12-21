@@ -6,6 +6,7 @@ import type { MobileRatingLayout, ReviewRating, ShortcutMap } from '../../types/
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { triggerHapticSelection } from '../../lib/native';
 
 interface RatingBarProps {
   revealed: boolean;
@@ -89,13 +90,7 @@ const BUTTON_BY_RATING: Record<ReviewRating, RatingButtonConfig> = {
 const GRID_2X2_ORDER: ReviewRating[] = [2, 4, 1, 3];
 
 function triggerLightHaptic() {
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(8);
-    }
-  } catch {
-    // ignore unsupported vibration environments
-  }
+  triggerHapticSelection();
 }
 
 interface MobileRatingSliderProps {
