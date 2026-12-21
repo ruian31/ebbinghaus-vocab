@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { ThemeMode } from '../types/vocab';
+import { syncNativeStatusBar } from '../lib/native';
 
 export function useTheme(theme: ThemeMode, enabled: boolean = true) {
   useEffect(() => {
@@ -14,6 +15,7 @@ export function useTheme(theme: ThemeMode, enabled: boolean = true) {
       if (metaTheme) {
         metaTheme.setAttribute('content', isDark ? '#0b0d11' : '#f6f7f9');
       }
+      void syncNativeStatusBar(isDark);
     };
 
     apply();

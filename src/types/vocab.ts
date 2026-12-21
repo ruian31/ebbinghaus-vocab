@@ -38,6 +38,12 @@ export interface DictBookMeta {
   count: number;
   file: string;
   builtIn?: boolean;
+  /** 词书内容版本签名（SHA-256 前 12 位），用于 App 端云端热更比对 */
+  version?: string;
+  /** 仅存在于远端（APK 内置基线中尚未包含的新词书） */
+  remoteOnly?: boolean;
+  /** 远端存在比 APK 内置更新的内容版本 */
+  hasRemoteUpdate?: boolean;
 }
 
 export interface WordItem {
@@ -105,6 +111,16 @@ export interface UserSettings {
   mobileRatingLayout: MobileRatingLayout;
   /** 手机端评分栏是否吸底固定在底部导航栏上方 */
   mobileRatingSticky: boolean;
+  /** App 原生触觉反馈开关（默认开启，仅移动端/原生环境生效） */
+  hapticsEnabled: boolean;
+  /** App 艾宾浩斯遗忘节点本地推送提醒开关 */
+  reminderEnabled: boolean;
+  /** 每日兜底复习提醒时间（HH:mm，例如 '20:30'） */
+  reminderDailyTime: string;
+  /** 免打扰开始时间（HH:mm，例如 '22:30'） */
+  reminderQuietStart: string;
+  /** 免打扰结束时间（HH:mm，例如 '08:00'） */
+  reminderQuietEnd: string;
   intervalPreset: IntervalPresetId;
   /** 跨天基准艾宾浩斯间隔序列 (单位: 小时) */
   intervalsHours: number[];

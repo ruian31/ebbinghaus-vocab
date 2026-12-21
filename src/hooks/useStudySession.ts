@@ -25,6 +25,11 @@ import {
   scheduleNextReview,
 } from '../lib/ebbinghaus';
 import { speakWord } from '../lib/speech';
+import {
+  triggerHapticImpact,
+  triggerHapticNotification,
+  triggerRatingHaptic,
+} from '../lib/native';
 
 export interface CardDragContext {
   fromX: number;
@@ -347,6 +352,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   }, [currentWord?.id, settings.autoSpeak, settings.accent]);
 
   const handleReveal = useCallback(() => {
+    triggerHapticImpact('light');
     setRevealed(true);
   }, []);
 
@@ -384,6 +390,11 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           ? insertBackIntoQueue(prevQueue, result.updatedWord, result.requeueOffset!)
           : prevQueue.filter((w) => w.id !== currentWord.id);
         const isRoundComplete = !willTuck && nextQueue.length === 0;
+        if (isRoundComplete) {
+          triggerHapticNotification('success');
+        } else {
+          triggerRatingHaptic(rating);
+        }
         const soloCard = willTuck && prevQueue.length <= 1;
         const prevExtraMode = extraQueueModeRef.current;
 
@@ -478,6 +489,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
 
       // 乐观回滚队列、取消未结束的退出动画，并直接展开释义便于立即重新评分
       queueRef.current = finalQueue;
+      triggerHapticImpact('light');
       extraQueueModeRef.current = entry.prevExtraMode;
       undoStackRef.current = nextStack;
       setUndoStack(nextStack);

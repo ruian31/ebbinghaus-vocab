@@ -12,6 +12,7 @@ import {
   reconcileRemovedBooksAndFindMissing,
 } from '../lib/dictLoader';
 import { getSupabaseClient } from '../lib/supabaseClient';
+import { subscribeNativeAppStateChange } from '../lib/native';
 import {
   MIN_SYNC_KEY_LENGTH,
   type SyncResult,
@@ -330,9 +331,23 @@ export function useSync(
       }
     };
 
+    const unsubscribeNativeState = subscribeNativeAppStateChange((isActive) => {
+      if (!isActive) {
+        if (dirtyRef.current) {
+          void runSyncRef.current('auto-push');
+        }
+      } else {
+        const elapsed = Date.now() - lastCompletedAtRef.current;
+        if (dirtyRef.current || elapsed >= RESUME_PULL_COOLDOWN_MS) {
+          void runSyncRef.current('resume');
+        }
+      }
+    });
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('online', handleOnline);
     return () => {
+      unsubscribeNativeState();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('online', handleOnline);
     };

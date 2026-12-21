@@ -3,10 +3,18 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { getGlassEngine, warmGlassEngine } from '@/components/liquid-glass/engine';
 import { ensureInitialized } from './lib/db';
 import { isLiquidGlassEnabled } from './lib/liquidGlassMode';
+import {
+  exitNativeApp,
+  hideNativeSplash,
+  setNativeHapticsEnabled,
+  subscribeNativeBackButton,
+} from './lib/native';
 import type { TabKey, UserSettings } from './types/vocab';
 import { useGlassReady, waitForGlassReady } from './hooks/useGlassReady';
 import { useSettings } from './hooks/useSettings';
+import { useIsMobile } from './hooks/useIsMobile';
 import { useTheme } from './hooks/useTheme';
+import { useReminders } from './hooks/useReminders';
 import { useSupabaseAuth } from './hooks/useSupabaseAuth';
 import { useSync } from './hooks/useSync';
 import { useStudySession } from './hooks/useStudySession';
@@ -123,8 +131,12 @@ function TabReadyFrame({
 
 export function App() {
   const [ready, setReady] = useState(false);
+  const [exitToastVisible, setExitToastVisible] = useState(false);
+  const lastBackPressRef = useRef(0);
+  const exitToastTimerRef = useRef<number | null>(null);
   const handleFirstReady = useCallback(() => {
     dismissBootSplash();
+    void hideNativeSplash();
   }, []);
   const {
     activeTab,
@@ -134,6 +146,7 @@ export function App() {
   } = useRouteState();
   const [showBookModal, setShowBookModal] = useState(false);
   const { settings, loaded: settingsLoaded, updateSettings } = useSettings();
+  const isMobile = useIsMobile();
   const appFrameRef = useRef<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const pendingScrollTopRef = useRef<number | null>(null);
@@ -227,6 +240,10 @@ export function App() {
   useTheme(settings.theme, settingsLoaded);
 
   useEffect(() => {
+    setNativeHapticsEnabled(settings.hapticsEnabled ?? true);
+  }, [settings.hapticsEnabled]);
+
+  useEffect(() => {
     ensureInitialized().then(() => setReady(true));
     if (!isLiquidGlassEnabled()) return;
     // Wait 1 rAF so the compositor promotes #app-boot-splash before WebGL2 shader compilation
@@ -271,6 +288,66 @@ export function App() {
 
   const appDataReady = ready && settingsLoaded && !session.loading;
   const glassModeKey: 'glass-on' | 'glass-off' = settings.liquidGlass ? 'glass-on' : 'glass-off';
+
+  useReminders(settings, {
+    enabled: appDataReady,
+    onOpenStudy: () => {
+      setShowBookModal(false);
+      navigateToTab('study');
+    },
+  });
+
+  // Android 硬件/手势返回键分层拦截：弹窗 -> 设置二级项 -> 其他 Tab -> 首页 2 秒内双击退出
+  useEffect(() => {
+    return subscribeNativeBackButton(() => {
+      if (showBookModal) {
+        setShowBookModal(false);
+        return;
+      }
+      if (activeTab === 'settings' && settingsSection !== 'plan') {
+        navigateToSettingsSection('plan');
+        return;
+      }
+      if (activeTab !== 'study') {
+        navigateToTab('study');
+        return;
+      }
+
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        void exitNativeApp();
+        return;
+      }
+      lastBackPressRef.current = now;
+      if (settings.liquidGlass) {
+        toast('再按一次返回退出应用');
+      } else {
+        setExitToastVisible(true);
+        if (exitToastTimerRef.current !== null) {
+          window.clearTimeout(exitToastTimerRef.current);
+        }
+        exitToastTimerRef.current = window.setTimeout(() => {
+          setExitToastVisible(false);
+          exitToastTimerRef.current = null;
+        }, 2000);
+      }
+    });
+  }, [
+    showBookModal,
+    activeTab,
+    settingsSection,
+    settings.liquidGlass,
+    navigateToTab,
+    navigateToSettingsSection,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (exitToastTimerRef.current !== null) {
+        window.clearTimeout(exitToastTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (appDataReady) {
@@ -364,11 +441,24 @@ export function App() {
           </AppReadyFrame>
           {settings.liquidGlass && (
             <GlassToaster
-              key={`toaster-${glassModeKey}`}
-              side="bottom"
-              align="end"
+              key={`toaster-${glassModeKey}-${isMobile ? 'mobile' : 'desktop'}`}
+              side={isMobile ? 'top' : 'bottom'}
+              align={isMobile ? 'center' : 'end'}
+              offset={isMobile ? 54 : 16}
+              tint={isMobile ? 0.84 : 0.72}
+              optics={{ borderAlpha: 0.16, borderWidth: 0.9 }}
+              gather={!isMobile}
               labels={{ less: '收起', clear: '清空' }}
             />
+          )}
+          {!settings.liquidGlass && exitToastVisible && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900/90 px-4 py-2 text-[12.5px] font-medium text-white shadow-lg dark:bg-slate-100/95 dark:text-slate-900"
+            >
+              再按一次返回退出应用
+            </div>
           )}
           <GlassModeTransitionOverlay transition={glassTransition} />
         </>

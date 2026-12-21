@@ -13,6 +13,7 @@ import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
 import { SyncSettingsCard } from '../components/settings/SyncSettingsCard';
 import { DeveloperSyncCard } from '../components/settings/DeveloperSyncCard';
 import { PlanSettingsCard } from '../components/settings/PlanSettingsCard';
+import { AppExperienceCard } from '../components/settings/AppExperienceCard';
 import { ShortcutSettingsCard } from '../components/settings/ShortcutSettingsCard';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 
@@ -224,11 +225,14 @@ export function SettingsPage({
         className="space-y-4"
       >
         {section === 'plan' && (
-          <PlanSettingsCard
-            settings={settings}
-            pendingLiquidGlass={pendingLiquidGlass}
-            onUpdate={onUpdateSettings}
-          />
+          <>
+            <PlanSettingsCard
+              settings={settings}
+              pendingLiquidGlass={pendingLiquidGlass}
+              onUpdate={onUpdateSettings}
+            />
+            <AppExperienceCard settings={settings} onUpdate={onUpdateSettings} />
+          </>
         )}
 
         {section === 'shortcuts' && (
