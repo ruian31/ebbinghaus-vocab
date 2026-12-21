@@ -19,8 +19,8 @@ export function StatsPage({ settings }: StatsPageProps) {
   const logs = useLiveQuery(() => db.reviewLogs.toArray(), [], [] as ReviewLog[]);
 
   const summary = useMemo(
-    () => computeStats(words, logs, Date.now(), settings.dailyReviewLimit),
-    [words, logs, settings.dailyReviewLimit]
+    () => computeStats(words, logs, Date.now(), settings.dailyLimit),
+    [words, logs, settings.dailyLimit]
   );
 
   const metrics = [

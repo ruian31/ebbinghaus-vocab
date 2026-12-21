@@ -11,6 +11,7 @@ import {
   buildTodayQueue,
   computeNextReviewAt,
   estimateRetention,
+  getDailyNewWordCap,
   getDateKey,
   getMsUntilNextStudyDay,
   getRetryProgress,
@@ -225,7 +226,7 @@ describe('Ebbinghaus adaptive scheduler', () => {
 
     const result = buildTodayQueue(
       [stale, medium, rescuable, newWord],
-      { ...DEFAULT_SETTINGS, activeBookId: 'starter-core', dailyReviewLimit: 2, dailyNewLimit: 5 },
+      { ...DEFAULT_SETTINGS, activeBookId: 'starter-core', dailyLimit: 2 },
       0,
       0,
       now
@@ -244,6 +245,69 @@ describe('Ebbinghaus adaptive scheduler', () => {
       now
     );
     expect(extraDue.map((w) => w.id)).toEqual(['rescuable', 'medium']);
+  });
+
+  it('allocates unified dailyLimit with due-review priority and ~1/3 new-word cap for smooth ramp-up', () => {
+    const newPool: WordItem[] = Array.from({ length: 40 }, (_, i) =>
+      makeWord({
+        id: `new-${i}`,
+        bookIds: ['starter-core'],
+        status: 'new',
+        createdAt: now + i,
+      })
+    );
+    const duePool: WordItem[] = Array.from({ length: 48 }, (_, i) =>
+      makeWord({
+        id: `due-${i}`,
+        bookIds: ['starter-core'],
+        status: 'learning',
+        stage: 2,
+        lastReviewedAt: now - 48 * HOUR_MS,
+        nextReviewAt: now - HOUR_MS,
+      })
+    );
+
+    // 每日 60 词：新词上限约 20 词（1/3）
+    expect(getDailyNewWordCap(60)).toBe(20);
+    expect(getDailyNewWordCap(50)).toBe(17);
+
+    // 第 1 天无旧词：新词受 1/3 保护上限限流为 20 词，并标记爬坡提示
+    const day1 = buildTodayQueue(
+      newPool,
+      { ...DEFAULT_SETTINGS, activeBookId: 'starter-core', dailyLimit: 60 },
+      0,
+      0,
+      now
+    );
+    expect(day1.queue).toHaveLength(20);
+    expect(day1.newCount).toBe(20);
+    expect(day1.dailyNewCap).toBe(20);
+    expect(day1.newWordsCappedForRamp).toBe(true);
+
+    // 稳态（48 个到期旧词）：48 个旧词优先占额，剩余 12 个名额自动补新词，合计刚好 60 词
+    const steady = buildTodayQueue(
+      [...duePool, ...newPool],
+      { ...DEFAULT_SETTINGS, activeBookId: 'starter-core', dailyLimit: 60 },
+      0,
+      0,
+      now
+    );
+    expect(steady.backlogCount).toBe(0);
+    expect(steady.newCount).toBe(12);
+    expect(steady.queue).toHaveLength(60);
+    expect(steady.newWordsCappedForRamp).toBe(false);
+
+    // 当日已完成 20 个词（其中 10 个新词），还剩 40 个总名额与 10 个新词上限；有 15 个旧词待复习 -> 15 旧 + 10 新 = 25
+    const midDay = buildTodayQueue(
+      [...duePool.slice(0, 15), ...newPool],
+      { ...DEFAULT_SETTINGS, activeBookId: 'starter-core', dailyLimit: 60 },
+      20,
+      10,
+      now
+    );
+    expect(midDay.newCount).toBe(10);
+    expect(midDay.queue).toHaveLength(25);
+    expect(midDay.newWordsCappedForRamp).toBe(true);
   });
 
   it('unlocks overnight 12h reviews at 04:00 next morning so 22:00 study appears at 08:00 next day', () => {
@@ -380,11 +444,11 @@ describe('Ebbinghaus adaptive scheduler', () => {
     });
     const extraNewRes = buildTodayQueue(
       [overdue1, overdue2, baseNew1],
-      { ...DEFAULT_SETTINGS, activeBookId: 'starter-core', dailyReviewLimit: 1, dailyNewLimit: 10 },
-      0,
+      { ...DEFAULT_SETTINGS, activeBookId: 'starter-core', dailyLimit: 1 },
       1,
+      0,
       now,
-      { ignoreBacklogNewPause: true }
+      { ignoreBacklogNewPause: true, extraNewCount: 10 }
     );
     expect(extraNewRes.backlogCount).toBe(2);
     expect(extraNewRes.newWordsPausedByBacklog).toBe(false);

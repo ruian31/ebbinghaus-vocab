@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { ReviewLog, UserSettings, WordItem } from '../types/vocab';
-import { DEFAULT_SETTINGS } from './ebbinghaus';
+import { clamp, DEFAULT_SETTINGS } from './ebbinghaus';
 import { DEFAULT_SHORTCUTS } from './shortcuts';
 import { mergeSyncData } from './sync';
 import { createSeedData } from '../data/seedWords';
@@ -99,15 +99,43 @@ export function ensureInitialized(): Promise<void> {
   return initPromise;
 }
 
+type LegacySavedSettings = Partial<UserSettings> & {
+  dailyNewLimit?: number;
+  dailyReviewLimit?: number;
+};
+
+function resolveDailyLimit(saved: LegacySavedSettings): number {
+  if (typeof saved.dailyLimit === 'number' && Number.isFinite(saved.dailyLimit) && saved.dailyLimit > 0) {
+    return clamp(Math.round(saved.dailyLimit), 10, 300);
+  }
+  const hasLegacyNew = typeof saved.dailyNewLimit === 'number' && Number.isFinite(saved.dailyNewLimit);
+  const hasLegacyReview =
+    typeof saved.dailyReviewLimit === 'number' && Number.isFinite(saved.dailyReviewLimit);
+  if (hasLegacyNew || hasLegacyReview) {
+    const legacyNew = hasLegacyNew ? saved.dailyNewLimit! : 20;
+    const legacyReview = hasLegacyReview ? saved.dailyReviewLimit! : 80;
+    // 旧版默认组合 (20 新词 + 80 复习) 平滑迁移至新版默认 60 词（对应 20 新词上限，节奏自然衔接）
+    if (legacyNew === 20 && legacyReview === 80) {
+      return DEFAULT_SETTINGS.dailyLimit;
+    }
+    return clamp(Math.round(legacyNew + legacyReview), 10, 300);
+  }
+  return DEFAULT_SETTINGS.dailyLimit;
+}
+
 export async function loadSettings(): Promise<UserSettings> {
   const row = await db.meta.get(SETTINGS_KEY);
   if (!row || !row.value || typeof row.value !== 'object') {
     return { ...DEFAULT_SETTINGS, shortcuts: { ...DEFAULT_SHORTCUTS } };
   }
-  const saved = row.value as Partial<UserSettings>;
+  const saved = row.value as LegacySavedSettings;
+  const { dailyNewLimit: _legacyNew, dailyReviewLimit: _legacyReview, ...restSaved } = saved;
+  void _legacyNew;
+  void _legacyReview;
   const merged: UserSettings = {
     ...DEFAULT_SETTINGS,
-    ...saved,
+    ...restSaved,
+    dailyLimit: resolveDailyLimit(saved),
     shortcuts: {
       ...DEFAULT_SHORTCUTS,
       ...(saved.shortcuts || {}),
@@ -232,13 +260,17 @@ export async function resetLearningProgress(): Promise<number> {
 
     const savedSettings =
       settingsRow && settingsRow.value && typeof settingsRow.value === 'object'
-        ? (settingsRow.value as Partial<UserSettings>)
+        ? (settingsRow.value as LegacySavedSettings)
         : {};
+    const { dailyNewLimit: _legacyNew, dailyReviewLimit: _legacyReview, ...restSaved } = savedSettings;
+    void _legacyNew;
+    void _legacyReview;
     await db.meta.put({
       key: SETTINGS_KEY,
       value: {
         ...DEFAULT_SETTINGS,
-        ...savedSettings,
+        ...restSaved,
+        dailyLimit: resolveDailyLimit(savedSettings),
         progressResetAt: now,
       },
     });

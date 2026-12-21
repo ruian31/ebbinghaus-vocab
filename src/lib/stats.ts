@@ -41,7 +41,7 @@ export function computeStats(
   words: WordItem[],
   logs: ReviewLog[],
   now: number = Date.now(),
-  dailyReviewLimit?: number
+  dailyLimit?: number
 ): StatsSummary {
   const active = words.filter((w) => !w.deleted);
   const masteredWords = active.filter((w) => w.status === 'mastered').length;
@@ -83,9 +83,9 @@ export function computeStats(
     }
   }
 
-  // 未来 7 个学习日复习量预测（严格对齐 04:00 学习日；当传入 dailyReviewLimit 时按每日上限视觉平滑分摊积压词）
+  // 未来 7 个学习日复习量预测（严格对齐 04:00 学习日；当传入 dailyLimit 时按每日学习量上限视觉平滑分摊积压词）
   const cap =
-    typeof dailyReviewLimit === 'number' && dailyReviewLimit > 0 ? dailyReviewLimit : Infinity;
+    typeof dailyLimit === 'number' && dailyLimit > 0 ? dailyLimit : Infinity;
   let carry = 0;
   let hasSmoothedBacklog = false;
 

@@ -9,6 +9,8 @@ interface SessionCompleteProps {
   remainingNewAvailable: number;
   upcomingReviewCount: number;
   backlogCount: number;
+  dailyNewCap?: number;
+  newWordsCappedForRamp?: boolean;
   canUndo?: boolean;
   lastUndoWord?: string;
   onUndo?: () => void;
@@ -22,6 +24,8 @@ export function SessionComplete({
   remainingNewAvailable,
   upcomingReviewCount,
   backlogCount,
+  dailyNewCap,
+  newWordsCappedForRamp = false,
   canUndo = false,
   lastUndoWord,
   onUndo,
@@ -30,6 +34,7 @@ export function SessionComplete({
   onLoadAheadReviews,
 }: SessionCompleteProps) {
   const glass = useLiquidGlassEnabled();
+  const showRampHint = newWordsCappedForRamp && backlogCount === 0 && Boolean(dailyNewCap);
 
   if (!glass) {
     return (
@@ -48,6 +53,11 @@ export function SessionComplete({
         <p className="mt-2 text-[14px] text-[var(--text-secondary)]">
           今天已完成 <span className="font-semibold text-[var(--text-primary)]">{completedCount}</span> 个单词的记忆巩固，保持好节奏！
         </p>
+        {showRampHint && (
+          <p className="mt-1.5 text-[12.5px] text-[var(--text-muted)]">
+            为防止次日复习积压，每日新词默认上限 {dailyNewCap} 词，精力充沛可随时加练。
+          </p>
+        )}
 
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           {backlogCount > 0 && (
@@ -129,6 +139,11 @@ export function SessionComplete({
         <p className="mt-2 text-[14px] text-[var(--text-secondary)]">
           今天已完成 <span className="font-semibold text-[var(--text-primary)]">{completedCount}</span> 个单词的记忆巩固，保持好节奏！
         </p>
+        {showRampHint && (
+          <p className="mt-1.5 text-[12.5px] text-[var(--text-muted)]">
+            为防止次日复习积压，每日新词默认上限 {dailyNewCap} 词，精力充沛可随时加练。
+          </p>
+        )}
 
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           {backlogCount > 0 && (

@@ -112,9 +112,10 @@ const ENV_SUPABASE_TABLE = (envMeta?.VITE_SUPABASE_TABLE ?? '').trim() || 'ebbin
 const ENV_SUPABASE_PROFILE_ID = (envMeta?.VITE_SUPABASE_PROFILE_ID ?? '').trim();
 export const HAS_ENV_SUPABASE = Boolean(ENV_SUPABASE_URL && ENV_SUPABASE_KEY);
 
+export const DAILY_NEW_WORD_RATIO = 1 / 3;
+
 export const DEFAULT_SETTINGS: UserSettings = {
-  dailyNewLimit: 20,
-  dailyReviewLimit: 80,
+  dailyLimit: 60,
   accent: 'en-US',
   autoSpeak: false,
   theme: 'light',
@@ -124,8 +125,6 @@ export const DEFAULT_SETTINGS: UserSettings = {
   hapticsEnabled: true,
   reminderEnabled: false,
   reminderDailyTime: '20:30',
-  reminderQuietStart: '22:30',
-  reminderQuietEnd: '08:00',
   intervalPreset: 'standard',
   intervalsHours: [...INTERVAL_PRESETS.standard.hours],
   activeBookId: 'starter-core',
@@ -147,6 +146,15 @@ export const DEFAULT_SETTINGS: UserSettings = {
 
 export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
+}
+
+/**
+ * 计算每日新词保护上限（约占每日总学习量的 1/3，至少 1 词且不超过每日总量）：
+ * 匹配标准艾宾浩斯稳态复习倍增规律，避免首日一次性涌入过多新词导致次日复习爆仓。
+ */
+export function getDailyNewWordCap(dailyLimit: number): number {
+  const safeLimit = Math.max(1, Math.round(dailyLimit || DEFAULT_SETTINGS.dailyLimit));
+  return clamp(Math.round(safeLimit * DAILY_NEW_WORD_RATIO), 1, safeLimit);
 }
 
 export function formatIntervalHours(hours: number): string {
@@ -400,16 +408,22 @@ export function previewNextInterval(
 export interface TodayQueueResult {
   queue: WordItem[];
   dueTotal: number;
-  /** 超出今日复习上限、将留待后续几天按上限自动消化的积压词数 */
+  /** 超出今日学习量上限、将留待后续几天按上限自动消化的积压词数 */
   backlogCount: number;
   /** 是否因存在积压复习词而自动暂缓了今日新词 */
   newWordsPausedByBacklog: boolean;
+  /** 今日新词保护上限（约占每日总学习量的 1/3） */
+  dailyNewCap: number;
+  /** 今日是否因新词保护上限而未填满每日学习量（如首期爬坡期） */
+  newWordsCappedForRamp: boolean;
   newCount: number;
 }
 
 export interface BuildTodayQueueOptions {
   /** 用户主动点击“再加练新词”时，跳过积压自动暂缓新词限制 */
   ignoreBacklogNewPause?: boolean;
+  /** 当日额外追加的新词数量（来自“再加练新词”按钮） */
+  extraNewCount?: number;
 }
 
 export type ExtraQueueMode = 'extra-new' | 'extra-due' | 'ahead';
@@ -445,21 +459,21 @@ function sortDueWordsForRescue(words: WordItem[], now: number): WordItem[] {
 }
 
 /**
- * 构建今日待学队列（内置全自动防“复习雪崩”）：
+ * 构建今日待学队列（单一每日学习量 + 旧词优先 + 1/3 新词防爆仓上限）：
  * 1) 按当前选中的词书 activeBookId 过滤（'all' 表示全部已选词书）
  * 2) 上次中途退出残留的 inSessionRetry 词优先排最前
- * 3) 已到期的复习词：
+ * 3) 已到期的复习词绝对优先占今日总名额：
  *    - 正常情况：按记忆保持率从低到高排序（最快要忘的先复习）
- *    - 出现超限积压（dueWords > 剩余每日复习上限）：自动切为「抢救模式」，
- *      按保持率从高到低优先复习还来得及记住的词，并自动暂缓今日新词配额（止血），
- *      超出上限的词自然留待次日及后续几天按每日上限分批消化。
- * 4) 当日新词（受 dailyNewLimit 限制）
+ *    - 出现超限积压（dueWords > 今日剩余学习名额）：自动切为「抢救模式」，
+ *      按保持率从高到低优先复习还来得及记住的词，并自动暂缓今日新词（止血），
+ *      超出上限的词自然留待次日及后续几天按每日学习量分批消化。
+ * 4) 剩余名额自动补新词，并受约 1/3 的每日新词上限保护，让前 3 天平滑爬坡到稳态。
  */
 export function buildTodayQueue(
   allWords: WordItem[],
   settings: UserSettings,
+  todayCompletedCount: number,
   todayNewCompletedCount: number,
-  todayReviewCompletedCount: number,
   now: number = Date.now(),
   options?: BuildTodayQueueOptions
 ): TodayQueueResult {
@@ -471,38 +485,63 @@ export function buildTodayQueue(
     .filter((w) => w.inSessionRetry)
     .sort((a, b) => a.updatedAt - b.updatedAt);
 
-  const rawDueWords = active.filter((w) => isWordDueForStudy(w, now));
-  const remainingReviewSlots = Math.max(
+  const todayStart = getStudyDayStart(now);
+  // 跨日遗留的巩固词尚未计入 todayCompletedCount，需占用今日名额；当日已评分触发的巩固词已计入，避免重复扣减
+  const carryoverRetryCount = retryWords.filter(
+    (w) => !w.lastReviewedAt || w.lastReviewedAt < todayStart
+  ).length;
+
+  const baseDailyLimit = Math.max(1, Math.round(settings.dailyLimit || DEFAULT_SETTINGS.dailyLimit));
+  const dailyNewCap = getDailyNewWordCap(baseDailyLimit);
+  const extraNewAllowance = Math.max(0, Math.round(options?.extraNewCount || 0));
+
+  const remainingDailySlots = Math.max(
     0,
-    settings.dailyReviewLimit - todayReviewCompletedCount
+    baseDailyLimit - todayCompletedCount - carryoverRetryCount
   );
-  const backlogCount = Math.max(0, rawDueWords.length - remainingReviewSlots);
+
+  const rawDueWords = active.filter((w) => isWordDueForStudy(w, now));
+  const backlogCount = Math.max(0, rawDueWords.length - remainingDailySlots);
   const hasBacklog = backlogCount > 0;
 
   const sortedDueWords = hasBacklog
     ? sortDueWordsForRescue(rawDueWords, now)
     : [...rawDueWords].sort((a, b) => estimateRetention(a, now) - estimateRetention(b, now));
 
-  const cappedDue = sortedDueWords.slice(0, remainingReviewSlots);
+  const cappedDue = sortedDueWords.slice(0, remainingDailySlots);
+  const slotsAfterDue = Math.max(0, remainingDailySlots - cappedDue.length);
 
   const newWordsPausedByBacklog = hasBacklog && !options?.ignoreBacklogNewPause;
+  const remainingNewCap = Math.max(
+    0,
+    dailyNewCap + extraNewAllowance - todayNewCompletedCount
+  );
   const remainingNewSlots = newWordsPausedByBacklog
     ? 0
-    : Math.max(0, settings.dailyNewLimit - todayNewCompletedCount);
+    : options?.ignoreBacklogNewPause
+    ? remainingNewCap
+    : Math.min(slotsAfterDue + extraNewAllowance, remainingNewCap);
+
+  const availableNewPool = active
+    .filter((w) => w.status === 'new' && !w.inSessionRetry)
+    .sort((a, b) => a.createdAt - b.createdAt);
 
   const newWords =
-    remainingNewSlots > 0
-      ? active
-          .filter((w) => w.status === 'new' && !w.inSessionRetry)
-          .sort((a, b) => a.createdAt - b.createdAt)
-          .slice(0, remainingNewSlots)
-      : [];
+    remainingNewSlots > 0 ? availableNewPool.slice(0, remainingNewSlots) : [];
+
+  const newWordsCappedForRamp =
+    !hasBacklog &&
+    extraNewAllowance === 0 &&
+    slotsAfterDue > remainingNewCap &&
+    availableNewPool.length > newWords.length;
 
   return {
     queue: [...retryWords, ...cappedDue, ...newWords],
     dueTotal: retryWords.length + rawDueWords.length,
     backlogCount,
     newWordsPausedByBacklog,
+    dailyNewCap,
+    newWordsCappedForRamp,
     newCount: newWords.length,
   };
 }

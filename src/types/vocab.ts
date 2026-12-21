@@ -16,7 +16,7 @@ export type MobileRatingLayout = 'row4' | 'grid2x2' | 'tiered' | 'slider';
 
 export type TabKey = 'study' | 'vocab' | 'stats' | 'settings';
 
-export type SettingsSection = 'plan' | 'shortcuts' | 'sync';
+export type SettingsSection = 'plan' | 'appearance' | 'shortcuts' | 'sync';
 
 export type ShortcutAction = 'reveal' | 'speak' | 'undo' | 'rate1' | 'rate2' | 'rate3' | 'rate4';
 
@@ -100,8 +100,8 @@ export interface ReviewLog {
 }
 
 export interface UserSettings {
-  dailyNewLimit: number;
-  dailyReviewLimit: number;
+  /** 每日总学习量上限（到期旧词优先 + 剩余名额补新词，新词默认上限约占 1/3） */
+  dailyLimit: number;
   accent: AccentType;
   autoSpeak: boolean;
   theme: ThemeMode;
@@ -113,14 +113,10 @@ export interface UserSettings {
   mobileRatingSticky: boolean;
   /** App 原生触觉反馈开关（默认开启，仅移动端/原生环境生效） */
   hapticsEnabled: boolean;
-  /** App 艾宾浩斯遗忘节点本地推送提醒开关 */
+  /** App 每日复习本地推送提醒开关 */
   reminderEnabled: boolean;
-  /** 每日兜底复习提醒时间（HH:mm，例如 '20:30'） */
+  /** 每日复习提醒时间（HH:mm，例如 '20:30'） */
   reminderDailyTime: string;
-  /** 免打扰开始时间（HH:mm，例如 '22:30'） */
-  reminderQuietStart: string;
-  /** 免打扰结束时间（HH:mm，例如 '08:00'） */
-  reminderQuietEnd: string;
   intervalPreset: IntervalPresetId;
   /** 跨天基准艾宾浩斯间隔序列 (单位: 小时) */
   intervalsHours: number[];

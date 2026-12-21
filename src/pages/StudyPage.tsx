@@ -51,6 +51,8 @@ export function StudyPage({
     completedCount,
     totalSessionPlanned,
     backlogCount,
+    dailyNewCap,
+    newWordsCappedForRamp,
     remainingNewAvailable,
     upcomingReviewCount,
     handleReveal,
@@ -176,7 +178,7 @@ export function StudyPage({
               </span>
             </GlassButton>
             <span className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 backdrop-blur-sm px-3.5 font-medium text-[var(--text-secondary)]">
-              <span className="text-trim">今日复习</span>
+              <span className="text-trim">今日学习</span>
               <strong className="text-trim font-semibold tabular-nums text-[var(--text-primary)]">
                 {completedCount} / {totalSessionPlanned}
               </strong>
@@ -220,7 +222,7 @@ export function StudyPage({
               </span>
             </button>
             <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg bg-[var(--bg-subtle)] px-3 font-medium text-[var(--text-secondary)]">
-              <span className="text-trim">今日复习</span>
+              <span className="text-trim">今日学习</span>
               <strong className="text-trim font-semibold tabular-nums text-[var(--text-primary)]">
                 {completedCount} / {totalSessionPlanned}
               </strong>
@@ -370,6 +372,8 @@ export function StudyPage({
               remainingNewAvailable={remainingNewAvailable}
               upcomingReviewCount={upcomingReviewCount}
               backlogCount={backlogCount}
+              dailyNewCap={dailyNewCap}
+              newWordsCappedForRamp={newWordsCappedForRamp}
               canUndo={canUndo}
               lastUndoWord={lastUndoAction?.word}
               onUndo={() => void handleUndoWithToast()}

@@ -86,7 +86,7 @@ describe('computeStats (unified 04:00 study day boundary)', () => {
     expect(summary.forecast7Days[1]).toMatchObject({ dateKey: '2026-12-17', label: '明天', count: 1 });
   });
 
-  it('smoothly distributes overdue backlog across future days using dailyReviewLimit without mutating words', () => {
+  it('smoothly distributes overdue backlog across future days using dailyLimit without mutating words', () => {
     const now = new Date(2026, 11, 16, 10, 0, 0).getTime();
     const tomorrow04 = new Date(2026, 11, 17, 4, 0, 0).getTime();
 

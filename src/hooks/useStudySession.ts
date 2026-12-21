@@ -14,6 +14,7 @@ import {
   buildAheadReviewQueue,
   buildExtraDueReviewQueue,
   buildTodayQueue,
+  getDailyNewWordCap,
   getDateKey,
   getMsUntilNextStudyDay,
   getStudyDayStart,
@@ -156,6 +157,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const extraQueueModeRef = useRef<ExtraQueueMode | null>(null);
   const prevBookIdRef = useRef<string>(settings.activeBookId);
   const prevStudyDayStartRef = useRef<number>(studyDayStart);
+  const prevDailyLimitRef = useRef<number>(settings.dailyLimit);
   const ratingInFlightRef = useRef(false);
 
   wordsRef.current = words;
@@ -224,20 +226,21 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     };
   }, [todayLogs]);
 
-  const queueMeta = useMemo(() => {
-    const effectiveSettings: UserSettings = {
-      ...settings,
-      dailyNewLimit: settings.dailyNewLimit + extraNewCount,
-    };
-    return buildTodayQueue(
-      words,
-      effectiveSettings,
-      todayStats.newCompleted,
-      todayStats.reviewCompleted,
-      Date.now(),
-      { ignoreBacklogNewPause: extraNewCount > 0 }
-    );
-  }, [words, settings, extraNewCount, todayStats.newCompleted, todayStats.reviewCompleted]);
+  const queueMeta = useMemo(
+    () =>
+      buildTodayQueue(
+        words,
+        settings,
+        todayStats.completedUnique,
+        todayStats.newCompleted,
+        Date.now(),
+        {
+          ignoreBacklogNewPause: extraNewCount > 0,
+          extraNewCount,
+        }
+      ),
+    [words, settings, extraNewCount, todayStats.completedUnique, todayStats.newCompleted]
+  );
 
   // 必须等 settings、词库、今日打卡日志三者全部从 IndexedDB 读齐后，才执行首次队列构建，杜绝刷新闪烁
   useEffect(() => {
@@ -253,9 +256,10 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       if (restored) {
         extraQueueModeRef.current = restored.mode;
         if (restored.mode === 'extra-new') {
+          const dailyNewCap = getDailyNewWordCap(settings.dailyLimit);
           const neededExtra = Math.max(
             0,
-            todayStats.newCompleted + restored.queue.length - settings.dailyNewLimit
+            todayStats.newCompleted + restored.queue.length - dailyNewCap
           );
           extraNewCountRef.current = neededExtra;
           setExtraNewCount(neededExtra);
@@ -273,6 +277,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       setInitialized(true);
       prevBookIdRef.current = settings.activeBookId;
       prevStudyDayStartRef.current = studyDayStart;
+      prevDailyLimitRef.current = settings.dailyLimit;
       return;
     }
     if (
@@ -282,6 +287,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     ) {
       prevBookIdRef.current = settings.activeBookId;
       prevStudyDayStartRef.current = studyDayStart;
+      prevDailyLimitRef.current = settings.dailyLimit;
       extraQueueModeRef.current = null;
       extraNewCountRef.current = 0;
       setExtraNewCount(0);
@@ -289,22 +295,43 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       const resetQueue = buildTodayQueue(
         words,
         settings,
-        todayStats.newCompleted,
-        todayStats.reviewCompleted
+        todayStats.completedUnique,
+        todayStats.newCompleted
       ).queue;
       queueRef.current = resetQueue;
       setQueue(resetQueue);
       setRevealed(false);
       clearTransientTransitions();
       clearUndoHistory();
+      return;
+    }
+    if (initialized && prevDailyLimitRef.current !== settings.dailyLimit) {
+      prevDailyLimitRef.current = settings.dailyLimit;
+      if (!extraQueueModeRef.current) {
+        const rebuiltQueue = buildTodayQueue(
+          words,
+          settings,
+          todayStats.completedUnique,
+          todayStats.newCompleted,
+          Date.now(),
+          {
+            ignoreBacklogNewPause: extraNewCountRef.current > 0,
+            extraNewCount: extraNewCountRef.current,
+          }
+        ).queue;
+        queueRef.current = rebuiltQueue;
+        setQueue(rebuiltQueue);
+        setRevealed(false);
+        clearTransientTransitions();
+      }
     }
   }, [
     initialized,
     allDataLoaded,
     settings,
     words,
+    todayStats.completedUnique,
     todayStats.newCompleted,
-    todayStats.reviewCompleted,
     studyDayStart,
     queueMeta.queue,
     clearUndoHistory,
@@ -544,9 +571,10 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       if (extraNew.length === 0) {
         return;
       }
+      const dailyNewCap = getDailyNewWordCap(settings.dailyLimit);
       const nextExtraCount =
-        Math.max(settings.dailyNewLimit + extraNewCountRef.current, todayStats.newCompleted) -
-        settings.dailyNewLimit +
+        Math.max(dailyNewCap + extraNewCountRef.current, todayStats.newCompleted) -
+        dailyNewCap +
         extraNew.length;
       extraNewCountRef.current = nextExtraCount;
       setExtraNewCount(nextExtraCount);
@@ -566,7 +594,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     [
       words,
       settings.activeBookId,
-      settings.dailyNewLimit,
+      settings.dailyLimit,
       todayStats.newCompleted,
       studyDayStart,
       clearUndoHistory,
@@ -639,6 +667,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
 
       prevBookIdRef.current = freshSettings.activeBookId;
       prevStudyDayStartRef.current = currentDayStart;
+      prevDailyLimitRef.current = freshSettings.dailyLimit;
 
       const prevQueue = queueRef.current;
       const prevTopId = prevQueue[0]?.id ?? null;
@@ -676,24 +705,21 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         clearPersistedExtraQueue();
       }
 
+      const completedUnique = new Set(freshLogs.map((l) => l.wordId)).size;
       const newCompleted = new Set(
         freshLogs.filter((l) => l.prevStage === 0).map((l) => l.wordId)
       ).size;
-      const reviewCompleted = new Set(
-        freshLogs.filter((l) => l.prevStage > 0).map((l) => l.wordId)
-      ).size;
       const activeExtraNewCount = contextChanged ? 0 : extraNewCountRef.current;
-      const effectiveSettings: UserSettings = {
-        ...freshSettings,
-        dailyNewLimit: freshSettings.dailyNewLimit + activeExtraNewCount,
-      };
       const rebuilt = buildTodayQueue(
         freshWords,
-        effectiveSettings,
+        freshSettings,
+        completedUnique,
         newCompleted,
-        reviewCompleted,
         Date.now(),
-        { ignoreBacklogNewPause: activeExtraNewCount > 0 }
+        {
+          ignoreBacklogNewPause: activeExtraNewCount > 0,
+          extraNewCount: activeExtraNewCount,
+        }
       );
       queueRef.current = rebuilt.queue;
       setQueue(rebuilt.queue);
@@ -781,6 +807,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     progressPercent,
     backlogCount: queueMeta.backlogCount,
     newWordsPausedByBacklog: queueMeta.newWordsPausedByBacklog,
+    dailyNewCap: queueMeta.dailyNewCap,
+    newWordsCappedForRamp: queueMeta.newWordsCappedForRamp,
     remainingNewAvailable: words.filter(
       (w) => !w.deleted && w.status === 'new' && isWordInBook(w, settings.activeBookId)
     ).length,
