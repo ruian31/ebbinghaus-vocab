@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { WordItem } from '../../types/vocab';
 import { DEFAULT_SETTINGS, HOUR_MS } from '../ebbinghaus';
 import {
-  DAILY_REMINDER_ID,
-  deferOutOfQuietHours,
-  isWithinQuietHours,
+  DAILY_REMINDER_IDS,
+  parseTimeHHMM,
   planReviewReminders,
 } from '../reminders';
 
-function makeWord(id: string, word: string, nextReviewAt: number, overrides: Partial<WordItem> = {}): WordItem {
+function makeWord(
+  id: string,
+  word: string,
+  nextReviewAt: number,
+  overrides: Partial<WordItem> = {}
+): WordItem {
   return {
     id,
     word,
@@ -33,27 +37,12 @@ function makeWord(id: string, word: string, nextReviewAt: number, overrides: Par
   };
 }
 
-describe('reminders quiet hours and Ebbinghaus scheduling', () => {
-  it('identifies overnight quiet hours and defers 04:00 AM reviews to quietEnd (08:00 AM)', () => {
-    const fourAm = new Date(2026, 11, 22, 4, 0, 0, 0).getTime();
-    const elevenPm = new Date(2026, 11, 21, 23, 15, 0, 0).getTime();
-    const noon = new Date(2026, 11, 22, 12, 0, 0, 0).getTime();
-
-    expect(isWithinQuietHours(fourAm, '22:30', '08:00')).toBe(true);
-    expect(isWithinQuietHours(elevenPm, '22:30', '08:00')).toBe(true);
-    expect(isWithinQuietHours(noon, '22:30', '08:00')).toBe(false);
-
-    const deferredFourAm = new Date(deferOutOfQuietHours(fourAm, '22:30', '08:00'));
-    expect(deferredFourAm.getDate()).toBe(22);
-    expect(deferredFourAm.getHours()).toBe(8);
-    expect(deferredFourAm.getMinutes()).toBe(0);
-
-    const deferredElevenPm = new Date(deferOutOfQuietHours(elevenPm, '22:30', '08:00'));
-    expect(deferredElevenPm.getDate()).toBe(22);
-    expect(deferredElevenPm.getHours()).toBe(8);
-    expect(deferredElevenPm.getMinutes()).toBe(0);
-
-    expect(deferOutOfQuietHours(noon, '22:30', '08:00')).toBe(noon);
+describe('daily review reminder scheduling', () => {
+  it('parses valid HH:mm strings and falls back safely on invalid input', () => {
+    expect(parseTimeHHMM('07:45', 20, 30)).toEqual({ hour: 7, minute: 45 });
+    expect(parseTimeHHMM('23:59', 20, 30)).toEqual({ hour: 23, minute: 59 });
+    expect(parseTimeHHMM('25:99', 20, 30)).toEqual({ hour: 20, minute: 30 });
+    expect(parseTimeHHMM(undefined, 20, 30)).toEqual({ hour: 20, minute: 30 });
   });
 
   it('returns empty schedule when reminders are disabled', () => {
@@ -67,19 +56,16 @@ describe('reminders quiet hours and Ebbinghaus scheduling', () => {
     expect(plan).toEqual([]);
   });
 
-  it('clusters words due within 45 minutes into a single golden-window reminder and avoids colliding with daily reminder', () => {
+  it('schedules 7 daily reminders at the exact user-chosen time starting today when still ahead', () => {
     const now = new Date(2026, 11, 21, 10, 0, 0, 0).getTime();
-    const t1 = new Date(2026, 11, 21, 14, 0, 0, 0).getTime();
-    const t2 = new Date(2026, 11, 21, 14, 20, 0, 0).getTime();
-    const t3 = new Date(2026, 11, 21, 14, 35, 0, 0).getTime();
-    // 另一波落在 20:15，与默认 20:30 每日兜底提醒相距不足 60 分钟，应把每日兜底顺延至次日
-    const t4 = new Date(2026, 11, 21, 20, 15, 0, 0).getTime();
+    const todayDue = new Date(2026, 11, 21, 18, 0, 0, 0).getTime();
+    const tomorrowDue = new Date(2026, 11, 22, 4, 0, 0, 0).getTime();
 
     const words = [
-      makeWord('w1', 'resilient', t1, { lastReviewedAt: now - 2 * HOUR_MS }),
-      makeWord('w2', 'coherent', t2, { lastReviewedAt: now - 2 * HOUR_MS }),
-      makeWord('w3', 'pragmatic', t3, { lastReviewedAt: now - 2 * HOUR_MS }),
-      makeWord('w4', 'ubiquitous', t4, { lastReviewedAt: now - 1 * HOUR_MS }),
+      makeWord('w1', 'resilient', todayDue, { lastReviewedAt: now - 2 * HOUR_MS }),
+      makeWord('w2', 'ephemeral', tomorrowDue, { lastReviewedAt: now }),
+      makeWord('w3', 'other-book', todayDue, { bookIds: ['cet4'] }),
+      makeWord('w4', 'new-word', 0, { status: 'new', lastReviewedAt: null }),
     ];
 
     const plan = planReviewReminders(
@@ -89,57 +75,47 @@ describe('reminders quiet hours and Ebbinghaus scheduling', () => {
         activeBookId: 'starter-core',
         reminderEnabled: true,
         reminderDailyTime: '20:30',
-        reminderQuietStart: '22:30',
-        reminderQuietEnd: '08:00',
       },
       now
     );
 
-    const windowAlerts = plan.filter((p) => p.kind === 'window');
-    const dailyAlert = plan.find((p) => p.id === DAILY_REMINDER_ID);
+    expect(plan).toHaveLength(DAILY_REMINDER_IDS.length);
 
-    expect(windowAlerts).toHaveLength(2);
-    expect(windowAlerts[0].wordCount).toBe(3);
-    expect(windowAlerts[0].at).toBe(t3);
-    expect(windowAlerts[0].body).toContain('3 个单词');
+    const day0 = new Date(plan[0].at);
+    expect(day0.getDate()).toBe(21);
+    expect(day0.getHours()).toBe(20);
+    expect(day0.getMinutes()).toBe(30);
+    expect(plan[0].wordCount).toBe(1);
+    expect(plan[0].body).toContain('1 个单词待复习');
 
-    expect(windowAlerts[1].wordCount).toBe(1);
-    expect(windowAlerts[1].at).toBe(t4);
-
-    expect(dailyAlert).toBeDefined();
-    expect(new Date(dailyAlert!.at).getDate()).toBe(22);
-    expect(new Date(dailyAlert!.at).getHours()).toBe(20);
-    expect(new Date(dailyAlert!.at).getMinutes()).toBe(30);
+    const day1 = new Date(plan[1].at);
+    expect(day1.getDate()).toBe(22);
+    expect(day1.getHours()).toBe(20);
+    expect(day1.getMinutes()).toBe(30);
+    expect(plan[1].wordCount).toBe(2);
+    expect(plan[1].body).toContain('2 个单词待复习');
   });
 
-  it('defers overnight cross-day 04:00 AM reviews into one 08:00 AM morning batch', () => {
-    const now = new Date(2026, 11, 21, 18, 0, 0, 0).getTime();
-    const nextDayFourAm = new Date(2026, 11, 22, 4, 0, 0, 0).getTime();
-
-    const words = [
-      makeWord('w1', 'ephemeral', nextDayFourAm),
-      makeWord('w2', 'lucid', nextDayFourAm),
-    ];
+  it('starts from tomorrow when today reminder time has already passed', () => {
+    const now = new Date(2026, 11, 21, 21, 0, 0, 0).getTime();
 
     const plan = planReviewReminders(
-      words,
+      [],
       {
         ...DEFAULT_SETTINGS,
         activeBookId: 'starter-core',
         reminderEnabled: true,
         reminderDailyTime: '20:30',
-        reminderQuietStart: '22:30',
-        reminderQuietEnd: '08:00',
       },
       now
     );
 
-    const windowAlerts = plan.filter((p) => p.kind === 'window');
-    expect(windowAlerts).toHaveLength(1);
-    const fire = new Date(windowAlerts[0].at);
-    expect(fire.getDate()).toBe(22);
-    expect(fire.getHours()).toBe(8);
-    expect(fire.getMinutes()).toBe(0);
-    expect(windowAlerts[0].wordCount).toBe(2);
+    expect(plan).toHaveLength(DAILY_REMINDER_IDS.length);
+    const first = new Date(plan[0].at);
+    expect(first.getDate()).toBe(22);
+    expect(first.getHours()).toBe(20);
+    expect(first.getMinutes()).toBe(30);
+    expect(plan[0].wordCount).toBe(0);
+    expect(plan[0].body).toContain('到点背单词啦');
   });
 });

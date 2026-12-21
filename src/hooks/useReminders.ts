@@ -11,7 +11,7 @@ interface UseRemindersOptions {
 
 /**
  * 自动维护原生本地复习提醒队列：
- * - 设置变动（开关、每日时间、免打扰、切换词书）时立即刷新
+ * - 设置变动（开关、提醒时间、切换词书）时立即刷新
  * - 本地背词/云同步变更时防抖刷新
  * - App 切入后台时立即刷新，确保离屏前排期最新
  * - 点击系统通知栏提醒时自动切到学习页
@@ -41,8 +41,6 @@ export function useReminders(settings: UserSettings, options: UseRemindersOption
     options.enabled,
     settings.reminderEnabled,
     settings.reminderDailyTime,
-    settings.reminderQuietStart,
-    settings.reminderQuietEnd,
     settings.activeBookId,
     rescheduleNow,
   ]);
