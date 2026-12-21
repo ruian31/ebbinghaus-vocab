@@ -5,7 +5,12 @@ export interface AppRoute {
   settingsSection: SettingsSection;
 }
 
-const VALID_SETTINGS_SECTIONS = new Set<SettingsSection>(['plan', 'shortcuts', 'sync']);
+const VALID_SETTINGS_SECTIONS = new Set<SettingsSection>([
+  'plan',
+  'appearance',
+  'shortcuts',
+  'sync',
+]);
 
 function parseSettingsSection(raw: string | null | undefined): SettingsSection {
   const normalized = (raw || '').trim().toLowerCase() as SettingsSection;

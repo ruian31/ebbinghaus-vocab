@@ -15,6 +15,7 @@ import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 
 interface ShortcutSettingsCardProps {
   shortcuts: ShortcutMap;
+  isActive?: boolean;
   onChange: (next: ShortcutMap) => Promise<void>;
 }
 
@@ -30,14 +31,24 @@ function isSameMap(a: ShortcutMap, b: ShortcutMap): boolean {
   );
 }
 
-export function ShortcutSettingsCard({ shortcuts, onChange }: ShortcutSettingsCardProps) {
+export function ShortcutSettingsCard({
+  shortcuts,
+  isActive = true,
+  onChange,
+}: ShortcutSettingsCardProps) {
   const glass = useLiquidGlassEnabled();
   const safeShortcuts = shortcuts ?? DEFAULT_SHORTCUTS;
   const [recording, setRecording] = useState<ShortcutAction | null>(null);
   const [hint, setHint] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!recording) return;
+    if (!isActive) {
+      setRecording(null);
+    }
+  }, [isActive]);
+
+  useEffect(() => {
+    if (!recording || !isActive) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       e.preventDefault();
@@ -70,7 +81,7 @@ export function ShortcutSettingsCard({ shortcuts, onChange }: ShortcutSettingsCa
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [recording, safeShortcuts, onChange]);
+  }, [recording, isActive, safeShortcuts, onChange]);
 
   const handleReset = () => {
     setRecording(null);
@@ -82,7 +93,7 @@ export function ShortcutSettingsCard({ shortcuts, onChange }: ShortcutSettingsCa
     <section
       className={
         glass
-          ? 'rounded-[22px] border border-black/8 dark:border-white/12 bg-white/62 dark:bg-[#141822]/70 backdrop-blur-xl p-5 md:p-6 shadow-[var(--card-shadow)] space-y-5'
+          ? 'rounded-[22px] border border-black/8 dark:border-white/14 bg-white/[0.92] md:bg-white/62 dark:bg-[#161b26]/[0.94] md:dark:bg-[#141822]/70 md:backdrop-blur-xl p-5 md:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),var(--card-shadow)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),var(--card-shadow)] space-y-5'
           : 'rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 md:p-6 shadow-[var(--card-shadow)] space-y-5'
       }
     >

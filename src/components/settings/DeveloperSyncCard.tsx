@@ -15,6 +15,12 @@ interface DeveloperSyncCardProps {
   onNotice: (message: string) => void;
 }
 
+const CARD_INPUT_OPTICS = {
+  shadow: 0.45,
+  shadowSoftness: 1,
+  shadowOffset: 0.7,
+} as const;
+
 export function DeveloperSyncCard({
   settings,
   onUpdate,
@@ -101,7 +107,7 @@ export function DeveloperSyncCard({
     <section
       className={
         glass
-          ? 'rounded-[22px] border border-amber-500/35 bg-white/62 dark:bg-[#141822]/70 backdrop-blur-xl p-5 md:p-6 shadow-[var(--card-shadow)] space-y-4'
+          ? 'rounded-[22px] border border-amber-500/35 bg-white/[0.92] md:bg-white/62 dark:bg-[#161b26]/[0.94] md:dark:bg-[#141822]/70 md:backdrop-blur-xl p-5 md:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),var(--card-shadow)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),var(--card-shadow)] space-y-4'
           : 'rounded-[18px] border border-amber-500/30 bg-[var(--bg-surface)] p-5 md:p-6 shadow-[var(--card-shadow)] space-y-4'
       }
     >
@@ -220,6 +226,7 @@ export function DeveloperSyncCard({
                   onValueChange={setDraftUrl}
                   clearLabel="清空 Project URL"
                   placeholder="https://xxxx.supabase.co"
+                  optics={CARD_INPUT_OPTICS}
                   className="w-full"
                 />
               ) : (

@@ -14,7 +14,7 @@ import type { SupabaseAuthState } from '../../hooks/useSupabaseAuth';
 import { DEFAULT_SETTINGS, HAS_ENV_SUPABASE } from '../../lib/ebbinghaus';
 import { MIN_SYNC_KEY_LENGTH } from '../../lib/sync';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
-import { SecretInput, Switch } from '../ui/Controls';
+import { CollapsibleSection, SecretInput, Switch } from '../ui/Controls';
 import { AccountAuthPanel } from './AccountAuthPanel';
 import { PassphraseSyncModal } from './PassphraseSyncModal';
 
@@ -26,6 +26,12 @@ interface SyncSettingsCardProps {
   onUpdate: (partial: Partial<UserSettings>) => Promise<UserSettings>;
   onTriggerSync: () => Promise<boolean>;
 }
+
+const CARD_INPUT_OPTICS = {
+  shadow: 0.45,
+  shadowSoftness: 1,
+  shadowOffset: 0.7,
+} as const;
 
 function formatSyncTime(ts: number): string {
   const diffSec = Math.floor((Date.now() - ts) / 1000);
@@ -120,7 +126,7 @@ export function SyncSettingsCard({
       <section
         className={
           glass
-            ? 'rounded-[22px] border border-black/8 dark:border-white/12 bg-white/62 dark:bg-[#141822]/70 backdrop-blur-xl px-5 md:px-6 shadow-[var(--card-shadow)]'
+            ? 'rounded-[22px] border border-black/8 dark:border-white/14 bg-white/[0.92] md:bg-white/62 dark:bg-[#161b26]/[0.94] md:dark:bg-[#141822]/70 md:backdrop-blur-xl px-5 md:px-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),var(--card-shadow)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),var(--card-shadow)]'
             : 'rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 md:px-6 shadow-[var(--card-shadow)]'
         }
       >
@@ -136,21 +142,13 @@ export function SyncSettingsCard({
         </div>
 
         {/* Smooth Expandable Cloud Sync Body (Hidden completely in Local-Only mode) */}
-        <AnimatePresence initial={false}>
-          {cloudEnabled && (
-            <motion.div
-              key="cloud-sync-body"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="overflow-hidden"
-            >
-              <div
-                className={`border-t pt-4 pb-4 space-y-4 ${
-                  glass ? 'border-black/8 dark:border-white/10' : 'border-[var(--border-subtle)]'
-                }`}
-              >
+        <CollapsibleSection open={cloudEnabled} className="-mx-5 md:-mx-6">
+          <div className="px-5 md:px-6">
+          <div
+            className={`border-t pt-4 pb-4 space-y-4 ${
+              glass ? 'border-black/8 dark:border-white/10' : 'border-[var(--border-subtle)]'
+            }`}
+          >
                 {settings.syncProvider === 'supabase' && !hasServerConfig && (
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="text-[12.5px] text-[var(--text-muted)]">
@@ -304,6 +302,7 @@ export function SyncSettingsCard({
                             onValueChange={(val) => void onUpdate({ gistId: val })}
                             clearLabel="清空 Gist ID"
                             placeholder="留空自动生成"
+                            optics={CARD_INPUT_OPTICS}
                             className="w-full"
                           />
                         ) : (
@@ -397,10 +396,9 @@ export function SyncSettingsCard({
                     )}
                   </div>
                 ) : null}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+          </div>
+          </div>
+        </CollapsibleSection>
       </section>
 
       <AnimatePresence>

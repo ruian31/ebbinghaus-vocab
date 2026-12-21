@@ -19,6 +19,10 @@ describe('URL router utilities', () => {
   it('parses settings sub-sections from path segments or legacy query param', () => {
     expect(parseRoute('/settings')).toEqual({ tab: 'settings', settingsSection: 'plan' });
     expect(parseRoute('/settings/plan')).toEqual({ tab: 'settings', settingsSection: 'plan' });
+    expect(parseRoute('/settings/appearance')).toEqual({
+      tab: 'settings',
+      settingsSection: 'appearance',
+    });
     expect(parseRoute('/settings/shortcuts')).toEqual({
       tab: 'settings',
       settingsSection: 'shortcuts',
@@ -42,6 +46,7 @@ describe('URL router utilities', () => {
     expect(buildRoutePath('vocab')).toBe('/vocab');
     expect(buildRoutePath('stats')).toBe('/stats');
     expect(buildRoutePath('settings', 'plan')).toBe('/settings');
+    expect(buildRoutePath('settings', 'appearance')).toBe('/settings/appearance');
     expect(buildRoutePath('settings', 'shortcuts')).toBe('/settings/shortcuts');
     expect(buildRoutePath('settings', 'sync')).toBe('/settings/sync');
   });

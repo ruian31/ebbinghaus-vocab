@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Cloud, Code2, Download, HardDrive, Keyboard, RotateCcw, Sliders, Upload } from 'lucide-react';
+import { Cloud, Code2, Download, HardDrive, Keyboard, Palette, RotateCcw, Sliders, Upload } from 'lucide-react';
 import { GlassButton, GlassSlideToConfirm, GlassTabs } from '@/components/liquid-glass';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import type { SettingsSection, SyncPayload, UserSettings } from '../types/vocab';
 import type { SyncStatus } from '../hooks/useSync';
 import type { SupabaseAuthState } from '../hooks/useSupabaseAuth';
+import { useIsMobile } from '../hooks/useIsMobile';
 import { db, replaceAllData, resetLearningProgress } from '../lib/db';
 import { mergeSyncData } from '../lib/sync';
 import { SPRING_SNAPPY } from '../lib/motion';
@@ -13,6 +14,7 @@ import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
 import { SyncSettingsCard } from '../components/settings/SyncSettingsCard';
 import { DeveloperSyncCard } from '../components/settings/DeveloperSyncCard';
 import { PlanSettingsCard } from '../components/settings/PlanSettingsCard';
+import { AppearanceSettingsCard } from '../components/settings/AppearanceSettingsCard';
 import { AppExperienceCard } from '../components/settings/AppExperienceCard';
 import { ShortcutSettingsCard } from '../components/settings/ShortcutSettingsCard';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -32,21 +34,18 @@ interface SettingsPageProps {
   onRefreshQueue: () => void;
 }
 
-const SECTION_TABS: Array<{
+const ALL_SECTION_TABS: Array<{
   id: SettingsSection;
   label: string;
+  mobileLabel: string;
   icon: typeof Sliders;
+  desktopOnly?: boolean;
 }> = [
-  { id: 'plan', label: '学习与外观', icon: Sliders },
-  { id: 'shortcuts', label: '快捷键', icon: Keyboard },
-  { id: 'sync', label: '同步与数据', icon: Cloud },
+  { id: 'plan', label: '学习计划', mobileLabel: '学习', icon: Sliders },
+  { id: 'appearance', label: '外观手感', mobileLabel: '外观', icon: Palette },
+  { id: 'shortcuts', label: '快捷键', mobileLabel: '快捷键', icon: Keyboard, desktopOnly: true },
+  { id: 'sync', label: '同步数据', mobileLabel: '同步', icon: Cloud },
 ];
-
-const SECTION_INDEX: Record<SettingsSection, number> = {
-  plan: 0,
-  shortcuts: 1,
-  sync: 2,
-};
 
 export function SettingsPage({
   settings,
@@ -61,20 +60,45 @@ export function SettingsPage({
   onRefreshQueue,
 }: SettingsPageProps) {
   const glass = useLiquidGlassEnabled();
+  const isMobile = useIsMobile();
+  const visibleTabs = useMemo(
+    () => (isMobile ? ALL_SECTION_TABS.filter((t) => !t.desktopOnly) : ALL_SECTION_TABS),
+    [isMobile]
+  );
+  const activeSection: SettingsSection =
+    isMobile && section === 'shortcuts' ? 'plan' : section;
+
+  useEffect(() => {
+    if (isMobile && section === 'shortcuts') {
+      onSectionChange('plan');
+    }
+  }, [isMobile, section, onSectionChange]);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [showDevConfirm, setShowDevConfirm] = useState(false);
-  const [prevSection, setPrevSection] = useState<SettingsSection>(section);
-  const [slideDir, setSlideDir] = useState<1 | -1>(1);
-  const [hasSwitchedSection, setHasSwitchedSection] = useState(false);
+  const [visitedSections, setVisitedSections] = useState<Partial<Record<SettingsSection, true>>>(
+    () => ({ [activeSection]: true })
+  );
 
-  if (prevSection !== section) {
-    setSlideDir(SECTION_INDEX[section] >= SECTION_INDEX[prevSection] ? 1 : -1);
-    setPrevSection(section);
-    setHasSwitchedSection(true);
-  }
+  useEffect(() => {
+    setVisitedSections((prev) => (prev[activeSection] ? prev : { ...prev, [activeSection]: true }));
+  }, [activeSection]);
+
+  const isSectionMounted = (id: SettingsSection) =>
+    activeSection === id || Boolean(visitedSections[id]);
+
+  const glassTabOptions = useMemo(
+    () =>
+      visibleTabs.map(({ id, label, mobileLabel, icon: Icon }) => ({
+        value: id,
+        label: isMobile ? mobileLabel : label,
+        icon: <Icon />,
+      })),
+    [visibleTabs, isMobile]
+  );
 
   const handleSelectSection = (next: SettingsSection) => {
     onSectionChange(next);
@@ -149,10 +173,10 @@ export function SettingsPage({
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl overflow-x-clip px-4 py-5 md:px-8 md:py-7 space-y-5">
-      {/* Header + 3-Section Switcher */}
+    <div className="mx-auto w-full max-w-3xl overflow-x-clip px-4 py-4 md:px-8 md:py-7 space-y-4 md:space-y-5">
+      {/* Header + Clean Section Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
+        <div className="hidden md:block">
           <h2 className="text-[20px] font-semibold tracking-tight">设置</h2>
         </div>
 
@@ -160,25 +184,21 @@ export function SettingsPage({
           <GlassTabs
             aria-label="设置分类"
             size="md"
-            value={section}
+            value={activeSection}
             onValueChange={handleSelectSection}
-            options={SECTION_TABS.map(({ id, label, icon: Icon }) => ({
-              value: id,
-              label,
-              icon: <Icon />,
-            }))}
-            className="self-start"
+            options={glassTabOptions}
+            className="w-full sm:w-auto sm:self-start justify-between"
           />
         ) : (
-          <div className="inline-flex h-[40px] self-start items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-2xs select-none">
-            {SECTION_TABS.map(({ id, label, icon: Icon }) => {
-              const active = section === id;
+          <div className="inline-flex h-[40px] w-full sm:w-auto sm:self-start items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 shadow-2xs select-none">
+            {visibleTabs.map(({ id, label, mobileLabel, icon: Icon }) => {
+              const active = activeSection === id;
               return (
                 <button
                   key={id}
                   type="button"
                   onClick={() => handleSelectSection(id)}
-                  className={`relative inline-flex h-full items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors cursor-pointer ${
+                  className={`relative inline-flex h-full flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors cursor-pointer ${
                     active
                       ? 'text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -192,7 +212,7 @@ export function SettingsPage({
                     />
                   )}
                   <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
-                  <span className="relative z-10 text-trim">{label}</span>
+                  <span className="relative z-10 text-trim">{isMobile ? mobileLabel : label}</span>
                 </button>
               );
             })}
@@ -216,36 +236,39 @@ export function SettingsPage({
         </AnimatePresence>
       )}
 
-      {/* Directional Slide Content (animates only on interactive tab switch, never on initial page load) */}
-      <motion.div
-        key={section}
-        initial={hasSwitchedSection ? { opacity: 0, x: slideDir * 18 } : false}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ type: 'spring', bounce: 0, duration: 0.24 }}
-        className="space-y-4"
-      >
-        {section === 'plan' && (
-          <>
-            <PlanSettingsCard
+      {/* Lazy Keep-Alive Tab Panels: avoids tearing down & rebuilding WebGL2 glass views on every tab switch */}
+      <div>
+        {isSectionMounted('plan') && (
+          <div className={activeSection === 'plan' ? 'settings-tab-panel space-y-4' : 'hidden'}>
+            <PlanSettingsCard settings={settings} onUpdate={onUpdateSettings} />
+            <AppExperienceCard settings={settings} onUpdate={onUpdateSettings} />
+          </div>
+        )}
+
+        {isSectionMounted('appearance') && (
+          <div className={activeSection === 'appearance' ? 'settings-tab-panel space-y-4' : 'hidden'}>
+            <AppearanceSettingsCard
               settings={settings}
               pendingLiquidGlass={pendingLiquidGlass}
               onUpdate={onUpdateSettings}
             />
-            <AppExperienceCard settings={settings} onUpdate={onUpdateSettings} />
-          </>
+          </div>
         )}
 
-        {section === 'shortcuts' && (
-          <ShortcutSettingsCard
-            shortcuts={settings.shortcuts}
-            onChange={async (shortcuts) => {
-              await onUpdateSettings({ shortcuts });
-            }}
-          />
+        {!isMobile && isSectionMounted('shortcuts') && (
+          <div className={activeSection === 'shortcuts' ? 'settings-tab-panel space-y-4' : 'hidden'}>
+            <ShortcutSettingsCard
+              shortcuts={settings.shortcuts}
+              isActive={activeSection === 'shortcuts'}
+              onChange={async (shortcuts) => {
+                await onUpdateSettings({ shortcuts });
+              }}
+            />
+          </div>
         )}
 
-        {section === 'sync' && (
-          <>
+        {isSectionMounted('sync') && (
+          <div className={activeSection === 'sync' ? 'settings-tab-panel space-y-4' : 'hidden'}>
             <SyncSettingsCard
               settings={settings}
               auth={auth}
@@ -258,7 +281,7 @@ export function SettingsPage({
             <section
               className={
                 glass
-                  ? 'rounded-[22px] border border-black/8 dark:border-white/12 bg-white/62 dark:bg-[#141822]/70 backdrop-blur-xl p-5 md:p-6 shadow-[var(--card-shadow)] space-y-4'
+                  ? 'rounded-[22px] border border-black/8 dark:border-white/14 bg-white/[0.92] md:bg-white/62 dark:bg-[#161b26]/[0.94] md:dark:bg-[#141822]/70 md:backdrop-blur-xl p-5 md:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),var(--card-shadow)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),var(--card-shadow)] space-y-4'
                   : 'rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 md:p-6 shadow-[var(--card-shadow)] space-y-4'
               }
             >
@@ -407,9 +430,9 @@ export function SettingsPage({
                 )}
               </div>
             )}
-          </>
+          </div>
         )}
-      </motion.div>
+      </div>
 
       <AnimatePresence>
         {showResetConfirm && (

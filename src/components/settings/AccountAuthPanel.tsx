@@ -16,6 +16,12 @@ interface AccountAuthPanelProps {
   onTriggerSync: () => Promise<boolean>;
 }
 
+const CARD_INPUT_OPTICS = {
+  shadow: 0.45,
+  shadowSoftness: 1,
+  shadowOffset: 0.7,
+} as const;
+
 function formatSyncTime(ts: number): string {
   const diffSec = Math.floor((Date.now() - ts) / 1000);
   if (diffSec < 60) return '刚刚同步';
@@ -186,6 +192,7 @@ export function AccountAuthPanel({
               onValueChange={setUsername}
               clearLabel="清空用户名"
               placeholder="2~32 位字母、数字或下划线"
+              optics={CARD_INPUT_OPTICS}
               className="w-full"
             />
           ) : (
