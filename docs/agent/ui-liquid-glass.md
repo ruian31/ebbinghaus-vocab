@@ -1,0 +1,62 @@
+# UI 组件、液态玻璃引擎、路由与交互规范
+
+> 适用任务：修改页面布局、液态玻璃特效/开关、主题切换、动画节奏、路由跳转、桌面端快捷键或移动端评分栏布局。
+
+---
+
+## 关键文件
+
+- `src/App.tsx`：顶层启动编排、首屏 boot splash 退场、`AppReadyFrame` / `TabReadyFrame`、`GlassModeTransitionOverlay`
+- `src/components/layout/AppShell.tsx`：桌面侧栏 / 移动底栏导航壳层
+- `src/components/liquid-glass/`：WebGL2 液态玻璃引擎与玻璃控件集
+- `src/lib/liquidGlassMode.ts`：液态玻璃开关存储（`useSyncExternalStore` + `localStorage['ebbinghaus-liquid-glass']`）
+- `src/hooks/useGlassReady.ts`：等待玻璃画布首帧稳定，防止页面切换闪烁
+- `src/lib/router.ts` & `src/hooks/useRouteState.ts`：轻量 History API 路由
+- `src/hooks/useTheme.ts` & `src/index.css`：亮/暗/跟随系统主题与 CSS 变量
+- `src/lib/motion.ts`：Motion 弹簧与过渡参数常量
+- `src/lib/shortcuts.ts` & `src/hooks/useKeyboardShortcuts.ts`：桌面端快捷键配置与监听
+- `src/lib/__tests__/`：`router.test.ts`、`shortcuts.test.ts`
+
+---
+
+## 液态玻璃目录边界（`src/components/liquid-glass/`）
+
+- 该目录本质上是**整包引入的独立 UI 引擎**（`index.ts` 注释标明整体拷贝架构，依赖 `@ui-sdk/core` / `@ui-sdk/react` 与自研 WebGL2 渲染管线 `engine.ts` / `controls/glass/runtime.ts`）。
+- **改动原则**：
+  - **不要擅自重排内部目录或删除“未引用”组件**（如 `glass-accordion`、`glass-dropdown-menu`、`glass-menu`、`glass-popover`、`glass-select` 等），除非用户明确要求瘦身或分叉重构。
+  - 优先从 `@/components/liquid-glass` 聚合入口导入；部分未在 `index.ts` 导出的组件（`glass-input`、`glass-toast`、`glass-dialog`、`glass-date-reel`、`engine`）可按现有习惯直接引用具体文件。
+- **轻量模式降级**：
+  - 关闭液态玻璃时，`liquidGlassMode.ts` 会在 `<html>` 上切换 `.no-liquid-glass` 类名，并在 `src/index.css` 中隐藏 WebGL ambient canvas 与高开销效果。
+  - 任何新增的玻璃样式或动效都应确保在 `.no-liquid-glass` 下视觉与交互依然清晰可用。
+- **首屏与切换防闪烁**：
+  - `App.tsx` 在初始化完成且 `useGlassReady` 就绪后，调用 `dismissBootSplash()` 和 `hideNativeSplash()`；切 Tab 时由 `TabReadyFrame` 短暂等待玻璃就绪（超时 160ms）避免白闪。
+
+---
+
+## 路由规范（`src/lib/router.ts`）
+
+无第三方路由库，直接使用浏览器 History API，规范路径为：
+- `/` -> `study`（同时兼容 `/study` 并规范化回 `/`）
+- `/vocab` -> `vocab`
+- `/stats` -> `stats`
+- `/settings` -> `settings`（默认 `section = 'plan'`）
+- `/settings/:section` -> `section` 取值为 `'plan' | 'appearance' | 'shortcuts' | 'sync'`（兼容旧查询参数 `?section=...` 并由 `getCanonicalUrl` 规范化）
+
+新增一级页面或设置子分区时，需同步更新 `src/types/vocab.ts`、`src/lib/router.ts` 与 `src/lib/__tests__/router.test.ts`。
+
+---
+
+## 主题、快捷键与移动端适配
+
+- **主题同步**：`saveSettings()` 会镜像写入 `localStorage['ebbinghaus-theme']`，供 `index.html` 首屏防闪脚本与 `useTheme` 读取；暗色模式切换时还会调用 `syncNativeStatusBar(isDark)`。
+- **快捷键（`src/lib/shortcuts.ts`）**：统一使用 `KeyboardEvent.code`（而非 `key`），避免大小写或输入法导致失灵；修改快捷键逻辑须遵守 `isReservedKeyCode` 检查并避免在 `<input>` / `<textarea>` 聚焦时误触发。
+- **移动端评分栏**：`UserSettings.mobileRatingLayout` 支持 `'row4' | 'grid2x2' | 'tiered' | 'slider'`，外加 `mobileRatingSticky` 吸底开关；修改 `RatingBar.tsx` / `FlashcardDeck.tsx` 时需同时兼顾四种布局与滑动手势。
+
+---
+
+## 改动自检
+
+```bash
+npx vitest run src/lib/__tests__/router.test.ts src/lib/__tests__/shortcuts.test.ts
+npm run build
+```

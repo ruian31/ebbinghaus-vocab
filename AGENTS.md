@@ -1,0 +1,77 @@
+# AGENTS.md — ebbinghaus-vocab
+
+跨端艾宾浩斯背单词应用（Web PWA + Capacitor Android + Cloudflare Workers）。
+技术栈：React 19、TypeScript 5.8（strict）、Vite 6、Tailwind CSS v4、Dexie v4 (IndexedDB)、Supabase、Motion、Vitest。
+
+> **渐进式披露原则**：本文件仅保留全局必读信息。进入具体模块修改前，**先按下方索引读取对应的 `docs/agent/*.md`**，不要一次性通读无关文档。
+
+---
+
+## 常用命令
+
+```bash
+npm run dev              # 启动本地开发服务器 (0.0.0.0:5173)
+npm run build            # TypeScript 类型检查 + Vite 生产构建 (tsc -b && vite build)
+npm test                 # 运行全部 Vitest 单元测试 (vitest run)
+npm run test:watch       # 监听模式运行测试
+npm run deploy           # 构建并部署到 Cloudflare Workers (cf deploy ./dist)
+
+# 词库管道（变更 public/dicts 后务必更新版本签名）
+npm run dicts:sync       # 从开源仓库拉取并生成静态词库 JSON
+npm run dicts:enrich     # 补充多版本助记、同根词与双语例句（自动重算版本签名）
+npm run dicts:stamp      # 为 public/dicts/index.json 重新写入 12 位 SHA-256 version
+
+# Android 原生构建（需本地 Android SDK + JDK 17+，优先 JDK 21）
+npm run android:sync     # npm run build && npx cap sync android
+npm run android:apk      # 构建 Debug APK（支持 --release / --skip-sync）
+npm run android:install  # 构建并通过 adb 安装启动到真机
+```
+
+---
+
+## 目录速览
+
+```text
+src/
+├── App.tsx / main.tsx       # 启动编排、启动屏/玻璃就绪、SW 平台隔离
+├── types/vocab.ts           # 全局核心类型定义（WordItem / ReviewLog / UserSettings / SyncPayload）
+├── pages/                   # 4 个主页面：StudyPage / VocabPage / StatsPage / SettingsPage
+├── hooks/                   # 页面与领域状态 hooks（useStudySession / useSync / useDictCatalog 等）
+├── lib/                     # 核心算法、IndexedDB、云同步、词库加载、原生桥接与测试 (__tests__/)
+├── data/seedWords.ts        # 内置入门词书 starter-core（36 词）
+└── components/
+    ├── study/ vocab/ stats/ settings/ layout/ ui/   # 按业务域分组的组件
+    └── liquid-glass/        # 独立引入的 WebGL2 液态玻璃 UI 引擎（视作 vendored 目录）
+public/dicts/                # 静态词书 JSON + index.json（保持平铺，供 PWA 与热更消费）
+scripts/                     # 词库同步/增强/打标脚本 + Android 自动构建脚本
+android/                     # Capacitor Android 工程
+```
+
+---
+
+## 按需查阅索引（Progressive Disclosure）
+
+根据任务涉及的领域，只读取对应子文档：
+
+| 任务领域 | 必读文档 | 覆盖范围 |
+|---|---|---|
+| 学习算法、会话队列、本地数据库、助记与统计 | [`docs/agent/core-learning.md`](docs/agent/core-learning.md) | `ebbinghaus.ts`、`db.ts`、`useStudySession.ts`、`mnemonics.ts`、`stats.ts` |
+| 云同步、账号认证、Supabase / Gist、环境变量 | [`docs/agent/sync-auth.md`](docs/agent/sync-auth.md) | `sync.ts`、`supabaseClient.ts`、`useSync.ts`、`useSupabaseAuth.ts` |
+| UI 组件、液态玻璃引擎、路由、主题与快捷键 | [`docs/agent/ui-liquid-glass.md`](docs/agent/ui-liquid-glass.md) | `liquid-glass/`、`liquidGlassMode.ts`、`router.ts`、`shortcuts.ts`、`App.tsx` |
+| 静态词库、词书热更、离线缓存与 `scripts/dicts:*` | [`docs/agent/dicts-pipeline.md`](docs/agent/dicts-pipeline.md) | `dictLoader.ts`、`public/dicts/`、`scripts/*dict*`、`public/_headers` |
+| Capacitor 原生能力、提醒/发音、Android 与 CF 部署 | [`docs/agent/native-deploy.md`](docs/agent/native-deploy.md) | `native.ts`、`speech.ts`、`reminders.ts`、`android-build.mjs`、`cloudflare.config.ts` |
+
+---
+
+## 全局约定与红线
+
+1. **验证基线**：改动 `src/` 代码后，至少执行 `npm test` 与 `npm run build` 确认通过；涉及核心纯函数逻辑应同步补充 `src/lib/__tests__/*.test.ts`。
+2. **TypeScript 严格模式**：`tsconfig.json` 开启 `strict`、`noUnusedLocals`、`noUnusedParameters`，路径别名 `@/*` 指向 `src/*`。
+3. **跨端兼容底线**：
+   - Web 端保留 PWA Service Worker，Capacitor 原生端**严禁**注册 SW（见 `src/main.tsx` 与 `vite.config.ts` 的 `injectRegister: false`）。
+   - 调用原生插件（StatusBar / Haptics / TTS / LocalNotifications）必须经由 `src/lib/native.ts`、`speech.ts`、`reminders.ts` 提供 Web 降级。
+4. **目录稳定边界**：
+   - 不要擅自重组 `src/components/liquid-glass/` 内部结构（按 vendored 引擎对待）。
+   - 不要把 `public/dicts/` 拆成子目录（直接耦合 `index.json` 与 Workbox `/dicts/` 缓存规则）。
+5. **敏感信息保护**：`.env.local` 不入库；切勿将个人同步口令（`VITE_SUPABASE_PROFILE_ID`）或 Gist Token 写入公开构建产物或源码。
+6. **语言习惯**：用户面向的文案、注释与业务说明默认使用简体中文；代码标识符与类型名使用英文。
