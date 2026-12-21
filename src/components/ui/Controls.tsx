@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { Eye, EyeOff, Minus, Plus } from 'lucide-react';
 import { Switch as LiquidSwitch } from '@/components/liquid-glass/controls/Switch';
@@ -116,6 +116,12 @@ export function NumberStepper({
   );
 }
 
+const CARD_INPUT_OPTICS = {
+  shadow: 0.45,
+  shadowSoftness: 1,
+  shadowOffset: 0.7,
+} as const;
+
 interface SecretInputProps {
   value: string;
   onChange: (value: string) => void;
@@ -158,6 +164,7 @@ export function SecretInput({ value, onChange, placeholder, className }: SecretI
       onValueChange={onChange}
       placeholder={placeholder}
       clearable={false}
+      optics={CARD_INPUT_OPTICS}
       className={`w-full ${className ?? ''}`}
       end={
         <button
@@ -173,5 +180,86 @@ export function SecretInput({ value, onChange, placeholder, className }: SecretI
         </button>
       }
     />
+  );
+}
+
+interface CollapsibleSectionProps {
+  open: boolean;
+  children: ReactNode;
+  className?: string;
+}
+
+/**
+ * Pure CSS grid-row collapsible container with lazy first mount & keep-alive:
+ * avoids per-frame JS height reflow and repeated WebGL2 glass teardown/rebuild on mobile.
+ */
+export function CollapsibleSection({
+  open,
+  children,
+  className = '',
+}: CollapsibleSectionProps) {
+  const [mounted, setMounted] = useState(open);
+  const [expanded, setExpanded] = useState(open);
+  const [settledOpen, setSettledOpen] = useState(open);
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+    } else {
+      setSettledOpen(false);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      setExpanded(false);
+      return;
+    }
+    if (!mounted) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      setExpanded(true);
+      setSettledOpen(true);
+      return;
+    }
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setExpanded(true);
+      });
+    });
+    const settleTimer = window.setTimeout(() => {
+      setSettledOpen(true);
+    }, 260);
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      window.clearTimeout(settleTimer);
+    };
+  }, [open, mounted]);
+
+  if (!mounted) return null;
+
+  return (
+    <div
+      inert={!open}
+      aria-hidden={!open || undefined}
+      onTransitionEnd={(e) => {
+        if (e.target === e.currentTarget && e.propertyName === 'grid-template-rows' && open) {
+          setSettledOpen(true);
+        }
+      }}
+      className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        expanded
+          ? 'grid-rows-[1fr] opacity-100'
+          : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+      } ${className}`}
+    >
+      <div className={`min-h-0 ${settledOpen && open ? 'overflow-visible' : 'overflow-hidden'}`}>
+        {children}
+      </div>
+    </div>
   );
 }
