@@ -23,6 +23,8 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      // 改为在 src/main.tsx 中按平台条件注册：Web 端保留完整 PWA，Capacitor 原生 App 端禁止 SW 拦截本地静态包，避免覆盖升级 APK 后命中旧缓存
+      injectRegister: false,
       includeAssets: ['icon.svg'],
       workbox: {
         // 仅预缓存应用壳层，不把几十本词书一次性打包进首屏预缓存
