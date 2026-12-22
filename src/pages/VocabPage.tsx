@@ -1,4 +1,13 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, Plus, Search, Upload, X } from 'lucide-react';
@@ -16,6 +25,7 @@ import {
   type LapsedWordEntry,
 } from '../lib/lapsedWords';
 import { editActiveMnemonicOnWord } from '../lib/mnemonics';
+import type { VocabViewSnapshot } from '../lib/navigationStack';
 import { SPRING_SNAPPY } from '../lib/motion';
 import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
 import { useIsMobile } from '../hooks/useIsMobile';
@@ -29,12 +39,19 @@ export interface VocabLapsedPreset {
   nonce: number;
 }
 
+export interface VocabRestorePreset extends VocabViewSnapshot {
+  nonce: number;
+}
+
 interface VocabPageProps {
   accent: AccentType;
   activeBookId: string;
   activeBookName: string;
   lapsedPreset?: VocabLapsedPreset | null;
   onConsumeLapsedPreset?: () => void;
+  restorePreset?: VocabRestorePreset | null;
+  onConsumeRestorePreset?: () => void;
+  snapshotRef?: MutableRefObject<VocabViewSnapshot | null>;
   onOpenBookSelector: () => void;
   onStartLapsedPractice: (words: WordItem[]) => void;
 }
@@ -56,6 +73,9 @@ export const VocabPage = memo(function VocabPage({
   activeBookName,
   lapsedPreset,
   onConsumeLapsedPreset,
+  restorePreset,
+  onConsumeRestorePreset,
+  snapshotRef,
   onOpenBookSelector,
   onStartLapsedPractice,
 }: VocabPageProps) {
@@ -74,20 +94,31 @@ export const VocabPage = memo(function VocabPage({
   });
   const loadingWords = vocabData === undefined;
 
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => restorePreset?.query ?? '');
   const deferredQuery = useDeferredValue(query);
   const [filter, setFilter] = useState<VocabFilter>(() =>
-    lapsedPreset ? 'lapsed' : 'all'
+    lapsedPreset ? 'lapsed' : restorePreset?.filter ?? 'all'
   );
-  const [selectedLapsedTiers, setSelectedLapsedTiers] = useState<LapsedTier[]>(
-    () => lapsedPreset?.categories ?? []
+  const [selectedLapsedTiers, setSelectedLapsedTiers] = useState<LapsedTier[]>(() =>
+    lapsedPreset ? lapsedPreset.categories : restorePreset?.selectedLapsedTiers ?? []
   );
-  const [lapsedTimeRange, setLapsedTimeRange] = useState<LapsedTimeRange>('all');
-  const [lapsedSortBy, setLapsedSortBy] = useState<LapsedSortMode>('severity');
-  const [includeMasteredLapsed, setIncludeMasteredLapsed] = useState(false);
-  const [maskLapsedMeaning, setMaskLapsedMeaning] = useState(false);
+  const [lapsedTimeRange, setLapsedTimeRange] = useState<LapsedTimeRange>(
+    () => restorePreset?.lapsedTimeRange ?? 'all'
+  );
+  const [lapsedSortBy, setLapsedSortBy] = useState<LapsedSortMode>(
+    () => restorePreset?.lapsedSortBy ?? 'severity'
+  );
+  const [includeMasteredLapsed, setIncludeMasteredLapsed] = useState(
+    () => restorePreset?.includeMasteredLapsed ?? false
+  );
+  const [maskLapsedMeaning, setMaskLapsedMeaning] = useState(
+    () => restorePreset?.maskLapsedMeaning ?? false
+  );
   const [revealedLapsedIds, setRevealedLapsedIds] = useState<Set<string>>(() => new Set());
-  const [visibleCount, setVisibleCount] = useState(pageSize);
+  const [visibleCount, setVisibleCount] = useState(() =>
+    restorePreset ? Math.max(pageSize, restorePreset.visibleCount) : pageSize
+  );
+  const skipNextVisibleResetRef = useRef(Boolean(restorePreset && !lapsedPreset));
   const [editingWord, setEditingWord] = useState<WordItem | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -109,6 +140,26 @@ export const VocabPage = memo(function VocabPage({
   }, [lapsedPreset, onConsumeLapsedPreset]);
 
   useEffect(() => {
+    if (!restorePreset) return;
+    if (!lapsedPreset) {
+      skipNextVisibleResetRef.current = true;
+      setFilter(restorePreset.filter);
+      setQuery(restorePreset.query);
+      setSelectedLapsedTiers([...restorePreset.selectedLapsedTiers]);
+      setLapsedTimeRange(restorePreset.lapsedTimeRange);
+      setLapsedSortBy(restorePreset.lapsedSortBy);
+      setIncludeMasteredLapsed(restorePreset.includeMasteredLapsed);
+      setMaskLapsedMeaning(restorePreset.maskLapsedMeaning);
+      setVisibleCount(Math.max(pageSize, restorePreset.visibleCount));
+    }
+    onConsumeRestorePreset?.();
+  }, [restorePreset, lapsedPreset, pageSize, onConsumeRestorePreset]);
+
+  useEffect(() => {
+    if (skipNextVisibleResetRef.current) {
+      skipNextVisibleResetRef.current = false;
+      return;
+    }
     setVisibleCount(pageSize);
   }, [
     pageSize,
@@ -119,6 +170,30 @@ export const VocabPage = memo(function VocabPage({
     lapsedTimeRange,
     lapsedSortBy,
     includeMasteredLapsed,
+  ]);
+
+  useEffect(() => {
+    if (!snapshotRef) return;
+    snapshotRef.current = {
+      filter,
+      query,
+      selectedLapsedTiers,
+      lapsedTimeRange,
+      lapsedSortBy,
+      includeMasteredLapsed,
+      maskLapsedMeaning,
+      visibleCount,
+    };
+  }, [
+    snapshotRef,
+    filter,
+    query,
+    selectedLapsedTiers,
+    lapsedTimeRange,
+    lapsedSortBy,
+    includeMasteredLapsed,
+    maskLapsedMeaning,
+    visibleCount,
   ]);
 
   const activeWords = useMemo(

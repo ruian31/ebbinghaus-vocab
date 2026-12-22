@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { useCallback, useEffect, useMemo, type MutableRefObject } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Brain, CheckCircle2, ChevronRight, Flame, Layers } from 'lucide-react';
 import { GlassCard } from '@/components/liquid-glass';
 import type { ReviewLog, UserSettings, WordItem } from '../types/vocab';
 import type { DailyReviewFilter } from '../lib/dailyReview';
 import type { LapsedTier } from '../lib/lapsedWords';
+import type { StatsViewSnapshot } from '../lib/navigationStack';
 import { db } from '../lib/db';
 import { computeStats } from '../lib/stats';
 import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
@@ -12,8 +13,15 @@ import { ForgettingCurveChart } from '../components/stats/ForgettingCurveChart';
 import { ForecastAndHeatmap } from '../components/stats/ForecastAndHeatmap';
 import { LapsedWordsOverviewCard } from '../components/stats/LapsedWordsOverviewCard';
 
+export interface StatsRestorePreset extends StatsViewSnapshot {
+  nonce: number;
+}
+
 interface StatsPageProps {
   settings: UserSettings;
+  restorePreset?: StatsRestorePreset | null;
+  onConsumeRestorePreset?: () => void;
+  snapshotRef?: MutableRefObject<StatsViewSnapshot | null>;
   onOpenDailyReview: (dateKey?: string, initialFilter?: DailyReviewFilter) => void;
   onOpenLapsedVocab: (categories: LapsedTier[]) => void;
   onStartLapsedPractice: (words: WordItem[]) => void;
@@ -21,6 +29,9 @@ interface StatsPageProps {
 
 export function StatsPage({
   settings,
+  restorePreset,
+  onConsumeRestorePreset,
+  snapshotRef,
   onOpenDailyReview,
   onOpenLapsedVocab,
   onStartLapsedPractice,
@@ -28,6 +39,20 @@ export function StatsPage({
   const glass = useLiquidGlassEnabled();
   const words = useLiveQuery(() => db.words.toArray(), [], [] as WordItem[]);
   const logs = useLiveQuery(() => db.reviewLogs.toArray(), [], [] as ReviewLog[]);
+
+  useEffect(() => {
+    if (!restorePreset) return;
+    onConsumeRestorePreset?.();
+  }, [restorePreset, onConsumeRestorePreset]);
+
+  const handleSelectedTiersChange = useCallback(
+    (tiers: LapsedTier[]) => {
+      if (snapshotRef) {
+        snapshotRef.current = { selectedLapsedTiers: tiers };
+      }
+    },
+    [snapshotRef]
+  );
 
   const summary = useMemo(
     () => computeStats(words, logs, Date.now(), settings.dailyLimit),
@@ -155,6 +180,9 @@ export function StatsPage({
         words={words}
         logs={logs}
         accent={settings.accent}
+        initialSelectedTiers={restorePreset?.selectedLapsedTiers}
+        restoreNonce={restorePreset?.nonce}
+        onSelectedTiersChange={handleSelectedTiersChange}
         onOpenVocabLapsed={onOpenLapsedVocab}
         onStartPractice={onStartLapsedPractice}
       />

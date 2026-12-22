@@ -2,7 +2,13 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { getGlassEngine, warmGlassEngine } from '@/components/liquid-glass/engine';
 import { ensureInitialized } from './lib/db';
+import { dispatchBackIntercept } from './lib/backInterceptor';
 import { isLiquidGlassEnabled } from './lib/liquidGlassMode';
+import type {
+  ReturnEntry,
+  StatsViewSnapshot,
+  VocabViewSnapshot,
+} from './lib/navigationStack';
 import {
   exitNativeApp,
   hideNativeSplash,
@@ -31,8 +37,8 @@ import {
 import { BookSelectorModal } from './components/vocab/BookSelectorModal';
 import { DailyReviewModal } from './components/study/DailyReviewModal';
 import { StudyPage } from './pages/StudyPage';
-import { VocabPage, type VocabLapsedPreset } from './pages/VocabPage';
-import { StatsPage } from './pages/StatsPage';
+import { VocabPage, type VocabLapsedPreset, type VocabRestorePreset } from './pages/VocabPage';
+import { StatsPage, type StatsRestorePreset } from './pages/StatsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 function sleep(ms: number): Promise<void> {
@@ -143,12 +149,71 @@ export function App() {
     dismissBootSplash();
     void hideNativeSplash();
   }, []);
+  const appFrameRef = useRef<HTMLDivElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const pendingScrollTopRef = useRef<number | null>(null);
+  const statsSnapshotRef = useRef<StatsViewSnapshot | null>(null);
+  const vocabSnapshotRef = useRef<VocabViewSnapshot | null>(null);
+  const [scrollRestoreNonce, setScrollRestoreNonce] = useState(0);
+  const [statsRestorePreset, setStatsRestorePreset] = useState<StatsRestorePreset | null>(null);
+  const [vocabRestorePreset, setVocabRestorePreset] = useState<VocabRestorePreset | null>(null);
+
+  const handleCaptureSnapshot = useCallback((currentTab: TabKey) => {
+    const scrollTop = mainRef.current?.scrollTop ?? 0;
+    return {
+      scrollTop,
+      ...(currentTab === 'stats' && statsSnapshotRef.current
+        ? { statsSnapshot: statsSnapshotRef.current }
+        : {}),
+      ...(currentTab === 'vocab' && vocabSnapshotRef.current
+        ? { vocabSnapshot: vocabSnapshotRef.current }
+        : {}),
+    };
+  }, []);
+
+  const handleRestoreSnapshot = useCallback((entry: ReturnEntry | null, resetToTop: boolean) => {
+    if (entry) {
+      pendingScrollTopRef.current = entry.scrollTop;
+      setScrollRestoreNonce((n) => n + 1);
+      if (entry.tab === 'stats' && entry.statsSnapshot) {
+        setStatsRestorePreset({ ...entry.statsSnapshot, nonce: Date.now() });
+      }
+      if (entry.tab === 'vocab' && entry.vocabSnapshot) {
+        setVocabRestorePreset({ ...entry.vocabSnapshot, nonce: Date.now() });
+      }
+      return;
+    }
+    if (resetToTop) {
+      pendingScrollTopRef.current = 0;
+      setScrollRestoreNonce((n) => n + 1);
+    }
+  }, []);
+
   const {
     activeTab,
     settingsSection,
     navigateToTab,
     navigateToSettingsSection,
-  } = useRouteState();
+    goBackContextual,
+  } = useRouteState({
+    captureSnapshot: handleCaptureSnapshot,
+    onRestoreSnapshot: handleRestoreSnapshot,
+  });
+
+  const handleManualTabChange = useCallback(
+    (tab: TabKey) => {
+      navigateToTab(tab);
+    },
+    [navigateToTab]
+  );
+
+  const handleConsumeStatsRestorePreset = useCallback(() => {
+    setStatsRestorePreset(null);
+  }, []);
+
+  const handleConsumeVocabRestorePreset = useCallback(() => {
+    setVocabRestorePreset(null);
+  }, []);
   const [showBookModal, setShowBookModal] = useState(false);
   const handleOpenBookSelector = useCallback(() => {
     setShowBookModal(true);
@@ -172,9 +237,6 @@ export function App() {
   }, []);
   const { settings, loaded: settingsLoaded, updateSettings } = useSettings();
   const isMobile = useIsMobile();
-  const appFrameRef = useRef<HTMLDivElement | null>(null);
-  const mainRef = useRef<HTMLElement | null>(null);
-  const pendingScrollTopRef = useRef<number | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const glassSwitchingRef = useRef(false);
@@ -297,8 +359,9 @@ export function App() {
   const [vocabLapsedPreset, setVocabLapsedPreset] = useState<VocabLapsedPreset | null>(null);
   const handleOpenLapsedVocab = useCallback(
     (categories: LapsedTier[] = []) => {
+      statsSnapshotRef.current = { selectedLapsedTiers: [...categories] };
       setVocabLapsedPreset({ categories, nonce: Date.now() });
-      navigateToTab('vocab');
+      navigateToTab('vocab', { contextual: true });
     },
     [navigateToTab]
   );
@@ -310,7 +373,7 @@ export function App() {
     (targetWords: WordItem[]) => {
       const loaded = session.loadLapsedReviews(targetWords, 20);
       if (loaded <= 0) return;
-      navigateToTab('study');
+      navigateToTab('study', { contextual: true });
       if (settingsRef.current.liquidGlass) {
         toast.success(`已载入 ${loaded} 个易忘词，开始专项巩固`);
       }
@@ -323,12 +386,12 @@ export function App() {
     void updateSettings({ theme: next });
   };
 
-  const handleOpenSyncSettings = () => {
-    navigateToSettingsSection('sync');
-  };
+  const handleOpenSyncSettings = useCallback(() => {
+    navigateToSettingsSection('sync', { contextual: true });
+  }, [navigateToSettingsSection]);
 
   const handleOpenAiSettings = useCallback(() => {
-    navigateToSettingsSection('ai');
+    navigateToSettingsSection('ai', { contextual: true });
   }, [navigateToSettingsSection]);
 
   const handleSyncClick = () => {
@@ -351,15 +414,13 @@ export function App() {
     },
   });
 
-  // Android 硬件/手势返回键分层拦截：弹窗 -> 设置二级项 -> 其他 Tab -> 首页 2 秒内双击退出
+  // Android 硬件/手势返回键分层拦截：弹窗/弹层 -> 上下文跳转原位 -> 设置默认页 -> 首页 -> 2 秒内双击退出
   useEffect(() => {
     return subscribeNativeBackButton(() => {
-      if (dailyReviewState.open) {
-        setDailyReviewState({ open: false });
+      if (dispatchBackIntercept()) {
         return;
       }
-      if (showBookModal) {
-        setShowBookModal(false);
+      if (goBackContextual()) {
         return;
       }
       if (activeTab === 'settings' && settingsSection !== 'plan') {
@@ -391,11 +452,10 @@ export function App() {
       }
     });
   }, [
-    dailyReviewState.open,
-    showBookModal,
     activeTab,
     settingsSection,
     settings.liquidGlass,
+    goBackContextual,
     navigateToTab,
     navigateToSettingsSection,
   ]);
@@ -432,7 +492,7 @@ export function App() {
             <AppShell
               key={glassModeKey}
               activeTab={activeTab}
-              onTabChange={navigateToTab}
+              onTabChange={handleManualTabChange}
               progressPercent={session.progressPercent}
               cloudSyncEnabled={settings.syncProvider !== 'none'}
               syncStatus={sync.status}
@@ -444,6 +504,7 @@ export function App() {
               onToggleTheme={handleToggleTheme}
               mainRef={mainRef}
               restoreScrollTopRef={pendingScrollTopRef}
+              scrollRestoreKey={`${activeTab}:${settingsSection}:${scrollRestoreNonce}`}
             >
               <TabReadyFrame activeTab={activeTab} skipGlassWait={isMobile && activeTab === 'vocab'}>
                 {activeTab === 'study' && (
@@ -465,6 +526,9 @@ export function App() {
                     activeBookName={dict.activeBook.name}
                     lapsedPreset={vocabLapsedPreset}
                     onConsumeLapsedPreset={handleConsumeLapsedPreset}
+                    restorePreset={vocabRestorePreset}
+                    onConsumeRestorePreset={handleConsumeVocabRestorePreset}
+                    snapshotRef={vocabSnapshotRef}
                     onOpenBookSelector={handleOpenBookSelector}
                     onStartLapsedPractice={handleStartLapsedPractice}
                   />
@@ -472,6 +536,9 @@ export function App() {
                 {activeTab === 'stats' && (
                   <StatsPage
                     settings={settings}
+                    restorePreset={statsRestorePreset}
+                    onConsumeRestorePreset={handleConsumeStatsRestorePreset}
+                    snapshotRef={statsSnapshotRef}
                     onOpenDailyReview={openDailyReview}
                     onOpenLapsedVocab={handleOpenLapsedVocab}
                     onStartLapsedPractice={handleStartLapsedPractice}

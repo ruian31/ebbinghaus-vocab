@@ -4,6 +4,7 @@ import { Cloud, Code2, Download, HardDrive, Keyboard, Palette, RotateCcw, Slider
 import { GlassButton, GlassSlideToConfirm, GlassTabs } from '@/components/liquid-glass';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import type { SettingsSection, SyncPayload, UserSettings } from '../types/vocab';
+import type { NavigateOptions } from '../hooks/useRouteState';
 import type { SyncStatus } from '../hooks/useSync';
 import type { SupabaseAuthState } from '../hooks/useSupabaseAuth';
 import { useIsMobile } from '../hooks/useIsMobile';
@@ -26,7 +27,7 @@ interface SettingsPageProps {
   settings: UserSettings;
   auth: SupabaseAuthState;
   section: SettingsSection;
-  onSectionChange: (section: SettingsSection) => void;
+  onSectionChange: (section: SettingsSection, options?: NavigateOptions) => void;
   syncStatus: SyncStatus;
   syncError: string | null;
   pendingLiquidGlass?: boolean | null;
@@ -265,7 +266,7 @@ export function SettingsPage({
               syncStatus={syncStatus}
               onUpdate={onUpdateSettings}
               onTriggerSync={onTriggerSync}
-              onOpenSyncSection={() => handleSelectSection('sync')}
+              onOpenSyncSection={() => onSectionChange('sync', { contextual: true })}
               onNotice={flashNotice}
             />
           </div>

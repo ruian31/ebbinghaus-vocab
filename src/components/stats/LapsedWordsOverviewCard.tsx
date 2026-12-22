@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronRight, RotateCw, Volume2 } from 'lucide-react';
 import type { AccentType, ReviewLog, WordItem } from '../../types/vocab';
 import {
@@ -13,6 +13,9 @@ interface LapsedWordsOverviewCardProps {
   words: WordItem[];
   logs: ReviewLog[];
   accent: AccentType;
+  initialSelectedTiers?: LapsedTier[];
+  restoreNonce?: number;
+  onSelectedTiersChange?: (tiers: LapsedTier[]) => void;
   onOpenVocabLapsed: (categories: LapsedTier[]) => void;
   onStartPractice: (words: WordItem[]) => void;
 }
@@ -70,11 +73,25 @@ export function LapsedWordsOverviewCard({
   words,
   logs,
   accent,
+  initialSelectedTiers,
+  restoreNonce,
+  onSelectedTiersChange,
   onOpenVocabLapsed,
   onStartPractice,
 }: LapsedWordsOverviewCardProps) {
   const glass = useLiquidGlassEnabled();
-  const [selectedTiers, setSelectedTiers] = useState<LapsedTier[]>([]);
+  const [selectedTiers, setSelectedTiers] = useState<LapsedTier[]>(() =>
+    initialSelectedTiers ? [...initialSelectedTiers] : []
+  );
+
+  useEffect(() => {
+    if (restoreNonce === undefined) return;
+    setSelectedTiers(initialSelectedTiers ? [...initialSelectedTiers] : []);
+  }, [restoreNonce]);
+
+  useEffect(() => {
+    onSelectedTiersChange?.(selectedTiers);
+  }, [selectedTiers, onSelectedTiersChange]);
 
   const summary = useMemo(
     () => buildLapsedWordsSummary(words, logs, { categories: selectedTiers }),

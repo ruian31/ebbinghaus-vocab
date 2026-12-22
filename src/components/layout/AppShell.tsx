@@ -30,6 +30,7 @@ interface AppShellProps {
   onToggleTheme: () => void;
   mainRef?: MutableRefObject<HTMLElement | null>;
   restoreScrollTopRef?: MutableRefObject<number | null>;
+  scrollRestoreKey?: string;
   children: ReactNode;
 }
 
@@ -59,6 +60,7 @@ export function AppShell({
   onToggleTheme,
   mainRef,
   restoreScrollTopRef,
+  scrollRestoreKey,
   children,
 }: AppShellProps) {
   const glass = useLiquidGlassEnabled();
@@ -77,12 +79,74 @@ export function AppShell({
   }, [activeTab]);
 
   useLayoutEffect(() => {
-    if (restoreScrollTopRef && restoreScrollTopRef.current !== null && internalMainRef.current) {
-      internalMainRef.current.scrollTop =
-        activeTab === 'study' ? 0 : restoreScrollTopRef.current;
-      restoreScrollTopRef.current = null;
+    const el = internalMainRef.current;
+    if (!el || !restoreScrollTopRef || restoreScrollTopRef.current === null) {
+      return;
     }
-  }, [restoreScrollTopRef, activeTab]);
+
+    const target = activeTab === 'study' ? 0 : Math.max(0, restoreScrollTopRef.current);
+    restoreScrollTopRef.current = null;
+    el.scrollTop = target;
+
+    if (target <= 0) {
+      return;
+    }
+
+    const isSettled = () =>
+      el.scrollHeight - el.clientHeight >= target - 2 && Math.abs(el.scrollTop - target) <= 2;
+
+    if (isSettled()) {
+      return;
+    }
+
+    let disposed = false;
+    let observer: ResizeObserver | null = null;
+    let rafId: number | null = null;
+    let timeoutId: number | null = null;
+
+    const cleanup = () => {
+      if (disposed) return;
+      disposed = true;
+      observer?.disconnect();
+      observer = null;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      el.removeEventListener('wheel', cleanup);
+      el.removeEventListener('touchstart', cleanup);
+      el.removeEventListener('pointerdown', cleanup);
+    };
+
+    const tryApply = () => {
+      if (disposed) return;
+      el.scrollTop = target;
+      if (isSettled()) {
+        cleanup();
+      }
+    };
+
+    el.addEventListener('wheel', cleanup, { passive: true });
+    el.addEventListener('touchstart', cleanup, { passive: true });
+    el.addEventListener('pointerdown', cleanup, { passive: true });
+
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(tryApply);
+      observer.observe(el);
+      if (el.firstElementChild) {
+        observer.observe(el.firstElementChild);
+      }
+    }
+
+    rafId = window.requestAnimationFrame(tryApply);
+    timeoutId = window.setTimeout(cleanup, 650);
+
+    return cleanup;
+  }, [restoreScrollTopRef, activeTab, scrollRestoreKey]);
 
   const statusDotColor = !cloudSyncEnabled
     ? 'bg-slate-400/70'
