@@ -261,7 +261,9 @@ export function AppShell({
         <main
           ref={assignMainRef}
           className={`relative flex-1 flex flex-col min-w-0 ${
-            activeTab === 'study' ? 'overflow-hidden' : 'overflow-y-auto scroll-stable'
+            activeTab === 'study'
+              ? 'overflow-hidden'
+              : 'overflow-y-auto overflow-x-hidden scroll-stable'
           }`}
         >
           {children}
@@ -455,7 +457,9 @@ export function AppShell({
       <main
         ref={assignMainRef}
         className={`relative flex-1 flex flex-col min-w-0 ${
-          activeTab === 'study' ? 'overflow-hidden' : 'overflow-y-auto scroll-stable'
+          activeTab === 'study'
+            ? 'overflow-hidden'
+            : 'overflow-y-auto overflow-x-hidden scroll-stable'
         }`}
       >
         {children}
