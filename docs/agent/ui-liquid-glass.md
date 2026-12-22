@@ -40,7 +40,7 @@
 - `/vocab` -> `vocab`
 - `/stats` -> `stats`
 - `/settings` -> `settings`（默认 `section = 'plan'`）
-- `/settings/:section` -> `section` 取值为 `'plan' | 'appearance' | 'shortcuts' | 'sync'`（兼容旧查询参数 `?section=...` 并由 `getCanonicalUrl` 规范化）
+- `/settings/:section` -> `section` 取值为 `'plan' | 'appearance' | 'ai' | 'shortcuts' | 'sync'`（兼容旧查询参数 `?section=...` 并由 `getCanonicalUrl` 规范化）
 
 新增一级页面或设置子分区时，需同步更新 `src/types/vocab.ts`、`src/lib/router.ts` 与 `src/lib/__tests__/router.test.ts`。
 

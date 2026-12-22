@@ -10,7 +10,8 @@
 - `src/lib/ebbinghaus.ts`：学习日对齐、复习调度、保持率公式、队列构建与恢复（纯函数）
 - `src/lib/db.ts`：Dexie v4 (`EbbinghausVocabDB`) Schema、初始化、设置读写、事务级合并与重置
 - `src/hooks/useStudySession.ts`：背词主状态机（队列、评分动画上下文、加练持久化、撤销栈）
-- `src/lib/mnemonics.ts`：多候选助记的合并、切换、追加与编辑
+- `src/lib/mnemonics.ts`：多候选助记的合并、切换、追加、批量追加与编辑
+- `src/lib/aiMnemonic.ts` & `src/lib/aiCrypto.ts`：多平台 AI 助记生成、风格提示词、跨端网络/CORS 回退与 AES-256-GCM 端到端加密配置同步
 - `src/lib/stats.ts`：未来复习预测、热力图与记忆保持率聚合
 - `src/lib/dailyReview.ts`：按学习日聚合背词清单、新学/复习/忘过归类与筛选
 - `src/lib/lapsedWords.ts`：易忘词汇总、时间窗筛选、综合顽固度排序与相对时间格式化

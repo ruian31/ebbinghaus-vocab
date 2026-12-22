@@ -13,7 +13,7 @@
 - `src/lib/speech.ts`：原生 TTS（`@capacitor-community/text-to-speech`）与 Web Speech API 降级
 - `src/lib/reminders.ts` & `src/hooks/useReminders.ts`：未来 7 天每日本地通知规划与权限管理
 - `scripts/android-build.mjs`：自动探测 Android SDK / JDK、执行前端构建、`cap sync`、Gradle 打包与 `adb` 安装
-- `cloudflare.config.ts`：Cloudflare Workers 静态 SPA 部署配置
+- `cloudflare.config.ts`、`worker/ai-proxy.mjs`、`scripts/build-cf-worker.mjs`：Cloudflare Workers 静态 SPA + 无状态 `/api/ai-proxy` 跨域转发部署配置
 - `src/lib/__tests__/reminders.test.ts`：提醒排期纯函数测试
 
 ---
@@ -56,12 +56,13 @@
 
 ## Cloudflare Workers 部署（`cloudflare.config.ts`）
 
-- 配置文件：`cloudflare.config.ts`（`worker.name: 'app'`，`assets.notFoundHandling: 'single-page-application'`，已开启 `observability` 与 `traces`）。
+- 配置文件：`cloudflare.config.ts`（`worker.name: 'app'`，`entrypoint: './worker/ai-proxy.mjs'`，`assets.notFoundHandling: 'single-page-application'`，`assets.runWorkerFirst: ['/api/*']`，已开启 `observability` 与 `traces`）。
+- 跨域代理：`worker/ai-proxy.mjs` 仅处理 `/api/ai-proxy`（无状态转发，不记录 API Key，含 SSRF 防护），其余静态资源直接走边缘资产托管；本地开发由 `vite.config.ts` 复用同一处理器挂载 `/api/ai-proxy`。
 - 部署命令：
   ```bash
-  npm run deploy    # 等价于 npm run build && cf deploy ./dist
+  npm run deploy    # 等价于 npm run build && node scripts/build-cf-worker.mjs && cf deploy --prebuilt
   ```
-- 部署后同时承担 Web PWA 托管与原生 App 词库云端热更源（依赖 `public/_headers` 对 `/dicts/*` 的 CORS 与缓存头）。
+- 部署后同时承担 Web PWA 托管、AI 助记跨域代理与原生 App 词库云端热更源（依赖 `public/_headers` 对 `/dicts/*` 的 CORS 与缓存头）。
 
 ---
 
