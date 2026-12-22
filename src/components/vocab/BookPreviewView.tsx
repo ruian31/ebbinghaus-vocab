@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowLeft, Check, Download, Lightbulb, Loader2, Search, Volume2, X } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
@@ -7,6 +7,7 @@ import type { AccentType, DictBookMeta } from '../../types/vocab';
 import { fetchBookPreviewWords, type PreviewWordEntry } from '../../lib/dictLoader';
 import { speakWord } from '../../lib/speech';
 import { useGlassReady } from '../../hooks/useGlassReady';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 
 interface BookPreviewViewProps {
@@ -20,7 +21,8 @@ interface BookPreviewViewProps {
   onClose: () => void;
 }
 
-const PREVIEW_PAGE_SIZE = 60;
+const DESKTOP_PREVIEW_PAGE_SIZE = 60;
+const MOBILE_PREVIEW_PAGE_SIZE = 30;
 
 export function BookPreviewView({
   book,
@@ -33,20 +35,25 @@ export function BookPreviewView({
   onClose,
 }: BookPreviewViewProps) {
   const glass = useLiquidGlassEnabled();
+  const isMobile = useIsMobile();
+  const useWebGLChrome = glass && !isMobile;
+  const pageSize = isMobile ? MOBILE_PREVIEW_PAGE_SIZE : DESKTOP_PREVIEW_PAGE_SIZE;
+
   const [words, setWords] = useState<PreviewWordEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [visibleCount, setVisibleCount] = useState(PREVIEW_PAGE_SIZE);
+  const deferredQuery = useDeferredValue(query);
+  const [visibleCount, setVisibleCount] = useState(pageSize);
   const viewRef = useRef<HTMLDivElement | null>(null);
-  const glassReady = useGlassReady(viewRef);
+  const glassReady = useGlassReady(viewRef, 180, undefined, useWebGLChrome);
 
   useEffect(() => {
     let mounted = true;
     setLoading(true);
     setError(null);
     setQuery('');
-    setVisibleCount(PREVIEW_PAGE_SIZE);
+    setVisibleCount(pageSize);
 
     fetchBookPreviewWords(book)
       .then((list) => {
@@ -65,52 +72,71 @@ export function BookPreviewView({
     return () => {
       mounted = false;
     };
-  }, [book]);
+  }, [book, pageSize]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (!q) return words;
     return words.filter(
       (w) => w.word.toLowerCase().includes(q) || w.meaning.toLowerCase().includes(q)
     );
-  }, [words, query]);
+  }, [words, deferredQuery]);
 
   const visibleItems = useMemo(
     () => filtered.slice(0, visibleCount),
     [filtered, visibleCount]
   );
 
-  if (!glass) {
+  if (!useWebGLChrome) {
     return (
       <motion.div
-        initial={{ opacity: 0, x: 32 }}
+        initial={{ opacity: 0, x: 24 }}
         animate={{ opacity: 1, x: 0 }}
         exit={{
           opacity: 0,
-          x: 32,
+          x: 24,
           pointerEvents: 'none',
-          transition: { duration: 0.18, ease: [0.32, 0, 0.67, 0] },
+          transition: { duration: 0.16, ease: [0.32, 0, 0.67, 0] },
         }}
-        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-        className="col-start-1 row-start-1 z-20 flex h-full w-full flex-col overflow-hidden bg-[var(--bg-surface)] will-change-transform"
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        className={`col-start-1 row-start-1 z-20 flex h-full w-full flex-col overflow-hidden will-change-transform ${
+          glass
+            ? 'bg-[#fbfcfe] dark:bg-[#151a24]'
+            : 'bg-[var(--bg-surface)]'
+        }`}
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <motion.button
+        <div
+          className={`flex shrink-0 items-center justify-between gap-2.5 border-b px-4 py-3.5 sm:px-5 sm:py-4 ${
+            glass
+              ? 'border-black/8 dark:border-white/10'
+              : 'border-[var(--border-subtle)]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <button
               type="button"
-              whileTap={{ scale: 0.92 }}
               onClick={onBack}
-              className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-2.5 text-[12.5px] font-medium leading-none text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              className={`inline-flex h-8 shrink-0 items-center justify-center gap-1 px-2.5 text-[12.5px] font-medium leading-none active:scale-95 transition-[background-color,color,transform] cursor-pointer ${
+                glass
+                  ? 'rounded-full bg-black/[0.06] text-[var(--text-primary)] dark:bg-white/[0.1]'
+                  : 'rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
               <span className="text-trim">返回</span>
-            </motion.button>
+            </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h3 className="truncate text-[16px] font-semibold text-[var(--text-primary)]">
+              <div className="flex items-center gap-1.5">
+                <h3 className="truncate text-[15.5px] font-semibold text-[var(--text-primary)]">
                   {book.name}
                 </h3>
-                <span className="shrink-0 rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+                <span
+                  className={`shrink-0 px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                    glass
+                      ? 'rounded-full bg-black/[0.06] text-[var(--text-secondary)] dark:bg-white/[0.08]'
+                      : 'rounded bg-[var(--bg-subtle)] text-[var(--text-muted)]'
+                  }`}
+                >
                   {book.count.toLocaleString()} 词
                 </span>
               </div>
@@ -118,17 +144,20 @@ export function BookPreviewView({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <motion.button
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
               type="button"
-              whileTap={{ scale: 0.96 }}
               disabled={isLoadingAction}
               onClick={() => void onChoose(book)}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-medium transition-colors cursor-pointer ${
+              className={`inline-flex h-8 items-center gap-1.5 px-3 text-[12.5px] font-medium active:scale-95 transition-[background-color,opacity,transform] cursor-pointer ${
+                glass ? 'rounded-full' : 'rounded-xl'
+              } ${
                 isActive
                   ? 'bg-[var(--accent)] text-white'
                   : isInstalled
-                  ? 'border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)]'
+                  ? glass
+                    ? 'border border-black/10 bg-white text-[var(--text-primary)] dark:border-white/16 dark:bg-white/10'
+                    : 'border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)]'
                   : 'bg-[var(--accent)] text-white hover:opacity-92'
               }`}
             >
@@ -140,45 +169,74 @@ export function BookPreviewView({
               ) : isActive ? (
                 <>
                   <Check className="h-3.5 w-3.5" />
-                  当前学习中
+                  学习中
                 </>
               ) : isInstalled ? (
-                '切换此书'
+                '切换'
               ) : (
                 <>
                   <Download className="h-3.5 w-3.5" />
-                  选用此书
+                  选用
                 </>
               )}
-            </motion.button>
-            <motion.button
+            </button>
+            <button
               type="button"
-              whileTap={{ scale: 0.9 }}
               onClick={onClose}
               aria-label="关闭"
-              className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+              className={
+                glass
+                  ? 'flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.05] text-[var(--text-secondary)] active:scale-90 transition-transform dark:bg-white/[0.08] cursor-pointer'
+                  : 'rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] active:scale-90 transition-transform cursor-pointer'
+              }
             >
               <X className="h-4 w-4" />
-            </motion.button>
+            </button>
           </div>
         </div>
 
-        <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 px-5 py-3">
+        <div
+          className={`shrink-0 border-b px-4 py-2.5 sm:px-5 sm:py-3 ${
+            glass
+              ? 'border-black/8 dark:border-white/10'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50'
+          }`}
+        >
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
-                setVisibleCount(PREVIEW_PAGE_SIZE);
+                setVisibleCount(pageSize);
               }}
               placeholder={`在「${book.name}」中搜索单词或中文释义...`}
-              className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors"
+              className={
+                glass
+                  ? 'h-9.5 w-full rounded-full border border-black/10 bg-black/[0.035] pl-10 pr-9 text-[16px] sm:text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)] dark:border-white/12 dark:bg-white/[0.06]'
+                  : 'w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-9 pr-9 text-[16px] sm:text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors'
+              }
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  setVisibleCount(pageSize);
+                }}
+                aria-label="清空搜索"
+                className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-black/[0.08] text-[var(--text-secondary)] active:scale-90 transition-transform dark:bg-white/[0.12] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="scroll-stable flex-1 overflow-y-auto px-5 py-3">
+        <div
+          style={{ contain: 'layout style' }}
+          className="scroll-stable flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5"
+        >
           {loading ? (
             <div className="flex h-full items-center justify-center gap-2 text-[13.5px] text-[var(--text-muted)]">
               <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
@@ -191,16 +249,17 @@ export function BookPreviewView({
               没有找到匹配的单词
             </div>
           ) : (
-            <motion.div
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.16 }}
-              className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/35 overflow-hidden"
+            <div
+              className={`divide-y overflow-hidden border ${
+                glass
+                  ? 'rounded-2xl border-black/8 bg-black/[0.02] divide-black/6 dark:border-white/10 dark:bg-white/[0.03] dark:divide-white/8'
+                  : 'rounded-xl border-[var(--border-subtle)] bg-[var(--bg-canvas)]/35 divide-[var(--border-subtle)]'
+              }`}
             >
               {visibleItems.map((item, idx) => (
                 <div
                   key={`${item.word}-${idx}`}
-                  className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-[var(--bg-surface)]/80 transition-colors"
+                  className="flex items-center justify-between gap-3 px-3.5 py-2.5 sm:px-4"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-2">
@@ -232,30 +291,36 @@ export function BookPreviewView({
                     )}
                   </div>
 
-                  <motion.button
+                  <button
                     type="button"
-                    whileTap={{ scale: 0.88 }}
                     onClick={() => speakWord(item.word, accent)}
                     aria-label={`朗读 ${item.word}`}
-                    className="shrink-0 rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent)] cursor-pointer"
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center active:scale-90 transition-[background-color,color,transform] cursor-pointer ${
+                      glass
+                        ? 'rounded-full bg-black/[0.045] text-[var(--text-secondary)] dark:bg-white/[0.08]'
+                        : 'rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent)]'
+                    }`}
                   >
                     <Volume2 className="h-4 w-4" />
-                  </motion.button>
+                  </button>
                 </div>
               ))}
-            </motion.div>
+            </div>
           )}
 
           {!loading && filtered.length > visibleCount && (
             <div className="flex justify-center py-4">
-              <motion.button
+              <button
                 type="button"
-                whileTap={{ scale: 0.97 }}
-                onClick={() => setVisibleCount((n) => n + PREVIEW_PAGE_SIZE)}
-                className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                onClick={() => setVisibleCount((n) => n + pageSize)}
+                className={`px-4 py-1.5 text-[12.5px] font-medium active:scale-95 transition-transform cursor-pointer ${
+                  glass
+                    ? 'rounded-full border border-black/10 bg-black/[0.04] text-[var(--text-secondary)] dark:border-white/14 dark:bg-white/[0.08]'
+                    : 'rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
               >
                 加载更多（已显示 {visibleCount} / {filtered.length} 词）
-              </motion.button>
+              </button>
             </div>
           )}
         </div>
@@ -346,7 +411,7 @@ export function BookPreviewView({
           value={query}
           onValueChange={(val) => {
             setQuery(val);
-            setVisibleCount(PREVIEW_PAGE_SIZE);
+            setVisibleCount(pageSize);
           }}
           start={<Search />}
           clearLabel="清空搜索"
@@ -410,15 +475,14 @@ export function BookPreviewView({
                   )}
                 </div>
 
-                <motion.button
+                <button
                   type="button"
-                  whileTap={{ scale: 0.88 }}
                   onClick={() => speakWord(item.word, accent)}
                   aria-label={`朗读 ${item.word}`}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/8 dark:border-white/12 bg-white/55 dark:bg-white/[0.05] text-[var(--text-secondary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-black/8 dark:hover:bg-white/12 hover:text-[var(--accent)] transition-colors cursor-pointer"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/8 dark:border-white/12 bg-white/55 dark:bg-white/[0.05] text-[var(--text-secondary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-black/8 dark:hover:bg-white/12 hover:text-[var(--accent)] active:scale-90 transition-[background-color,color,transform] cursor-pointer"
                 >
                   <Volume2 className="h-3.5 w-3.5" />
-                </motion.button>
+                </button>
               </div>
             ))}
           </motion.div>
@@ -429,7 +493,7 @@ export function BookPreviewView({
             <GlassButton
               size="sm"
               material="clear"
-              onClick={() => setVisibleCount((n) => n + PREVIEW_PAGE_SIZE)}
+              onClick={() => setVisibleCount((n) => n + pageSize)}
             >
               加载更多（已显示 {visibleCount} / {filtered.length} 词）
             </GlassButton>

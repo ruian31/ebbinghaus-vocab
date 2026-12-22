@@ -5,6 +5,7 @@ import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import type { WordItem } from '../../types/vocab';
 import { SPRING_MODAL } from '../../lib/motion';
 import { useGlassReady } from '../../hooks/useGlassReady';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 
 interface WordFormModalProps {
@@ -23,6 +24,10 @@ interface WordFormModalProps {
 
 export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps) {
   const glass = useLiquidGlassEnabled();
+  const isMobile = useIsMobile();
+  const useWebGLModal = glass && !isMobile;
+  const mobileGlass = glass && isMobile;
+
   const [word, setWord] = useState(initial?.word || '');
   const [phonetic, setPhonetic] = useState(initial?.phonetic || '');
   const [pos, setPos] = useState(initial?.pos || '');
@@ -32,7 +37,7 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
   const [mnemonic, setMnemonic] = useState(initial?.mnemonic || '');
   const [saving, setSaving] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const glassReady = useGlassReady(dialogRef);
+  const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -54,9 +59,11 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
     }
   };
 
-  const fieldClass = glass
-    ? 'w-full rounded-xl border border-black/10 dark:border-white/15 bg-white/55 dark:bg-black/25 px-3 py-2 outline-none focus:border-[var(--accent)]'
-    : 'w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 outline-none focus:border-[var(--accent)]';
+  const fieldClass = useWebGLModal
+    ? 'w-full rounded-xl border border-black/10 dark:border-white/15 bg-white/55 dark:bg-black/25 px-3 py-2 text-[14px] outline-none focus:border-[var(--accent)]'
+    : mobileGlass
+    ? 'w-full rounded-xl border border-black/10 dark:border-white/14 bg-black/[0.03] dark:bg-white/[0.05] px-3 py-2 text-[16px] sm:text-[14px] outline-none focus:border-[var(--accent)]'
+    : 'w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-[16px] sm:text-[14px] outline-none focus:border-[var(--accent)]';
 
   const formInner = (
     <>
@@ -64,7 +71,7 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
         <h3 className="text-[16px] font-semibold">
           {initial ? '编辑单词' : '新增单词'}
         </h3>
-        {glass ? (
+        {useWebGLModal ? (
           <GlassButton
             size="sm"
             material="clear"
@@ -77,7 +84,12 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+            aria-label="关闭"
+            className={
+              mobileGlass
+                ? 'flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.05] text-[var(--text-secondary)] active:scale-90 transition-transform dark:bg-white/[0.08] cursor-pointer'
+                : 'rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer'
+            }
           >
             <X className="h-4 w-4" />
           </button>
@@ -159,7 +171,7 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
         </label>
 
         <div className="flex justify-end gap-2.5 pt-2">
-          {glass ? (
+          {useWebGLModal ? (
             <>
               <GlassButton size="md" material="clear" onClick={onClose}>
                 取消
@@ -179,18 +191,25 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl border border-[var(--border-strong)] px-4 py-2 text-[13.5px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                className={`px-4 py-2 text-[13.5px] font-medium active:scale-95 transition-[background-color,transform] cursor-pointer ${
+                  mobileGlass
+                    ? 'rounded-full border border-black/10 bg-black/[0.04] text-[var(--text-secondary)] dark:border-white/14 dark:bg-white/[0.08]'
+                    : 'rounded-xl border border-[var(--border-strong)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
+                }`}
               >
                 取消
               </button>
-              <motion.button
+              <button
                 type="submit"
-                whileTap={{ scale: 0.96 }}
                 disabled={saving}
-                className="rounded-xl bg-[var(--accent)] px-4 py-2 text-[13.5px] font-medium text-white hover:opacity-92 disabled:opacity-50 cursor-pointer"
+                className={`px-4 py-2 text-[13.5px] font-medium text-white hover:opacity-92 active:scale-95 disabled:opacity-50 transition-[opacity,transform] cursor-pointer ${
+                  mobileGlass
+                    ? 'rounded-full bg-blue-600 shadow-[0_4px_12px_rgba(37,99,235,0.28)]'
+                    : 'rounded-xl bg-[var(--accent)]'
+                }`}
               >
                 {saving ? '保存中...' : '保存'}
-              </motion.button>
+              </button>
             </>
           )}
         </div>
@@ -198,25 +217,32 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
     </>
   );
 
-  if (!glass) {
+  if (!useWebGLModal) {
     return (
       <motion.div
+        data-glass-skip=""
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.18 }}
+        transition={{ duration: 0.14 }}
         onClick={onClose}
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-[2px] p-4"
+        className={`fixed inset-0 z-[60] flex items-center justify-center p-4 ${
+          isMobile ? 'bg-black/45' : 'bg-black/35 backdrop-blur-[2px]'
+        }`}
       >
         <motion.div
           role="dialog"
           aria-modal="true"
-          initial={{ opacity: 0, scale: 0.96, y: 12 }}
+          initial={{ opacity: 0, scale: 0.98, y: 14 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 8 }}
-          transition={SPRING_MODAL}
+          exit={{ opacity: 0, scale: 0.98, y: 10 }}
+          transition={isMobile ? { duration: 0.17, ease: [0.22, 1, 0.36, 1] } : SPRING_MODAL}
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-xl"
+          className={`max-h-[88dvh] w-full max-w-md overflow-y-auto overscroll-contain p-5 sm:p-6 will-change-transform ${
+            mobileGlass
+              ? 'rounded-[24px] border border-black/10 bg-[#fbfcfe] shadow-[0_18px_48px_rgba(15,23,42,0.22)] dark:border-white/14 dark:bg-[#151a24] dark:shadow-[0_18px_52px_rgba(0,0,0,0.58)]'
+              : 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl'
+          }`}
         >
           {formInner}
         </motion.div>

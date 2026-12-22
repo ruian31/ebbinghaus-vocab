@@ -101,9 +101,11 @@ function AppReadyFrame({
 
 function TabReadyFrame({
   activeTab,
+  skipGlassWait = false,
   children,
 }: {
   activeTab: TabKey;
+  skipGlassWait?: boolean;
   children: ReactNode;
 }) {
   const tabRef = useRef<HTMLDivElement>(null);
@@ -115,7 +117,7 @@ function TabReadyFrame({
     setHasSwitchedTab(true);
   }
 
-  const tabGlassReady = useGlassReady(tabRef, 160, activeTab);
+  const tabGlassReady = useGlassReady(tabRef, 160, activeTab, !skipGlassWait);
   const visible = !hasSwitchedTab || tabGlassReady;
 
   return (
@@ -150,6 +152,9 @@ export function App() {
   const [showBookModal, setShowBookModal] = useState(false);
   const handleOpenBookSelector = useCallback(() => {
     setShowBookModal(true);
+  }, []);
+  const handleCloseBookSelector = useCallback(() => {
+    setShowBookModal(false);
   }, []);
   const [dailyReviewState, setDailyReviewState] = useState<{
     open: boolean;
@@ -436,7 +441,7 @@ export function App() {
               mainRef={mainRef}
               restoreScrollTopRef={pendingScrollTopRef}
             >
-              <TabReadyFrame activeTab={activeTab}>
+              <TabReadyFrame activeTab={activeTab} skipGlassWait={isMobile && activeTab === 'vocab'}>
                 {activeTab === 'study' && (
                   <StudyPage
                     settings={settings}
@@ -482,24 +487,23 @@ export function App() {
                   />
                 )}
               </TabReadyFrame>
-
-              <AnimatePresence>
-                {showBookModal && (
-                  <BookSelectorModal
-                    catalog={dict.catalog}
-                    activeBookId={settings.activeBookId}
-                    accent={settings.accent}
-                    installedSet={dict.installedSet}
-                    loadingBookId={dict.loadingBookId}
-                    error={dict.error}
-                    onSelect={dict.selectBook}
-                    onRemove={dict.removeBook}
-                    onClose={() => setShowBookModal(false)}
-                  />
-                )}
-              </AnimatePresence>
             </AppShell>
           </AppReadyFrame>
+          <AnimatePresence>
+            {showBookModal && (
+              <BookSelectorModal
+                catalog={dict.catalog}
+                activeBookId={settings.activeBookId}
+                accent={settings.accent}
+                installedSet={dict.installedSet}
+                loadingBookId={dict.loadingBookId}
+                error={dict.error}
+                onSelect={dict.selectBook}
+                onRemove={dict.removeBook}
+                onClose={handleCloseBookSelector}
+              />
+            )}
+          </AnimatePresence>
           <AnimatePresence>
             {dailyReviewState.open && (
               <DailyReviewModal

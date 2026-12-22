@@ -266,20 +266,18 @@ export const StudyPage = memo(function StudyPage({
               dragPillVisible ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100 scale-100'
             }`}
           >
-            <GlassButton
-              size="sm"
-              material="clear"
-              icon={<ChevronDown />}
-              iconPosition="end"
+            {/* 移动端使用轻量 CSS 玻璃胶囊替代 WebGL2 GlassButton，避免点击瞬间触发 WebGL 果冻回弹与弹窗/抽屉抢 GPU */}
+            <button
+              type="button"
               onClick={onOpenBookSelector}
+              title="点击切换学习词书"
+              className="inline-flex h-8 max-w-full shrink-0 items-center gap-1.5 rounded-full border border-black/10 bg-white/75 px-3 text-[13px] font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(15,23,42,0.06)] active:scale-95 transition-transform dark:border-white/15 dark:bg-white/12 dark:text-white cursor-pointer"
             >
-              <span className="inline-flex items-center gap-1.5">
-                <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                <span className="max-w-[130px] truncate">{activeBookName}</span>
-              </span>
-            </GlassButton>
+              <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span className="max-w-[130px] truncate">{activeBookName}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-65" />
+            </button>
 
-            {/* 移动端使用轻量 CSS 玻璃胶囊替代 WebGL2 GlassButton，避免点击瞬间触发 WebGL 果冻回弹与抽屉上滑抢 GPU */}
             <button
               type="button"
               onClick={onOpenDailyReview}

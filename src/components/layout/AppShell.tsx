@@ -413,33 +413,32 @@ export function AppShell({
       </aside>
 
       {/* Mobile Top Header */}
-      <header className="md:hidden sticky top-0 z-20 safe-top bg-[var(--bg-surface)]/75 backdrop-blur-md border-b border-[var(--border-subtle)]">
+      <header className="md:hidden sticky top-0 z-20 safe-top bg-[var(--bg-surface)]/82 backdrop-blur-md border-b border-[var(--border-subtle)]">
         <div className="flex h-12 items-center justify-between px-4">
           <span className="text-[16px] font-semibold tracking-[-0.015em]">
             艾宾浩斯背单词
           </span>
+          {/* 移动端顶栏采用轻量 CSS 玻璃圆形按钮，避免 WebGL2 阴影画布下溢到 <main> 导致滚动时每帧触发整页 DOM 快照 */}
           <div className="flex items-center gap-2">
-            <GlassButton
-              size="sm"
-              material="clear"
-              icon={isDark ? <Sun /> : <Moon />}
+            <button
+              type="button"
               onClick={onToggleTheme}
               aria-label="切换深浅色主题"
-              className="w-8 !px-0"
-            />
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-black/8 bg-white/75 text-[var(--text-secondary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_1px_4px_rgba(15,23,42,0.06)] active:scale-90 transition-transform dark:border-white/14 dark:bg-white/10 dark:text-white/90 cursor-pointer"
+            >
+              {isDark ? <Sun className="h-[16px] w-[16px]" /> : <Moon className="h-[16px] w-[16px]" />}
+            </button>
             {cloudSyncEnabled && (
-              <GlassButton
-                size="sm"
-                material="clear"
-                icon={
-                  <RefreshCw
-                    className={syncStatus === 'syncing' ? 'animate-spin text-[var(--accent)]' : ''}
-                  />
-                }
+              <button
+                type="button"
                 onClick={onSyncClick}
                 aria-label="立即同步"
-                className="w-8 !px-0"
-              />
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-black/8 bg-white/75 text-[var(--text-secondary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_1px_4px_rgba(15,23,42,0.06)] active:scale-90 transition-transform dark:border-white/14 dark:bg-white/10 dark:text-white/90 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`h-[15px] w-[15px] ${syncStatus === 'syncing' ? 'animate-spin text-[var(--accent)]' : ''}`}
+                />
+              </button>
             )}
           </div>
         </div>

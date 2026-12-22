@@ -149,22 +149,24 @@ export async function waitForGlassReady(
 export function useGlassReady(
   containerRef: RefObject<HTMLElement | null>,
   maxWaitMs = 180,
-  resetKey?: string | number
+  resetKey?: string | number,
+  enabled = true
 ): boolean {
-  const [ready, setReady] = useState(() => !isLiquidGlassEnabled());
+  const active = enabled && isLiquidGlassEnabled();
+  const [ready, setReady] = useState(() => !active);
   const [trackedKey, setTrackedKey] = useState(resetKey);
 
   // Synchronously hide on key change (e.g. tab switch or turning Liquid Glass ON)
   // before the browser paints the new un-upgraded CSS fallback frame.
   if (trackedKey !== resetKey) {
     setTrackedKey(resetKey);
-    if (isLiquidGlassEnabled() && ready) {
+    if (active && ready) {
       setReady(false);
     }
   }
 
   useEffect(() => {
-    if (!isLiquidGlassEnabled()) {
+    if (!active) {
       setReady(true);
       return;
     }
@@ -232,7 +234,7 @@ export function useGlassReady(
       if (emptyCheckRaf1) window.cancelAnimationFrame(emptyCheckRaf1);
       if (emptyCheckRaf2) window.cancelAnimationFrame(emptyCheckRaf2);
     };
-  }, [containerRef, maxWaitMs, resetKey]);
+  }, [containerRef, maxWaitMs, resetKey, active]);
 
-  return !isLiquidGlassEnabled() || (trackedKey === resetKey && ready);
+  return !active || (trackedKey === resetKey && ready);
 }

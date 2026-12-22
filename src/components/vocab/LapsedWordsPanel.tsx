@@ -119,7 +119,7 @@ export function LapsedWordsPanel({
     <section
       className={
         glass
-          ? 'rounded-[22px] border border-black/8 dark:border-white/12 bg-white/60 dark:bg-[#141822]/66 backdrop-blur-xl p-4 sm:p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),var(--card-shadow)] space-y-3.5'
+          ? 'rounded-[22px] border border-black/8 dark:border-white/12 bg-white/94 dark:bg-[#151a24]/94 md:bg-white/60 md:dark:bg-[#141822]/66 md:backdrop-blur-xl p-4 sm:p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),var(--card-shadow)] space-y-3.5'
           : 'rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 shadow-[var(--card-shadow)] space-y-3.5'
       }
     >
