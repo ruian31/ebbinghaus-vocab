@@ -527,7 +527,7 @@ export function App() {
               offset={isMobile ? 54 : 16}
               tint={isMobile ? 0.84 : 0.72}
               optics={{ borderAlpha: 0.16, borderWidth: 0.9 }}
-              gather={!isMobile}
+              gather={false}
               labels={{ less: '收起', clear: '清空' }}
             />
           )}
