@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { CheckCircle2, PlusCircle, RotateCw, Undo2 } from 'lucide-react';
+import { CheckCircle2, ListChecks, PlusCircle, RotateCw, Undo2 } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { SPRING_FLUID } from '../../lib/motion';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
@@ -14,6 +14,7 @@ interface SessionCompleteProps {
   canUndo?: boolean;
   lastUndoWord?: string;
   onUndo?: () => void;
+  onOpenDailyReview?: () => void;
   onLoadMoreNew: () => void;
   onLoadMoreDueReviews: () => void;
   onLoadAheadReviews: () => void;
@@ -29,6 +30,7 @@ export function SessionComplete({
   canUndo = false,
   lastUndoWord,
   onUndo,
+  onOpenDailyReview,
   onLoadMoreNew,
   onLoadMoreDueReviews,
   onLoadAheadReviews,
@@ -101,6 +103,18 @@ export function SessionComplete({
               <span className="text-trim">
                 提前复习快到期词（{Math.min(15, upcomingReviewCount)}）
               </span>
+            </motion.button>
+          )}
+
+          {completedCount > 0 && onOpenDailyReview && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={onOpenDailyReview}
+              className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] px-4 py-2.5 text-[14px] font-medium hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+            >
+              <ListChecks className="h-4 w-4 shrink-0" />
+              <span className="text-trim">查看今日背词清单（{completedCount}）</span>
             </motion.button>
           )}
         </div>
@@ -181,6 +195,18 @@ export function SessionComplete({
               onClick={onLoadAheadReviews}
             >
               提前复习快到期词（{Math.min(15, upcomingReviewCount)}）
+            </GlassButton>
+          )}
+
+          {completedCount > 0 && onOpenDailyReview && (
+            <GlassButton
+              size="md"
+              material="clear"
+              icon={<ListChecks />}
+              iconPosition="start"
+              onClick={onOpenDailyReview}
+            >
+              查看今日背词清单（{completedCount}）
             </GlassButton>
           )}
         </div>

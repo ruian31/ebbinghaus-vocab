@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BookMarked, ChevronDown, Undo2 } from 'lucide-react';
+import { BookMarked, ChevronDown, ListChecks, Undo2 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
@@ -28,15 +28,17 @@ interface StudyPageProps {
   session: ReturnType<typeof useStudySession>;
   activeBookName: string;
   onOpenBookSelector: () => void;
+  onOpenDailyReview: () => void;
   isActive: boolean;
 }
 
-export function StudyPage({
+export const StudyPage = memo(function StudyPage({
   settings,
   onUpdateSettings,
   session,
   activeBookName,
   onOpenBookSelector,
+  onOpenDailyReview,
   isActive,
 }: StudyPageProps) {
   const {
@@ -177,12 +179,21 @@ export function StudyPage({
                 </span>
               </span>
             </GlassButton>
-            <span className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 backdrop-blur-sm px-3.5 font-medium text-[var(--text-secondary)]">
-              <span className="text-trim">今日学习</span>
-              <strong className="text-trim font-semibold tabular-nums text-[var(--text-primary)]">
-                {completedCount} / {totalSessionPlanned}
-              </strong>
-            </span>
+            <GlassButton
+              size="sm"
+              material="clear"
+              icon={<ListChecks />}
+              iconPosition="start"
+              onClick={onOpenDailyReview}
+              title="点击查看今日背词清单"
+            >
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-trim">今日学习</span>
+                <strong className="text-trim font-semibold tabular-nums text-[var(--text-primary)]">
+                  {completedCount} / {totalSessionPlanned}
+                </strong>
+              </span>
+            </GlassButton>
           </div>
         </header>
       ) : (
@@ -221,12 +232,18 @@ export function StudyPage({
                 <span className="text-trim">{undoKeyLabel}</span>
               </span>
             </button>
-            <span className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg bg-[var(--bg-subtle)] px-3 font-medium text-[var(--text-secondary)]">
+            <button
+              type="button"
+              onClick={onOpenDailyReview}
+              title="点击查看今日背词清单"
+              className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg border border-transparent bg-[var(--bg-subtle)] px-3 font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+            >
+              <ListChecks className="h-3.5 w-3.5 shrink-0" />
               <span className="text-trim">今日学习</span>
               <strong className="text-trim font-semibold tabular-nums text-[var(--text-primary)]">
                 {completedCount} / {totalSessionPlanned}
               </strong>
-            </span>
+            </button>
           </div>
         </header>
       )}
@@ -245,7 +262,7 @@ export function StudyPage({
         {/* Mobile Active Book Quick Switch + Undo Pills */}
         {glass ? (
           <div
-            className={`md:hidden mb-5 flex items-center justify-center gap-2.5 max-w-full transition-[opacity,transform] duration-150 ${
+            className={`md:hidden mb-5 flex flex-wrap items-center justify-center gap-2 max-w-full transition-[opacity,transform] duration-150 ${
               dragPillVisible ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100 scale-100'
             }`}
           >
@@ -258,9 +275,22 @@ export function StudyPage({
             >
               <span className="inline-flex items-center gap-1.5">
                 <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                <span className="max-w-[160px] truncate">{activeBookName}</span>
+                <span className="max-w-[130px] truncate">{activeBookName}</span>
               </span>
             </GlassButton>
+
+            {/* 移动端使用轻量 CSS 玻璃胶囊替代 WebGL2 GlassButton，避免点击瞬间触发 WebGL 果冻回弹与抽屉上滑抢 GPU */}
+            <button
+              type="button"
+              onClick={onOpenDailyReview}
+              title="查看今日背词清单"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-black/10 bg-white/75 px-3.5 text-[13px] font-semibold tabular-nums text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(15,23,42,0.06)] active:scale-95 transition-transform dark:border-white/15 dark:bg-white/12 dark:text-white cursor-pointer"
+            >
+              <ListChecks className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span>
+                今日 {completedCount}/{totalSessionPlanned}
+              </span>
+            </button>
 
             <AnimatePresence>
               {canUndo && (
@@ -288,7 +318,7 @@ export function StudyPage({
           </div>
         ) : (
           <div
-            className={`md:hidden mb-5 flex items-center justify-center gap-2 max-w-full transition-[opacity,transform] duration-150 ${
+            className={`md:hidden mb-5 flex flex-wrap items-center justify-center gap-2 max-w-full transition-[opacity,transform] duration-150 ${
               dragPillVisible ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100 scale-100'
             }`}
           >
@@ -298,9 +328,22 @@ export function StudyPage({
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[12px] font-medium text-[var(--text-secondary)] shadow-xs"
             >
               <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-              <span className="max-w-[180px] truncate">{activeBookName}</span>
+              <span className="max-w-[135px] truncate">{activeBookName}</span>
               <ChevronDown className="h-3 w-3 shrink-0 opacity-65" />
             </button>
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              onClick={onOpenDailyReview}
+              title="查看今日背词清单"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] font-medium tabular-nums text-[var(--text-secondary)] shadow-xs active:border-[var(--accent)] active:text-[var(--accent)] cursor-pointer"
+            >
+              <ListChecks className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span>
+                今日 {completedCount}/{totalSessionPlanned}
+              </span>
+            </motion.button>
 
             <AnimatePresence>
               {canUndo && (
@@ -377,6 +420,7 @@ export function StudyPage({
               canUndo={canUndo}
               lastUndoWord={lastUndoAction?.word}
               onUndo={() => void handleUndoWithToast()}
+              onOpenDailyReview={onOpenDailyReview}
               onLoadMoreNew={() => loadMoreNewWords(10)}
               onLoadMoreDueReviews={() => loadMoreDueReviews(20)}
               onLoadAheadReviews={() => loadAheadReviews(15)}
@@ -410,4 +454,4 @@ export function StudyPage({
       )}
     </div>
   );
-}
+});
