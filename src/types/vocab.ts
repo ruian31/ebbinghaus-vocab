@@ -16,7 +16,50 @@ export type MobileRatingLayout = 'row4' | 'grid2x2' | 'tiered' | 'slider';
 
 export type TabKey = 'study' | 'vocab' | 'stats' | 'settings';
 
-export type SettingsSection = 'plan' | 'appearance' | 'shortcuts' | 'sync';
+export type SettingsSection = 'plan' | 'appearance' | 'ai' | 'shortcuts' | 'sync';
+
+export type AiProviderId =
+  | 'deepseek'
+  | 'openai'
+  | 'gemini'
+  | 'claude'
+  | 'qwen'
+  | 'zhipu'
+  | 'moonshot'
+  | 'siliconflow'
+  | 'openrouter'
+  | 'custom';
+
+export type AiProtocol = 'openai' | 'gemini' | 'claude';
+
+export type AiMnemonicStyle = 'root' | 'phonetic' | 'split' | 'scene' | 'contrast';
+
+export type AiCorsMode = 'auto' | 'direct' | 'proxy';
+
+export interface AiMnemonicConfig {
+  provider: AiProviderId;
+  protocol: AiProtocol;
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  /** 复选助记风格偏好；空数组表示由 AI 自动挑最适合的方式生成 1 条 */
+  styles: AiMnemonicStyle[];
+  /** Web 端跨域处理：auto=直连优先失败自动走同源代理, direct=仅直连, proxy=始终走同源代理 */
+  corsMode: AiCorsMode;
+  updatedAt: number;
+}
+
+export interface EncryptedAiConfigBlob {
+  v: 1;
+  alg: 'AES-GCM';
+  kdf: 'PBKDF2-SHA256';
+  iterations: number;
+  salt: string;
+  iv: string;
+  ciphertext: string;
+  updatedAt: number;
+  keySource: 'passphrase' | 'account' | 'gist' | 'custom';
+}
 
 export type ShortcutAction = 'reveal' | 'speak' | 'undo' | 'rate1' | 'rate2' | 'rate3' | 'rate4';
 
@@ -141,6 +184,14 @@ export interface UserSettings {
   gistToken: string;
   gistId: string;
   lastSyncedAt: number | null;
+  /** AI 助记本地配置（明文仅存本机） */
+  aiConfig: AiMnemonicConfig;
+  /** 是否开启端到端加密同步 AI 配置到云端 */
+  aiSyncEnabled: boolean;
+  /** 独立配置加密口令（账号登录/Gist 模式下用于本机加解密，绝不上传） */
+  aiSyncPassphrase: string;
+  /** 云端拉取到但尚待输入口令解锁的加密 AI 配置 */
+  pendingRemoteEncryptedAiConfig?: EncryptedAiConfigBlob | null;
 }
 
 export interface SyncPayload {
@@ -152,5 +203,6 @@ export interface SyncPayload {
   activeBookId?: string;
   bookStateUpdatedAt?: number;
   progressResetAt?: number;
+  encryptedAiConfig?: EncryptedAiConfigBlob;
   settings?: Partial<UserSettings>;
 }

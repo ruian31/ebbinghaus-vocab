@@ -1,0 +1,243 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AiMnemonicConfig, WordItem } from '../../types/vocab';
+import {
+  AI_PROXY_ENDPOINT,
+  buildListModelsRequest,
+  buildMnemonicPrompts,
+  buildProviderRequest,
+  DEFAULT_AI_CONFIG,
+  extractTextFromProviderResponse,
+  generateAiMnemonics,
+  normalizeAiConfig,
+  parseAiMnemonicResponse,
+  parseAvailableModelsResponse,
+} from '../aiMnemonic';
+// @ts-expect-error 纯 ESM Cloudflare Worker 模块，在 Vitest 中直接单测其安全校验逻辑
+import { handleAiProxyRequest } from '../../../worker/ai-proxy.mjs';
+
+const sampleWord: Pick<
+  WordItem,
+  'word' | 'phonetic' | 'pos' | 'meaning' | 'mnemonic' | 'mnemonics'
+> = {
+  word: 'resilient',
+  phonetic: '/rɪˈzɪliənt/',
+  pos: 'adj.',
+  meaning: '有韧性的；能迅速恢复的',
+  mnemonic: 're(回) + sil(跳) → 弹回来',
+  mnemonics: ['re(回) + sil(跳) → 弹回来'],
+};
+
+describe('aiMnemonic prompt builder and response parser', () => {
+  it('builds single-item prompt when no styles or one style is selected and includes existing mnemonics to avoid duplicates', () => {
+    const autoPrompt = buildMnemonicPrompts(sampleWord, []);
+    expect(autoPrompt.expectedCount).toBe(1);
+    expect(autoPrompt.userPrompt).toContain('resilient');
+    expect(autoPrompt.userPrompt).toContain('re(回) + sil(跳)');
+    expect(autoPrompt.userPrompt).toContain('自动选择最有效');
+
+    const singlePrompt = buildMnemonicPrompts(sampleWord, ['phonetic']);
+    expect(singlePrompt.expectedCount).toBe(1);
+    expect(singlePrompt.userPrompt).toContain('谐音联想');
+  });
+
+  it('builds multi-item JSON array prompt when multiple styles are selected (capped at 3)', () => {
+    const multiPrompt = buildMnemonicPrompts(sampleWord, [
+      'root',
+      'phonetic',
+      'scene',
+      'contrast',
+    ]);
+    expect(multiPrompt.expectedCount).toBe(3);
+    expect(multiPrompt.userPrompt).toContain('JSON 字符串数组');
+    expect(multiPrompt.userPrompt).toContain('词根词缀');
+    expect(multiPrompt.userPrompt).toContain('谐音联想');
+    expect(multiPrompt.userPrompt).toContain('场景画面');
+    expect(multiPrompt.userPrompt).not.toContain('形近对比');
+  });
+
+  it('strips thinking tags, code fences, and parses JSON arrays or numbered fallbacks cleanly', () => {
+    const thinkingSingle = '<think>分析一下词根</think>\n```text\n助记："词根：re(回)+sil(跳)→摔倒弹回，有韧性"\n```';
+    expect(parseAiMnemonicResponse(thinkingSingle, 1)).toEqual([
+      '词根：re(回)+sil(跳)→摔倒弹回，有韧性',
+    ]);
+
+    const jsonArray = '```json\n["词根：re+sil 弹回", "谐音：日日练→练出韧性"]\n```';
+    expect(parseAiMnemonicResponse(jsonArray, 2)).toEqual([
+      '词根：re+sil 弹回',
+      '谐音：日日练→练出韧性',
+    ]);
+
+    const numberedFallback = '1. 词根：re(回)+sil(跳) 弹回\n2. 谐音：日思连天，越挫越勇';
+    expect(parseAiMnemonicResponse(numberedFallback, 2)).toEqual([
+      '词根：re(回)+sil(跳) 弹回',
+      '谐音：日思连天，越挫越勇',
+    ]);
+  });
+
+  it('builds protocol-specific requests and extracts text for OpenAI, Gemini, and Claude', () => {
+    const openaiReq = buildProviderRequest(
+      { ...DEFAULT_AI_CONFIG, apiKey: 'sk-1', baseUrl: 'https://api.deepseek.com/v1/' },
+      'sys',
+      'usr',
+      120
+    );
+    expect(openaiReq.url).toBe('https://api.deepseek.com/v1/chat/completions');
+    expect(openaiReq.headers.Authorization).toBe('Bearer sk-1');
+    expect(
+      extractTextFromProviderResponse('openai', {
+        choices: [{ message: { content: '测试结果' } }],
+      })
+    ).toBe('测试结果');
+
+    const geminiReq = buildProviderRequest(
+      {
+        ...DEFAULT_AI_CONFIG,
+        provider: 'gemini',
+        protocol: 'gemini',
+        apiKey: 'AIza-key',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        model: 'gemini-2.5-flash',
+      },
+      'sys',
+      'usr',
+      120
+    );
+    expect(geminiReq.url).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
+    );
+    expect(geminiReq.headers['x-goog-api-key']).toBe('AIza-key');
+    expect(
+      extractTextFromProviderResponse('gemini', {
+        candidates: [{ content: { parts: [{ text: 'Gemini 助记' }] } }],
+      })
+    ).toBe('Gemini 助记');
+
+    const claudeReq = buildProviderRequest(
+      {
+        ...DEFAULT_AI_CONFIG,
+        provider: 'claude',
+        protocol: 'claude',
+        apiKey: 'sk-ant-1',
+        baseUrl: 'https://api.anthropic.com/v1',
+        model: 'claude-haiku-4-5',
+      },
+      'sys',
+      'usr',
+      120
+    );
+    expect(claudeReq.url).toBe('https://api.anthropic.com/v1/messages');
+    expect(claudeReq.headers['x-api-key']).toBe('sk-ant-1');
+    expect(claudeReq.headers['anthropic-dangerous-direct-browser-access']).toBe('true');
+    expect(
+      extractTextFromProviderResponse('claude', {
+        content: [{ type: 'text', text: 'Claude 助记' }],
+      })
+    ).toBe('Claude 助记');
+  });
+
+  it('builds list-models requests and parses Gemini and OpenAI model catalogs', () => {
+    const geminiListReq = buildListModelsRequest({
+      ...DEFAULT_AI_CONFIG,
+      provider: 'gemini',
+      protocol: 'gemini',
+      apiKey: 'AIza-demo',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    });
+    expect(geminiListReq.method).toBe('GET');
+    expect(geminiListReq.url).toContain('/v1beta/models');
+    expect(geminiListReq.headers['x-goog-api-key']).toBe('AIza-demo');
+
+    expect(
+      parseAvailableModelsResponse('gemini', {
+        models: [
+          { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
+          { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+        ],
+      })
+    ).toEqual(['gemini-2.5-flash', 'gemini-3.8-flash']);
+
+    expect(
+      parseAvailableModelsResponse('openai', {
+        data: [
+          { id: 'text-embedding-3-small' },
+          { id: 'deepseek-reasoner' },
+          { id: 'deepseek-chat' },
+          { id: 'whisper-1' },
+        ],
+      })
+    ).toEqual(['deepseek-chat', 'deepseek-reasoner']);
+  });
+
+  it('normalizes partial or invalid config safely', () => {
+    const normalized = normalizeAiConfig({
+      provider: 'gemini',
+      apiKey: '  AIza-test  ',
+      styles: ['root', 'root', 'phonetic', 'scene', 'contrast'],
+    });
+    expect(normalized.protocol).toBe('gemini');
+    expect(normalized.apiKey).toBe('AIza-test');
+    expect(normalized.styles).toEqual(['root', 'phonetic', 'scene']);
+    expect(normalized.corsMode).toBe('auto');
+  });
+});
+
+describe('auto CORS fallback to /api/ai-proxy', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('falls back to /api/ai-proxy automatically when direct browser fetch throws a CORS TypeError', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '谐音：瑞兹练→越练越有韧性' } }],
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        )
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const config: AiMnemonicConfig = {
+      ...DEFAULT_AI_CONFIG,
+      apiKey: 'sk-demo',
+      model: 'deepseek-chat',
+      corsMode: 'auto',
+    };
+
+    const res = await generateAiMnemonics(sampleWord, config);
+    expect(res.via).toBe('proxy');
+    expect(res.mnemonics).toEqual(['谐音：瑞兹练→越练越有韧性']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe(AI_PROXY_ENDPOINT);
+  });
+});
+
+describe('worker/ai-proxy SSRF protections', () => {
+  it('blocks private IP, metadata IP, localhost in prod, and non-HTTPS URLs', async () => {
+    const blockedUrls = [
+      'http://api.openai.com/v1/chat/completions',
+      'https://127.0.0.1/v1/chat/completions',
+      'https://169.254.169.254/latest/meta-data/',
+      'https://192.168.1.10/v1/chat/completions',
+      'https://localhost:11434/v1/chat/completions',
+      'https://user:pass@api.openai.com/v1/chat/completions',
+    ];
+
+    for (const url of blockedUrls) {
+      const req = new Request('https://app.example.com/api/ai-proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, method: 'POST', headers: {}, body: {} }),
+      });
+      const res: Response = await handleAiProxyRequest(req, { allowLocalhost: false });
+      expect(res.status).toBe(400);
+    }
+  });
+});

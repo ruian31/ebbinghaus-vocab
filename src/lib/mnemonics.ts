@@ -63,11 +63,24 @@ export function selectMnemonicOnWord(word: WordItem, index: number, now: number 
 
 /** 追加一条个人自定义助记并自动切换为当前选中项 */
 export function appendMnemonicOnWord(word: WordItem, text: string, now: number = Date.now()): WordItem {
-  const cleaned = text.trim();
-  if (!cleaned) return word;
+  return appendMnemonicsOnWord(word, [text], now);
+}
+
+/** 批量追加一条或多条助记（自动去重），并自动切换为第一条新助记生效 */
+export function appendMnemonicsOnWord(
+  word: WordItem,
+  texts: string[],
+  now: number = Date.now()
+): WordItem {
+  const cleanedList = texts.map((item) => String(item || '').trim()).filter(Boolean);
+  if (cleanedList.length === 0) return word;
   const existing = getWordMnemonics(word);
-  const merged = mergeMnemonicCandidates(existing, [cleaned]);
-  const targetIdx = Math.max(0, merged.findIndex((item) => normalizeKey(item) === normalizeKey(cleaned)));
+  const merged = mergeMnemonicCandidates(existing, cleanedList);
+  const firstAddedNorm = normalizeKey(cleanedList[0]);
+  const targetIdx = Math.max(
+    0,
+    merged.findIndex((item) => normalizeKey(item) === firstAddedNorm)
+  );
   return {
     ...word,
     mnemonics: merged,

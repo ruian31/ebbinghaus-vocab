@@ -8,6 +8,7 @@ export interface AppRoute {
 const VALID_SETTINGS_SECTIONS = new Set<SettingsSection>([
   'plan',
   'appearance',
+  'ai',
   'shortcuts',
   'sync',
 ]);

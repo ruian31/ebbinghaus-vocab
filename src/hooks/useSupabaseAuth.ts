@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import {
+  clearAccountVaultSecret,
+  deriveAccountVaultSecret,
+  loadAccountVaultSecret,
+  saveAccountVaultSecret,
+} from '../lib/aiCrypto';
+import {
   authEmailToDisplayName,
   getSupabaseClient,
   usernameToAuthEmail,
@@ -11,6 +17,8 @@ export interface SupabaseAuthState {
   user: User | null;
   session: Session | null;
   displayName: string;
+  /** 本机是否已持有由当前账号密码派生的加密同步密钥 */
+  hasVaultKey: boolean;
   loading: boolean;
   submitting: boolean;
   error: string | null;
@@ -18,6 +26,8 @@ export interface SupabaseAuthState {
   signIn: (username: string, password: string) => Promise<boolean>;
   signUp: (username: string, password: string) => Promise<boolean>;
   signOut: () => Promise<void>;
+  /** 对已登录的旧会话验证一次登录密码以在本地派生加密同步密钥 */
+  activateVaultWithPassword: (password: string) => Promise<boolean>;
   clearMessages: () => void;
 }
 
@@ -55,6 +65,7 @@ export function useSupabaseAuth(
   );
 
   const [session, setSession] = useState<Session | null>(null);
+  const [vaultVersion, setVaultVersion] = useState(0);
   const [loading, setLoading] = useState(Boolean(client));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,6 +136,15 @@ export function useSupabaseAuth(
           setError(translateAuthError(authErr.message));
           return false;
         }
+        if (data.user?.id) {
+          try {
+            const secret = await deriveAccountVaultSecret(data.user.id, password);
+            saveAccountVaultSecret(data.user.id, secret);
+            setVaultVersion((v) => v + 1);
+          } catch {
+            // 不阻断正常登录流程
+          }
+        }
         setSession(data.session ?? null);
         setNotice(`欢迎回来，${authEmailToDisplayName(data.user?.email)}！正在自动同步进度...`);
         return true;
@@ -172,6 +192,15 @@ export function useSupabaseAuth(
         }
         // Supabase 在关闭 Confirm email 时会直接返回 session；若未关闭则 session 为空
         if (data.session) {
+          if (data.user?.id) {
+            try {
+              const secret = await deriveAccountVaultSecret(data.user.id, password);
+              saveAccountVaultSecret(data.user.id, secret);
+              setVaultVersion((v) => v + 1);
+            } catch {
+              // 不阻断正常注册流程
+            }
+          }
           setSession(data.session);
           setNotice(`注册并登录成功，${authEmailToDisplayName(data.user?.email)}！已自动开启云同步`);
           return true;
@@ -196,21 +225,51 @@ export function useSupabaseAuth(
     setError(null);
     setNotice(null);
     try {
+      const uid = session?.user?.id;
       await client.auth.signOut();
+      if (uid) {
+        clearAccountVaultSecret(uid);
+        setVaultVersion((v) => v + 1);
+      }
       setSession(null);
       setNotice('已退出登录（本机词库与已学进度仍保留在本地）');
     } finally {
       setSubmitting(false);
     }
-  }, [client]);
+  }, [client, session?.user?.id]);
+
+  const activateVaultWithPassword = useCallback(
+    async (password: string): Promise<boolean> => {
+      if (!client || !session?.user?.id || !session.user.email) {
+        return false;
+      }
+      const { error: verifyErr } = await client.auth.signInWithPassword({
+        email: session.user.email,
+        password,
+      });
+      if (verifyErr) {
+        throw new Error(translateAuthError(verifyErr.message));
+      }
+      const secret = await deriveAccountVaultSecret(session.user.id, password);
+      saveAccountVaultSecret(session.user.id, secret);
+      setVaultVersion((v) => v + 1);
+      return true;
+    },
+    [client, session?.user?.id, session?.user?.email]
+  );
 
   const user = session?.user ?? null;
   const displayName = authEmailToDisplayName(user?.email);
+  const hasVaultKey = useMemo(
+    () => Boolean(user?.id && loadAccountVaultSecret(user.id)),
+    [user?.id, vaultVersion]
+  );
 
   return {
     user,
     session,
     displayName,
+    hasVaultKey,
     loading,
     submitting,
     error,
@@ -218,6 +277,7 @@ export function useSupabaseAuth(
     signIn,
     signUp,
     signOut,
+    activateVaultWithPassword,
     clearMessages,
   };
 }

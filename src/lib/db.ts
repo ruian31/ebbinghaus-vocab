@@ -1,6 +1,13 @@
 import Dexie, { type Table } from 'dexie';
 import type { ReviewLog, UserSettings, WordItem } from '../types/vocab';
 import { clamp, DEFAULT_SETTINGS } from './ebbinghaus';
+import {
+  generateNonExtractableLocalKey,
+  isLocalSealedApiKey,
+  sealLocalApiKeyWithKey,
+  unsealLocalApiKeyWithKey,
+} from './aiCrypto';
+import { normalizeAiConfig } from './aiMnemonic';
 import { DEFAULT_SHORTCUTS } from './shortcuts';
 import { mergeSyncData } from './sync';
 import { createSeedData } from '../data/seedWords';
@@ -74,6 +81,55 @@ export const db = new EbbinghausDB();
 
 const SETTINGS_KEY = 'user_settings';
 const SEEDED_KEY = 'db_seeded_v1';
+const LOCAL_AI_DEVICE_KEY_META = 'ai_local_device_key_v1';
+
+let cachedLocalDeviceKey: CryptoKey | null = null;
+
+async function getOrCreateLocalAiDeviceKey(): Promise<CryptoKey | null> {
+  if (cachedLocalDeviceKey) return cachedLocalDeviceKey;
+  if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
+    return null;
+  }
+  try {
+    const existing = await db.meta.get(LOCAL_AI_DEVICE_KEY_META);
+    if (existing?.value && typeof CryptoKey !== 'undefined' && existing.value instanceof CryptoKey) {
+      cachedLocalDeviceKey = existing.value;
+      return cachedLocalDeviceKey;
+    }
+    const created = await generateNonExtractableLocalKey();
+    await db.meta.put({ key: LOCAL_AI_DEVICE_KEY_META, value: created });
+    cachedLocalDeviceKey = created;
+    return created;
+  } catch {
+    return null;
+  }
+}
+
+async function sealAiKeyForStorage(plaintext: string): Promise<string> {
+  const cleaned = plaintext.trim();
+  if (!cleaned) return '';
+  if (isLocalSealedApiKey(cleaned)) return cleaned;
+  const key = await getOrCreateLocalAiDeviceKey();
+  if (!key) return cleaned;
+  try {
+    return await sealLocalApiKeyWithKey(cleaned, key);
+  } catch {
+    return cleaned;
+  }
+}
+
+async function unsealAiKeyFromStorage(stored: string): Promise<string> {
+  const trimmed = stored.trim();
+  if (!trimmed) return '';
+  if (!isLocalSealedApiKey(trimmed)) return trimmed;
+  const key = await getOrCreateLocalAiDeviceKey();
+  if (!key) return '';
+  try {
+    return await unsealLocalApiKeyWithKey(trimmed, key);
+  } catch {
+    return '';
+  }
+}
 
 let initPromise: Promise<void> | null = null;
 
@@ -126,12 +182,19 @@ function resolveDailyLimit(saved: LegacySavedSettings): number {
 export async function loadSettings(): Promise<UserSettings> {
   const row = await db.meta.get(SETTINGS_KEY);
   if (!row || !row.value || typeof row.value !== 'object') {
-    return { ...DEFAULT_SETTINGS, shortcuts: { ...DEFAULT_SHORTCUTS } };
+    return {
+      ...DEFAULT_SETTINGS,
+      shortcuts: { ...DEFAULT_SHORTCUTS },
+      aiConfig: normalizeAiConfig(DEFAULT_SETTINGS.aiConfig),
+    };
   }
   const saved = row.value as LegacySavedSettings;
   const { dailyNewLimit: _legacyNew, dailyReviewLimit: _legacyReview, ...restSaved } = saved;
   void _legacyNew;
   void _legacyReview;
+  const rawAiConfig = normalizeAiConfig(saved.aiConfig);
+  const unsealedApiKey = await unsealAiKeyFromStorage(rawAiConfig.apiKey);
+
   const merged: UserSettings = {
     ...DEFAULT_SETTINGS,
     ...restSaved,
@@ -140,7 +203,33 @@ export async function loadSettings(): Promise<UserSettings> {
       ...DEFAULT_SHORTCUTS,
       ...(saved.shortcuts || {}),
     },
+    aiConfig: {
+      ...rawAiConfig,
+      apiKey: unsealedApiKey,
+    },
+    aiSyncEnabled: Boolean(saved.aiSyncEnabled),
+    aiSyncPassphrase: typeof saved.aiSyncPassphrase === 'string' ? saved.aiSyncPassphrase : '',
+    pendingRemoteEncryptedAiConfig: saved.pendingRemoteEncryptedAiConfig ?? null,
   };
+
+  // 若旧版仍以明文存盘，则静默升级为本机不可导出密钥加密存储
+  if (rawAiConfig.apiKey && !isLocalSealedApiKey(rawAiConfig.apiKey) && unsealedApiKey) {
+    const sealed = await sealAiKeyForStorage(unsealedApiKey);
+    if (sealed !== rawAiConfig.apiKey) {
+      await db.meta
+        .put({
+          key: SETTINGS_KEY,
+          value: {
+            ...merged,
+            aiConfig: {
+              ...merged.aiConfig,
+              apiKey: sealed,
+            },
+          },
+        })
+        .catch(() => {});
+    }
+  }
 
   // 若本地尚未填过 Supabase 地址与密钥且环境变量已预置，则静默补齐默认端点（不强制开启云同步）
   if (
@@ -169,8 +258,20 @@ export async function loadSettings(): Promise<UserSettings> {
 
 export async function saveSettings(partial: Partial<UserSettings>): Promise<UserSettings> {
   const current = await loadSettings();
-  const next: UserSettings = { ...current, ...partial };
-  await db.meta.put({ key: SETTINGS_KEY, value: next });
+  const next: UserSettings = {
+    ...current,
+    ...partial,
+    aiConfig: normalizeAiConfig(partial.aiConfig ?? current.aiConfig),
+  };
+  const sealedApiKey = await sealAiKeyForStorage(next.aiConfig.apiKey);
+  const toPersist: UserSettings = {
+    ...next,
+    aiConfig: {
+      ...next.aiConfig,
+      apiKey: sealedApiKey,
+    },
+  };
+  await db.meta.put({ key: SETTINGS_KEY, value: toPersist });
   try {
     localStorage.setItem('ebbinghaus-theme', next.theme);
   } catch {

@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import type { UserSettings } from '../types/vocab';
+import type { EncryptedAiConfigBlob, UserSettings } from '../types/vocab';
+import {
+  type AiConfigKeySource,
+  decryptAiConfig,
+  encryptAiConfig,
+  loadAccountVaultSecret,
+  MIN_AI_SYNC_PASSPHRASE_LENGTH,
+} from '../lib/aiCrypto';
+import { isAiConfigReady, normalizeAiConfig } from '../lib/aiMnemonic';
 import {
   db,
   loadSettings,
@@ -26,6 +34,40 @@ type SyncMode = 'manual' | 'startup' | 'auto-push' | 'resume';
 
 const AUTO_SYNC_DEBOUNCE_MS = 4000;
 const RESUME_PULL_COOLDOWN_MS = 30_000;
+
+function resolveAiSyncSecret(
+  settings: UserSettings,
+  accountUserId?: string | null
+): { secret: string; keySource: AiConfigKeySource } | null {
+  if (settings.syncProvider === 'supabase') {
+    const mode = settings.supabaseAuthMode || 'account';
+    if (mode === 'passphrase') {
+      const key = settings.supabaseProfileId.trim();
+      return key.length >= MIN_SYNC_KEY_LENGTH
+        ? { secret: key, keySource: 'passphrase' }
+        : null;
+    }
+    const accountSecret = loadAccountVaultSecret(accountUserId);
+    if (accountSecret) {
+      return { secret: accountSecret, keySource: 'account' };
+    }
+  } else if (settings.syncProvider === 'gist') {
+    const token = settings.gistToken.trim();
+    if (token.length >= MIN_AI_SYNC_PASSPHRASE_LENGTH) {
+      return { secret: token, keySource: 'gist' };
+    }
+  }
+
+  // 兼容旧版自定义口令
+  const legacyCustom = (settings.aiSyncPassphrase || '').trim();
+  if (legacyCustom.length >= MIN_AI_SYNC_PASSPHRASE_LENGTH) {
+    return {
+      secret: legacyCustom,
+      keySource: 'custom',
+    };
+  }
+  return null;
+}
 
 interface UseSyncOptions {
   /** 应用与设置均初始化完成后，启动时自动静默同步一次 */
@@ -133,6 +175,48 @@ export function useSync(
           activeBookId: freshSettings.activeBookId,
           bookStateUpdatedAt: freshSettings.bookStateUpdatedAt,
           progressResetAt: freshSettings.progressResetAt,
+          aiConfig: freshSettings.aiConfig,
+          aiSyncEnabled: freshSettings.aiSyncEnabled,
+          aiSyncPassphrase: freshSettings.aiSyncPassphrase,
+          pendingRemoteEncryptedAiConfig: freshSettings.pendingRemoteEncryptedAiConfig,
+        };
+
+        let latestAccountSession: Session | null = authSession;
+        if (effectiveSettings.syncProvider === 'supabase' && authMode === 'account') {
+          const client = getSupabaseClient(
+            effectiveSettings.supabaseUrl,
+            effectiveSettings.supabaseAnonKey
+          );
+          latestAccountSession = client
+            ? (await client.auth.getSession()).data.session ?? authSession
+            : authSession;
+        }
+        const activeAccountUserId = latestAccountSession?.user?.id ?? null;
+
+        let localEncryptedAiConfig: EncryptedAiConfigBlob | null =
+          effectiveSettings.pendingRemoteEncryptedAiConfig ?? null;
+        const aiSecret = resolveAiSyncSecret(effectiveSettings, activeAccountUserId);
+        if (
+          effectiveSettings.aiSyncEnabled &&
+          isAiConfigReady(effectiveSettings.aiConfig) &&
+          aiSecret
+        ) {
+          try {
+            localEncryptedAiConfig = await encryptAiConfig(
+              effectiveSettings.aiConfig,
+              aiSecret.secret,
+              aiSecret.keySource
+            );
+          } catch {
+            // 若加密失败则不阻断主学习进度同步
+          }
+        }
+
+        const localSnapshot = {
+          words,
+          reviewLogs,
+          progressResetAt: effectiveSettings.progressResetAt,
+          encryptedAiConfig: localEncryptedAiConfig,
         };
 
         let syncResult: SyncResult | null = null;
@@ -140,37 +224,22 @@ export function useSync(
 
         if (effectiveSettings.syncProvider === 'supabase') {
           if (authMode === 'account') {
-            const client = getSupabaseClient(
-              effectiveSettings.supabaseUrl,
-              effectiveSettings.supabaseAnonKey
-            );
-            const latestSession = client
-              ? (await client.auth.getSession()).data.session ?? authSession
-              : authSession;
-            if (!latestSession?.access_token || !latestSession.user?.id) {
+            if (!latestAccountSession?.access_token || !latestAccountSession.user?.id) {
               throw new Error('请先在「设置 → 同步与数据」登录用户名后再同步');
             }
             syncResult = await syncWithSupabaseAccount(
               effectiveSettings,
-              { words, reviewLogs, progressResetAt: effectiveSettings.progressResetAt },
+              localSnapshot,
               {
-                accessToken: latestSession.access_token,
-                userId: latestSession.user.id,
+                accessToken: latestAccountSession.access_token,
+                userId: latestAccountSession.user.id,
               }
             );
           } else {
-            syncResult = await syncWithSupabase(effectiveSettings, {
-              words,
-              reviewLogs,
-              progressResetAt: effectiveSettings.progressResetAt,
-            });
+            syncResult = await syncWithSupabase(effectiveSettings, localSnapshot);
           }
         } else if (effectiveSettings.syncProvider === 'gist') {
-          const gistRes = await syncWithGist(effectiveSettings, {
-            words,
-            reviewLogs,
-            progressResetAt: effectiveSettings.progressResetAt,
-          });
+          const gistRes = await syncWithGist(effectiveSettings, localSnapshot);
           syncResult = gistRes;
           nextGistId = gistRes.gistId;
         }
@@ -196,6 +265,46 @@ export function useSync(
           };
           if (nextGistId !== undefined) {
             settingsPatch.gistId = nextGistId;
+          }
+
+          // 若云端返回了更新版本的加密 AI 配置，按当前登录/口令/Gist 密钥全自动解密
+          const remoteEncAi = syncResult.encryptedAiConfig;
+          const localAiUpdatedAt = effectiveSettings.aiConfig.updatedAt || 0;
+          if (remoteEncAi && remoteEncAi.updatedAt > localAiUpdatedAt) {
+            const candidateSecrets: string[] = [];
+            const accountSecret = loadAccountVaultSecret(activeAccountUserId);
+            if (accountSecret) candidateSecrets.push(accountSecret);
+            if (effectiveSettings.supabaseProfileId.trim().length >= MIN_SYNC_KEY_LENGTH) {
+              candidateSecrets.push(effectiveSettings.supabaseProfileId.trim());
+            }
+            if (effectiveSettings.gistToken.trim().length >= MIN_AI_SYNC_PASSPHRASE_LENGTH) {
+              candidateSecrets.push(effectiveSettings.gistToken.trim());
+            }
+            if (effectiveSettings.aiSyncPassphrase.trim().length >= MIN_AI_SYNC_PASSPHRASE_LENGTH) {
+              candidateSecrets.push(effectiveSettings.aiSyncPassphrase.trim());
+            }
+
+            let unlocked = false;
+            for (const candidate of candidateSecrets) {
+              try {
+                const decrypted = await decryptAiConfig(remoteEncAi, candidate);
+                settingsPatch.aiConfig = normalizeAiConfig(decrypted);
+                settingsPatch.aiSyncEnabled = true;
+                settingsPatch.pendingRemoteEncryptedAiConfig = null;
+                unlocked = true;
+                break;
+              } catch {
+                // 继续尝试下一个候选密钥
+              }
+            }
+            if (!unlocked) {
+              settingsPatch.pendingRemoteEncryptedAiConfig = remoteEncAi;
+            }
+          } else if (
+            effectiveSettings.pendingRemoteEncryptedAiConfig &&
+            (!remoteEncAi || localAiUpdatedAt >= remoteEncAi.updatedAt)
+          ) {
+            settingsPatch.pendingRemoteEncryptedAiConfig = null;
           }
 
           await updateSettings(settingsPatch);

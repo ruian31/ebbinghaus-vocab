@@ -23,6 +23,10 @@ describe('URL router utilities', () => {
       tab: 'settings',
       settingsSection: 'appearance',
     });
+    expect(parseRoute('/settings/ai')).toEqual({
+      tab: 'settings',
+      settingsSection: 'ai',
+    });
     expect(parseRoute('/settings/shortcuts')).toEqual({
       tab: 'settings',
       settingsSection: 'shortcuts',
@@ -47,6 +51,7 @@ describe('URL router utilities', () => {
     expect(buildRoutePath('stats')).toBe('/stats');
     expect(buildRoutePath('settings', 'plan')).toBe('/settings');
     expect(buildRoutePath('settings', 'appearance')).toBe('/settings/appearance');
+    expect(buildRoutePath('settings', 'ai')).toBe('/settings/ai');
     expect(buildRoutePath('settings', 'shortcuts')).toBe('/settings/shortcuts');
     expect(buildRoutePath('settings', 'sync')).toBe('/settings/sync');
   });

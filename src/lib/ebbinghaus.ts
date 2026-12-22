@@ -5,6 +5,7 @@ import type {
   WordItem,
 } from '../types/vocab';
 import { DEFAULT_SHORTCUTS } from './shortcuts';
+import { DEFAULT_AI_CONFIG } from './aiMnemonic';
 
 export const HOUR_MS = 3600 * 1000;
 export const DAY_MS = 24 * HOUR_MS;
@@ -142,6 +143,10 @@ export const DEFAULT_SETTINGS: UserSettings = {
   gistToken: '',
   gistId: '',
   lastSyncedAt: null,
+  aiConfig: { ...DEFAULT_AI_CONFIG },
+  aiSyncEnabled: false,
+  aiSyncPassphrase: '',
+  pendingRemoteEncryptedAiConfig: null,
 };
 
 export function clamp(val: number, min: number, max: number): number {

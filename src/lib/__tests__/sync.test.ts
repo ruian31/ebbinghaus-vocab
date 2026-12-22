@@ -5,6 +5,7 @@ import {
   extractSyncableWords,
   generateSyncPassphrase,
   mergeBookState,
+  mergeEncryptedAiConfig,
   mergeSyncData,
   MIN_SYNC_KEY_LENGTH,
 } from '../sync';
@@ -257,5 +258,28 @@ describe('generateSyncPassphrase', () => {
     expect(first.length).toBeGreaterThanOrEqual(MIN_SYNC_KEY_LENGTH);
     expect(first).toMatch(/^ev-[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
     expect(first).not.toBe(second);
+  });
+});
+
+describe('mergeEncryptedAiConfig (LWW)', () => {
+  const makeBlob = (updatedAt: number, ciphertext: string) => ({
+    v: 1 as const,
+    alg: 'AES-GCM' as const,
+    kdf: 'PBKDF2-SHA256' as const,
+    iterations: 100_000,
+    salt: 'c2FsdA==',
+    iv: 'aXZpdg==',
+    ciphertext,
+    updatedAt,
+    keySource: 'custom' as const,
+  });
+
+  it('picks the newer encrypted AI config blob and preserves remote blob when local has none', () => {
+    const older = makeBlob(1000, 'old');
+    const newer = makeBlob(2000, 'new');
+    expect(mergeEncryptedAiConfig(older, newer)).toEqual(newer);
+    expect(mergeEncryptedAiConfig(newer, older)).toEqual(newer);
+    expect(mergeEncryptedAiConfig(null, newer)).toEqual(newer);
+    expect(mergeEncryptedAiConfig(older, null)).toEqual(older);
   });
 });

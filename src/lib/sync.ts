@@ -1,4 +1,11 @@
-import type { ReviewLog, SyncPayload, UserSettings, WordItem } from '../types/vocab';
+import type {
+  EncryptedAiConfigBlob,
+  ReviewLog,
+  SyncPayload,
+  UserSettings,
+  WordItem,
+} from '../types/vocab';
+import { isValidEncryptedAiConfigBlob } from './aiCrypto';
 
 const GIST_FILENAME = 'ebbinghaus-vocab-sync.json';
 const STARTER_BOOK_ID = 'starter-core';
@@ -7,6 +14,7 @@ export interface SyncDataSnapshot {
   words: WordItem[];
   reviewLogs: ReviewLog[];
   progressResetAt?: number;
+  encryptedAiConfig?: EncryptedAiConfigBlob | null;
 }
 
 export interface BookSyncState {
@@ -30,6 +38,24 @@ export interface SyncResult {
   activeBookId: string;
   bookStateUpdatedAt: number;
   progressResetAt: number;
+  encryptedAiConfig?: EncryptedAiConfigBlob | null;
+}
+
+/**
+ * 端到端加密 AI 配置 LWW 合并：
+ * - 服务端仅流转密文 Blob，不接触明文 Key
+ * - 任一端有有效密文时保留较新 updatedAt 的版本，避免未解锁设备把远端密文抹掉
+ */
+export function mergeEncryptedAiConfig(
+  local?: EncryptedAiConfigBlob | null,
+  remote?: EncryptedAiConfigBlob | null
+): EncryptedAiConfigBlob | undefined {
+  const validLocal = isValidEncryptedAiConfigBlob(local) ? local : undefined;
+  const validRemote = isValidEncryptedAiConfigBlob(remote) ? remote : undefined;
+  if (!validLocal && !validRemote) return undefined;
+  if (!validLocal) return validRemote;
+  if (!validRemote) return validLocal;
+  return validRemote.updatedAt > validLocal.updatedAt ? validRemote : validLocal;
 }
 
 /**
@@ -343,6 +369,7 @@ function mergeWithRemotePayload(
 ): {
   merged: { words: WordItem[]; reviewLogs: ReviewLog[]; progressResetAt: number };
   bookState: BookSyncState;
+  encryptedAiConfig: EncryptedAiConfigBlob | null;
   nextPayload: SyncPayload;
   now: number;
 } {
@@ -378,6 +405,11 @@ function mergeWithRemotePayload(
       : null
   );
 
+  const mergedEncryptedAiConfig = mergeEncryptedAiConfig(
+    localData.encryptedAiConfig,
+    remotePayload && typeof remotePayload === 'object' ? remotePayload.encryptedAiConfig : null
+  );
+
   const now = Date.now();
   const nextPayload: SyncPayload = {
     version: 1,
@@ -388,9 +420,10 @@ function mergeWithRemotePayload(
     activeBookId: bookState.activeBookId,
     bookStateUpdatedAt: bookState.bookStateUpdatedAt,
     progressResetAt: merged.progressResetAt,
+    ...(mergedEncryptedAiConfig ? { encryptedAiConfig: mergedEncryptedAiConfig } : {}),
   };
 
-  return { merged, bookState, nextPayload, now };
+  return { merged, bookState, encryptedAiConfig: mergedEncryptedAiConfig ?? null, nextPayload, now };
 }
 
 /**
@@ -425,7 +458,7 @@ export async function syncWithSupabase(
   }
 
   const remotePayload = (await pullRes.json()) as SyncPayload | null;
-  const { merged, bookState, nextPayload, now } = mergeWithRemotePayload(
+  const { merged, bookState, encryptedAiConfig, nextPayload, now } = mergeWithRemotePayload(
     settings,
     localData,
     remotePayload
@@ -453,6 +486,7 @@ export async function syncWithSupabase(
   return {
     ...merged,
     ...bookState,
+    encryptedAiConfig,
     syncedAt: now,
   };
 }
@@ -493,7 +527,7 @@ export async function syncWithSupabaseAccount(
 
   const rows = (await getRes.json()) as Array<{ payload?: SyncPayload }>;
   const remotePayload = rows[0]?.payload;
-  const { merged, bookState, nextPayload, now } = mergeWithRemotePayload(
+  const { merged, bookState, encryptedAiConfig, nextPayload, now } = mergeWithRemotePayload(
     settings,
     localData,
     remotePayload
@@ -524,6 +558,7 @@ export async function syncWithSupabaseAccount(
   return {
     ...merged,
     ...bookState,
+    encryptedAiConfig,
     syncedAt: now,
   };
 }
@@ -566,7 +601,7 @@ export async function syncWithGist(
     }
   }
 
-  const { merged, bookState, nextPayload, now } = mergeWithRemotePayload(
+  const { merged, bookState, encryptedAiConfig, nextPayload, now } = mergeWithRemotePayload(
     settings,
     localData,
     remotePayload
@@ -608,6 +643,7 @@ export async function syncWithGist(
   return {
     ...merged,
     ...bookState,
+    encryptedAiConfig,
     syncedAt: now,
     gistId,
   };

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WordItem } from '../../types/vocab';
 import {
   appendMnemonicOnWord,
+  appendMnemonicsOnWord,
   editActiveMnemonicOnWord,
   getActiveMnemonicIndex,
   getWordMnemonics,
@@ -59,6 +60,14 @@ describe('multi-mnemonic selector utilities', () => {
     expect(getWordMnemonics(next)).toEqual(['词根版', '同根词版', '我自己的联想']);
     expect(getActiveMnemonicIndex(next)).toBe(2);
     expect(next.mnemonic).toBe('我自己的联想');
+  });
+
+  it('appends multiple AI mnemonics deduplicated and activates the first newly added one', () => {
+    const w = makeWord();
+    const next = appendMnemonicsOnWord(w, ['谐音版', '场景版', '词根版'], 2500);
+    expect(getWordMnemonics(next)).toEqual(['词根版', '同根词版', '谐音版', '场景版']);
+    expect(getActiveMnemonicIndex(next)).toBe(2);
+    expect(next.mnemonic).toBe('谐音版');
   });
 
   it('edits active mnemonic or removes it when cleared', () => {
