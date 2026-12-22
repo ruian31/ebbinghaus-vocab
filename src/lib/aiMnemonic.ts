@@ -23,6 +23,7 @@ export interface AiProviderPreset {
 export interface AiMnemonicStyleMeta {
   id: AiMnemonicStyle;
   label: string;
+  shortLabel: string;
   shortDesc: string;
   promptInstruction: string;
 }
@@ -127,30 +128,35 @@ export const AI_MNEMONIC_STYLES: AiMnemonicStyleMeta[] = [
   {
     id: 'root',
     label: '词根词缀',
+    shortLabel: '词根',
     shortDesc: '拆解前缀、词根与词源演变',
     promptInstruction: '词根词缀法：拆解真实准确的前缀、词根、后缀及其含义，串联出当前释义（切勿杜撰虚假词源）',
   },
   {
     id: 'phonetic',
     label: '谐音联想',
+    shortLabel: '谐音',
     shortDesc: '贴近读音的中文画面记忆',
     promptInstruction: '谐音联想法：根据单词实际读音找自然贴切的中文谐音，并结合释义造一个有画面感的短句',
   },
   {
     id: 'split',
     label: '拆词拼写',
+    shortLabel: '拆词',
     shortDesc: '熟词组合或字母特征记忆',
     promptInstruction: '拆词拼写法：把单词拆成熟悉的短词或显著字母片段，用一句巧记逻辑把拼写与释义挂钩',
   },
   {
     id: 'scene',
     label: '场景画面',
+    shortLabel: '场景',
     shortDesc: '一句话生活情境与故事联想',
     promptInstruction: '场景画面法：构造一个生动具体的微场景或故事画面，让单词读音/形义在画面中自然浮现',
   },
   {
     id: 'contrast',
     label: '形近对比',
+    shortLabel: '对比',
     shortDesc: '对照易混词或同根词加深区分',
     promptInstruction: '形近/同根对比法：挑 1~2 个常见同根词或易混淆形近词，一句话点出关键差异和记忆锚点',
   },
@@ -167,6 +173,47 @@ export function getAiProviderPreset(id: AiProviderId): AiProviderPreset {
 
 export function getAiStyleMeta(id: AiMnemonicStyle): AiMnemonicStyleMeta {
   return AI_MNEMONIC_STYLES.find((s) => s.id === id) ?? AI_MNEMONIC_STYLES[0];
+}
+
+/** 格式化卡片按钮上的紧凑风格文案 */
+export function formatAiStyleBadge(styles: AiMnemonicStyle[] = []): string {
+  const valid = styles.filter((s): s is AiMnemonicStyle => VALID_STYLE_IDS.has(s));
+  if (valid.length === 0) return 'AI 生成';
+  if (valid.length === 1) return `AI · ${getAiStyleMeta(valid[0]).shortLabel}`;
+  return `AI · ${valid.length}项`;
+}
+
+/** 格式化完整风格摘要（供 tooltip / 辅助文案使用） */
+export function formatAiStyleSummary(styles: AiMnemonicStyle[] = []): string {
+  const valid = styles.filter((s): s is AiMnemonicStyle => VALID_STYLE_IDS.has(s));
+  if (valid.length === 0) return '自动推荐';
+  return valid.map((id) => getAiStyleMeta(id).label).join(' + ');
+}
+
+/** 切换单条风格复选状态，统一执行最多 MAX_SELECTED_STYLES 限制 */
+export function toggleAiMnemonicStyle(
+  current: AiMnemonicStyle[],
+  styleId: AiMnemonicStyle
+): { next: AiMnemonicStyle[]; limitReached: boolean } {
+  if (!VALID_STYLE_IDS.has(styleId)) {
+    return { next: [...current], limitReached: false };
+  }
+  if (current.includes(styleId)) {
+    return {
+      next: current.filter((s) => s !== styleId),
+      limitReached: false,
+    };
+  }
+  if (current.length >= MAX_SELECTED_STYLES) {
+    return {
+      next: [...current],
+      limitReached: true,
+    };
+  }
+  return {
+    next: [...current, styleId],
+    limitReached: false,
+  };
 }
 
 export const DEFAULT_AI_CONFIG: AiMnemonicConfig = {
@@ -502,10 +549,13 @@ export function extractTextFromProviderResponse(
 
   if (protocol === 'gemini') {
     const candidates = Array.isArray(obj.candidates) ? obj.candidates : [];
-    const first = candidates[0] as { content?: { parts?: Array<{ text?: string }> } } | undefined;
+    const first = candidates[0] as
+      | { content?: { parts?: Array<{ text?: string; thought?: boolean }> } }
+      | undefined;
     const parts = first?.content?.parts;
     if (Array.isArray(parts)) {
       return parts
+        .filter((p) => !p?.thought)
         .map((p) => (typeof p?.text === 'string' ? p.text : ''))
         .join('')
         .trim();
@@ -526,16 +576,21 @@ export function extractTextFromProviderResponse(
 
   // OpenAI compatible
   const choices = Array.isArray(obj.choices) ? obj.choices : [];
-  const first = choices[0] as {
-    message?: { content?: string | Array<{ type?: string; text?: string }> };
-    text?: string;
-  } | undefined;
+  const first = choices[0] as
+    | {
+        message?: {
+          content?: string | Array<{ type?: string; text?: string }> | null;
+        };
+        text?: string;
+      }
+    | undefined;
   const msgContent = first?.message?.content;
   if (typeof msgContent === 'string') {
     return msgContent.trim();
   }
   if (Array.isArray(msgContent)) {
     return msgContent
+      .filter((part) => part?.type !== 'thinking' && part?.type !== 'reasoning')
       .map((part) => (typeof part?.text === 'string' ? part.text : ''))
       .join('')
       .trim();
@@ -544,6 +599,59 @@ export function extractTextFromProviderResponse(
     return first.text.trim();
   }
   return '';
+}
+
+function diagnoseEmptyProviderResponse(
+  protocol: AiProtocol,
+  data: unknown,
+  rawText: string
+): string {
+  if (data && typeof data === 'object') {
+    const obj = data as Record<string, unknown>;
+    if (obj.error) {
+      const detail = extractErrorDetail(data, rawText);
+      if (detail) {
+        return `模型接口返回错误：${detail.slice(0, 200)}`;
+      }
+    }
+
+    if (protocol === 'gemini') {
+      const candidates = Array.isArray(obj.candidates) ? obj.candidates : [];
+      const first = candidates[0] as { finishReason?: string } | undefined;
+      if (first?.finishReason === 'MAX_TOKENS') {
+        return '模型输出超过长度上限导致正文为空（思考型模型较易触发），请重试或切换快速模型';
+      }
+      if (first?.finishReason === 'SAFETY' || first?.finishReason === 'RECITATION') {
+        return '模型触发安全过滤导致返回为空，请重试或更换模型';
+      }
+    } else if (protocol === 'claude') {
+      if (obj.stop_reason === 'max_tokens') {
+        return '模型输出超过长度上限导致正文为空，请重试或切换快速模型';
+      }
+    } else {
+      const choices = Array.isArray(obj.choices) ? obj.choices : [];
+      const first = choices[0] as
+        | {
+            finish_reason?: string;
+            message?: { reasoning_content?: string; reasoning?: string };
+          }
+        | undefined;
+      const hasReasoning = Boolean(
+        (typeof first?.message?.reasoning_content === 'string' &&
+          first.message.reasoning_content.trim()) ||
+          (typeof first?.message?.reasoning === 'string' && first.message.reasoning.trim())
+      );
+      if (first?.finish_reason === 'length') {
+        return hasReasoning
+          ? '思考型模型的思考过程耗尽了输出上限，未返回正文，请重试或换用非思考/快速模型'
+          : '模型输出被长度截断导致正文为空，请重试或更换模型';
+      }
+      if (first?.finish_reason === 'content_filter') {
+        return '模型触发内容过滤导致返回为空，请重试或更换模型';
+      }
+    }
+  }
+  return '模型返回内容为空，请重试或更换模型';
 }
 
 function extractErrorDetail(data: unknown, rawText: string): string {
@@ -811,7 +919,9 @@ export async function generateAiMnemonics(
 
   const styles = options?.stylesOverride ?? config.styles;
   const { systemPrompt, userPrompt, expectedCount } = buildMnemonicPrompts(word, styles);
-  const maxTokens = expectedCount > 1 ? 360 : 180;
+  // 预留充足 token 上限，兼容思考型模型（DeepSeek-Reasoner / Qwen3 / GLM-4.5+ / Gemini 2.5+ 等）
+  // 避免思考过程耗尽 max_tokens 导致正文为空；普通模型受 prompt 字数约束会自动提前结束
+  const maxTokens = expectedCount > 1 ? 2048 : 1536;
   const req = buildProviderRequest(config, systemPrompt, userPrompt, maxTokens);
 
   const res = await sendAiProviderRequest(req, config.corsMode, {
@@ -826,7 +936,7 @@ export async function generateAiMnemonics(
   const rawContent = extractTextFromProviderResponse(config.protocol, res.data);
   const mnemonics = parseAiMnemonicResponse(rawContent, expectedCount);
   if (mnemonics.length === 0) {
-    throw new Error('模型返回内容为空，请重试或更换模型');
+    throw new Error(diagnoseEmptyProviderResponse(config.protocol, res.data, res.rawText));
   }
 
   return { mnemonics, via: res.via };
@@ -859,7 +969,7 @@ export async function testAiConnection(
     config,
     '你是连接测试助手，只回复 OK 两个字母。',
     '回复 OK',
-    16
+    256
   );
 
   const res = await sendAiProviderRequest(req, config.corsMode, {

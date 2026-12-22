@@ -7,10 +7,13 @@ import {
   buildProviderRequest,
   DEFAULT_AI_CONFIG,
   extractTextFromProviderResponse,
+  formatAiStyleBadge,
+  formatAiStyleSummary,
   generateAiMnemonics,
   normalizeAiConfig,
   parseAiMnemonicResponse,
   parseAvailableModelsResponse,
+  toggleAiMnemonicStyle,
 } from '../aiMnemonic';
 // @ts-expect-error 纯 ESM Cloudflare Worker 模块，在 Vitest 中直接单测其安全校验逻辑
 import { handleAiProxyRequest } from '../../../worker/ai-proxy.mjs';
@@ -108,7 +111,16 @@ describe('aiMnemonic prompt builder and response parser', () => {
     expect(geminiReq.headers['x-goog-api-key']).toBe('AIza-key');
     expect(
       extractTextFromProviderResponse('gemini', {
-        candidates: [{ content: { parts: [{ text: 'Gemini 助记' }] } }],
+        candidates: [
+          {
+            content: {
+              parts: [
+                { text: '先思考一下这个词怎么记...', thought: true },
+                { text: 'Gemini 助记' },
+              ],
+            },
+          },
+        ],
       })
     ).toBe('Gemini 助记');
 
@@ -180,6 +192,23 @@ describe('aiMnemonic prompt builder and response parser', () => {
     expect(normalized.styles).toEqual(['root', 'phonetic', 'scene']);
     expect(normalized.corsMode).toBe('auto');
   });
+
+  it('formats compact style badges, summaries, and enforces max-3 toggle cap', () => {
+    expect(formatAiStyleBadge([])).toBe('AI 生成');
+    expect(formatAiStyleBadge(['root'])).toBe('AI · 词根');
+    expect(formatAiStyleBadge(['phonetic', 'scene'])).toBe('AI · 2项');
+    expect(formatAiStyleSummary([])).toBe('自动推荐');
+    expect(formatAiStyleSummary(['root', 'contrast'])).toBe('词根词缀 + 形近对比');
+
+    const r1 = toggleAiMnemonicStyle([], 'root');
+    expect(r1).toEqual({ next: ['root'], limitReached: false });
+
+    const r2 = toggleAiMnemonicStyle(['root', 'phonetic', 'scene'], 'contrast');
+    expect(r2).toEqual({ next: ['root', 'phonetic', 'scene'], limitReached: true });
+
+    const r3 = toggleAiMnemonicStyle(['root', 'phonetic', 'scene'], 'phonetic');
+    expect(r3).toEqual({ next: ['root', 'scene'], limitReached: false });
+  });
 });
 
 describe('auto CORS fallback to /api/ai-proxy', () => {
@@ -216,6 +245,43 @@ describe('auto CORS fallback to /api/ai-proxy', () => {
     expect(res.mnemonics).toEqual(['谐音：瑞兹练→越练越有韧性']);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1][0]).toBe(AI_PROXY_ENDPOINT);
+    const firstBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body || '{}')) as {
+      max_tokens?: number;
+    };
+    expect(firstBody.max_tokens).toBeGreaterThanOrEqual(1536);
+  });
+
+  it('surfaces a clear diagnostic when a reasoning model exhausts max_tokens with empty content', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: 'length',
+              message: {
+                role: 'assistant',
+                content: '',
+                reasoning_content: '正在分析 discrepancy 的词根和联想...',
+              },
+            },
+          ],
+        }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const config: AiMnemonicConfig = {
+      ...DEFAULT_AI_CONFIG,
+      apiKey: 'sk-demo',
+      model: 'deepseek-reasoner',
+      corsMode: 'direct',
+    };
+
+    await expect(generateAiMnemonics(sampleWord, config)).rejects.toThrow('思考型模型');
   });
 });
 
