@@ -71,7 +71,12 @@ const EXTRA_QUEUE_STORAGE_KEY = 'ebbinghaus-extra-queue-v1';
 const MAX_UNDO_HISTORY = 20;
 
 function isValidExtraQueueMode(value: unknown): value is ExtraQueueMode {
-  return value === 'extra-new' || value === 'extra-due' || value === 'ahead';
+  return (
+    value === 'extra-new' ||
+    value === 'extra-due' ||
+    value === 'ahead' ||
+    value === 'lapsed'
+  );
 }
 
 function loadPersistedExtraQueue(): PersistedExtraQueue | null {
@@ -646,6 +651,36 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     [words, settings, studyDayStart, clearUndoHistory, clearTransientTransitions]
   );
 
+  const loadLapsedReviews = useCallback(
+    (targetWords: WordItem[], limit: number = 20): number => {
+      const unique: WordItem[] = [];
+      const seen = new Set<string>();
+      for (const w of targetWords) {
+        if (!w || w.deleted || seen.has(w.id)) continue;
+        seen.add(w.id);
+        unique.push(w);
+        if (unique.length >= Math.max(1, limit)) break;
+      }
+      if (unique.length === 0) {
+        return 0;
+      }
+      extraQueueModeRef.current = 'lapsed';
+      queueRef.current = unique;
+      savePersistedExtraQueue({
+        mode: 'lapsed',
+        bookId: settings.activeBookId,
+        studyDayStart,
+        items: unique.map((w) => ({ id: w.id, lastReviewedAt: w.lastReviewedAt })),
+      });
+      setQueue(unique);
+      setRevealed(false);
+      clearTransientTransitions();
+      clearUndoHistory();
+      return unique.length;
+    },
+    [settings.activeBookId, studyDayStart, clearUndoHistory, clearTransientTransitions]
+  );
+
   const refreshQueue = useCallback((options?: { force?: boolean }) => {
     void (async () => {
       const currentDayStart = getStudyDayStart();
@@ -774,16 +809,26 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       ? Math.min(100, Math.round((completedCount / totalSessionPlanned) * 100))
       : 100;
 
-  const nowForCount = Date.now();
-  const upcomingReviewCount = words.filter(
-    (w) =>
-      !w.deleted &&
-      w.status !== 'new' &&
-      !w.inSessionRetry &&
-      w.nextReviewAt > 0 &&
-      isWordInBook(w, settings.activeBookId) &&
-      !isWordDueForStudy(w, nowForCount)
-  ).length;
+  const upcomingReviewCount = useMemo(() => {
+    const nowForCount = Date.now();
+    return words.filter(
+      (w) =>
+        !w.deleted &&
+        w.status !== 'new' &&
+        !w.inSessionRetry &&
+        w.nextReviewAt > 0 &&
+        isWordInBook(w, settings.activeBookId) &&
+        !isWordDueForStudy(w, nowForCount)
+    ).length;
+  }, [words, settings.activeBookId, studyDayStart]);
+
+  const remainingNewAvailable = useMemo(
+    () =>
+      words.filter(
+        (w) => !w.deleted && w.status === 'new' && isWordInBook(w, settings.activeBookId)
+      ).length,
+    [words, settings.activeBookId]
+  );
 
   const upcomingDeck = useMemo(() => queue.slice(0, 4), [queue]);
   const lastUndoAction: UndoPreview | null = useMemo(() => {
@@ -791,40 +836,76 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     return top ? { word: top.prevWord.word, rating: top.rating } : null;
   }, [undoStack]);
 
-  return {
-    loading: !initialized,
-    currentWord,
-    upcomingDeck,
-    queueLength: queue.length,
-    revealed,
-    exitDirection,
-    lastExitTransition,
-    canUndo: undoStack.length > 0,
-    lastUndoAction,
-    lastUndoEventId,
-    completedCount,
-    totalSessionPlanned,
-    progressPercent,
-    backlogCount: queueMeta.backlogCount,
-    newWordsPausedByBacklog: queueMeta.newWordsPausedByBacklog,
-    dailyNewCap: queueMeta.dailyNewCap,
-    newWordsCappedForRamp: queueMeta.newWordsCappedForRamp,
-    remainingNewAvailable: words.filter(
-      (w) => !w.deleted && w.status === 'new' && isWordInBook(w, settings.activeBookId)
-    ).length,
-    upcomingReviewCount,
-    handleReveal,
-    handleRate,
-    handleUndo,
-    consumeExitTransition,
-    consumeUndoEvent,
-    clearTransientTransitions,
-    handleSelectMnemonicIndex,
-    handleAppendMnemonic,
-    handleEditMnemonicAt,
-    loadMoreNewWords,
-    loadMoreDueReviews,
-    loadAheadReviews,
-    refreshQueue,
-  };
+  return useMemo(
+    () => ({
+      loading: !initialized,
+      currentWord,
+      upcomingDeck,
+      queueLength: queue.length,
+      revealed,
+      exitDirection,
+      lastExitTransition,
+      canUndo: undoStack.length > 0,
+      lastUndoAction,
+      lastUndoEventId,
+      completedCount,
+      totalSessionPlanned,
+      progressPercent,
+      backlogCount: queueMeta.backlogCount,
+      newWordsPausedByBacklog: queueMeta.newWordsPausedByBacklog,
+      dailyNewCap: queueMeta.dailyNewCap,
+      newWordsCappedForRamp: queueMeta.newWordsCappedForRamp,
+      remainingNewAvailable,
+      upcomingReviewCount,
+      handleReveal,
+      handleRate,
+      handleUndo,
+      consumeExitTransition,
+      consumeUndoEvent,
+      clearTransientTransitions,
+      handleSelectMnemonicIndex,
+      handleAppendMnemonic,
+      handleEditMnemonicAt,
+      loadMoreNewWords,
+      loadMoreDueReviews,
+      loadAheadReviews,
+      loadLapsedReviews,
+      refreshQueue,
+    }),
+    [
+      initialized,
+      currentWord,
+      upcomingDeck,
+      queue.length,
+      revealed,
+      exitDirection,
+      lastExitTransition,
+      undoStack.length,
+      lastUndoAction,
+      lastUndoEventId,
+      completedCount,
+      totalSessionPlanned,
+      progressPercent,
+      queueMeta.backlogCount,
+      queueMeta.newWordsPausedByBacklog,
+      queueMeta.dailyNewCap,
+      queueMeta.newWordsCappedForRamp,
+      remainingNewAvailable,
+      upcomingReviewCount,
+      handleReveal,
+      handleRate,
+      handleUndo,
+      consumeExitTransition,
+      consumeUndoEvent,
+      clearTransientTransitions,
+      handleSelectMnemonicIndex,
+      handleAppendMnemonic,
+      handleEditMnemonicAt,
+      loadMoreNewWords,
+      loadMoreDueReviews,
+      loadAheadReviews,
+      loadLapsedReviews,
+      refreshQueue,
+    ]
+  );
 }

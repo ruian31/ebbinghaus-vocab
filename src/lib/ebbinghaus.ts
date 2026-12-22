@@ -426,7 +426,7 @@ export interface BuildTodayQueueOptions {
   extraNewCount?: number;
 }
 
-export type ExtraQueueMode = 'extra-new' | 'extra-due' | 'ahead';
+export type ExtraQueueMode = 'extra-new' | 'extra-due' | 'ahead' | 'lapsed';
 
 export interface QueueWordRef {
   id: string;
@@ -621,7 +621,7 @@ export function reconcileActiveExtraQueue(
       continue;
     }
 
-    // ahead：仅当该词未被其他设备更近一次复习推进时继续保留在本轮提前复习队列中
+    // ahead / lapsed：仅当该词未被其他设备更近一次复习推进时继续保留在本轮专项队列中
     if (
       fresh.inSessionRetry ||
       fresh.lastReviewedAt === item.lastReviewedAt ||

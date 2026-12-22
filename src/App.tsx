@@ -9,7 +9,9 @@ import {
   setNativeHapticsEnabled,
   subscribeNativeBackButton,
 } from './lib/native';
-import type { TabKey, UserSettings } from './types/vocab';
+import type { TabKey, UserSettings, WordItem } from './types/vocab';
+import type { DailyReviewFilter } from './lib/dailyReview';
+import type { LapsedTier } from './lib/lapsedWords';
 import { useGlassReady, waitForGlassReady } from './hooks/useGlassReady';
 import { useSettings } from './hooks/useSettings';
 import { useIsMobile } from './hooks/useIsMobile';
@@ -27,8 +29,9 @@ import {
   type GlassModeTransitionState,
 } from './components/ui/GlassModeTransitionOverlay';
 import { BookSelectorModal } from './components/vocab/BookSelectorModal';
+import { DailyReviewModal } from './components/study/DailyReviewModal';
 import { StudyPage } from './pages/StudyPage';
-import { VocabPage } from './pages/VocabPage';
+import { VocabPage, type VocabLapsedPreset } from './pages/VocabPage';
 import { StatsPage } from './pages/StatsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
@@ -145,6 +148,23 @@ export function App() {
     navigateToSettingsSection,
   } = useRouteState();
   const [showBookModal, setShowBookModal] = useState(false);
+  const handleOpenBookSelector = useCallback(() => {
+    setShowBookModal(true);
+  }, []);
+  const [dailyReviewState, setDailyReviewState] = useState<{
+    open: boolean;
+    dateKey?: string;
+    initialFilter?: DailyReviewFilter;
+  }>({ open: false });
+  const openDailyReview = useCallback((dateKey?: string, initialFilter?: DailyReviewFilter) => {
+    setDailyReviewState({ open: true, dateKey, initialFilter });
+  }, []);
+  const handleOpenTodayReview = useCallback(() => {
+    setDailyReviewState({ open: true });
+  }, []);
+  const closeDailyReview = useCallback(() => {
+    setDailyReviewState({ open: false });
+  }, []);
   const { settings, loaded: settingsLoaded, updateSettings } = useSettings();
   const isMobile = useIsMobile();
   const appFrameRef = useRef<HTMLDivElement | null>(null);
@@ -269,6 +289,30 @@ export function App() {
     onSynced: session.refreshQueue,
   });
 
+  const [vocabLapsedPreset, setVocabLapsedPreset] = useState<VocabLapsedPreset | null>(null);
+  const handleOpenLapsedVocab = useCallback(
+    (categories: LapsedTier[] = []) => {
+      setVocabLapsedPreset({ categories, nonce: Date.now() });
+      navigateToTab('vocab');
+    },
+    [navigateToTab]
+  );
+  const handleConsumeLapsedPreset = useCallback(() => {
+    setVocabLapsedPreset(null);
+  }, []);
+
+  const handleStartLapsedPractice = useCallback(
+    (targetWords: WordItem[]) => {
+      const loaded = session.loadLapsedReviews(targetWords, 20);
+      if (loaded <= 0) return;
+      navigateToTab('study');
+      if (settingsRef.current.liquidGlass) {
+        toast.success(`已载入 ${loaded} 个易忘词，开始专项巩固`);
+      }
+    },
+    [session.loadLapsedReviews, navigateToTab]
+  );
+
   const handleToggleTheme = () => {
     const next = settings.theme === 'dark' ? 'light' : 'dark';
     void updateSettings({ theme: next });
@@ -293,6 +337,7 @@ export function App() {
     enabled: appDataReady,
     onOpenStudy: () => {
       setShowBookModal(false);
+      setDailyReviewState({ open: false });
       navigateToTab('study');
     },
   });
@@ -300,6 +345,10 @@ export function App() {
   // Android 硬件/手势返回键分层拦截：弹窗 -> 设置二级项 -> 其他 Tab -> 首页 2 秒内双击退出
   useEffect(() => {
     return subscribeNativeBackButton(() => {
+      if (dailyReviewState.open) {
+        setDailyReviewState({ open: false });
+        return;
+      }
       if (showBookModal) {
         setShowBookModal(false);
         return;
@@ -333,6 +382,7 @@ export function App() {
       }
     });
   }, [
+    dailyReviewState.open,
     showBookModal,
     activeTab,
     settingsSection,
@@ -393,8 +443,9 @@ export function App() {
                     onUpdateSettings={handleUpdateSettings}
                     session={session}
                     activeBookName={dict.activeBook.name}
-                    onOpenBookSelector={() => setShowBookModal(true)}
-                    isActive={activeTab === 'study' && !showBookModal}
+                    onOpenBookSelector={handleOpenBookSelector}
+                    onOpenDailyReview={handleOpenTodayReview}
+                    isActive={activeTab === 'study'}
                   />
                 )}
                 {activeTab === 'vocab' && (
@@ -402,10 +453,20 @@ export function App() {
                     accent={settings.accent}
                     activeBookId={settings.activeBookId}
                     activeBookName={dict.activeBook.name}
-                    onOpenBookSelector={() => setShowBookModal(true)}
+                    lapsedPreset={vocabLapsedPreset}
+                    onConsumeLapsedPreset={handleConsumeLapsedPreset}
+                    onOpenBookSelector={handleOpenBookSelector}
+                    onStartLapsedPractice={handleStartLapsedPractice}
                   />
                 )}
-                {activeTab === 'stats' && <StatsPage settings={settings} />}
+                {activeTab === 'stats' && (
+                  <StatsPage
+                    settings={settings}
+                    onOpenDailyReview={openDailyReview}
+                    onOpenLapsedVocab={handleOpenLapsedVocab}
+                    onStartLapsedPractice={handleStartLapsedPractice}
+                  />
+                )}
                 {activeTab === 'settings' && (
                   <SettingsPage
                     settings={settings}
@@ -439,6 +500,16 @@ export function App() {
               </AnimatePresence>
             </AppShell>
           </AppReadyFrame>
+          <AnimatePresence>
+            {dailyReviewState.open && (
+              <DailyReviewModal
+                dateKey={dailyReviewState.dateKey}
+                initialFilter={dailyReviewState.initialFilter}
+                accent={settings.accent}
+                onClose={closeDailyReview}
+              />
+            )}
+          </AnimatePresence>
           {settings.liquidGlass && (
             <GlassToaster
               key={`toaster-${glassModeKey}-${isMobile ? 'mobile' : 'desktop'}`}

@@ -1,19 +1,30 @@
 import { useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Brain, CheckCircle2, Flame, Layers } from 'lucide-react';
+import { Brain, CheckCircle2, ChevronRight, Flame, Layers } from 'lucide-react';
 import { GlassCard } from '@/components/liquid-glass';
 import type { ReviewLog, UserSettings, WordItem } from '../types/vocab';
+import type { DailyReviewFilter } from '../lib/dailyReview';
+import type { LapsedTier } from '../lib/lapsedWords';
 import { db } from '../lib/db';
 import { computeStats } from '../lib/stats';
 import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
 import { ForgettingCurveChart } from '../components/stats/ForgettingCurveChart';
 import { ForecastAndHeatmap } from '../components/stats/ForecastAndHeatmap';
+import { LapsedWordsOverviewCard } from '../components/stats/LapsedWordsOverviewCard';
 
 interface StatsPageProps {
   settings: UserSettings;
+  onOpenDailyReview: (dateKey?: string, initialFilter?: DailyReviewFilter) => void;
+  onOpenLapsedVocab: (categories: LapsedTier[]) => void;
+  onStartLapsedPractice: (words: WordItem[]) => void;
 }
 
-export function StatsPage({ settings }: StatsPageProps) {
+export function StatsPage({
+  settings,
+  onOpenDailyReview,
+  onOpenLapsedVocab,
+  onStartLapsedPractice,
+}: StatsPageProps) {
   const glass = useLiquidGlassEnabled();
   const words = useLiveQuery(() => db.words.toArray(), [], [] as WordItem[]);
   const logs = useLiveQuery(() => db.reviewLogs.toArray(), [], [] as ReviewLog[]);
@@ -37,6 +48,8 @@ export function StatsPage({ settings }: StatsPageProps) {
       sub: `今日已复习 ${summary.todayReviews} 次`,
       icon: Flame,
       color: 'text-amber-600 dark:text-amber-400 bg-amber-500/10',
+      onClick: () => onOpenDailyReview(),
+      actionHint: '查看今日复盘',
     },
     {
       label: '已掌握词数',
@@ -75,9 +88,40 @@ export function StatsPage({ settings }: StatsPageProps) {
               <div className="mt-2 text-[22px] font-bold tracking-tight text-[var(--text-primary)]">
                 {m.value}
               </div>
-              <div className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">{m.sub}</div>
+              <div className="mt-0.5 flex items-center justify-between gap-1 text-[11.5px] text-[var(--text-muted)]">
+                <span className="truncate">{m.sub}</span>
+                {m.actionHint && (
+                  <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-[var(--accent)]">
+                    <span>复盘</span>
+                    <ChevronRight className="h-3 w-3" />
+                  </span>
+                )}
+              </div>
             </>
           );
+          if (m.onClick) {
+            return (
+              <button
+                key={m.label}
+                type="button"
+                onClick={m.onClick}
+                title={m.actionHint}
+                className={`text-left transition-transform active:scale-[0.985] cursor-pointer ${
+                  glass
+                    ? 'block w-full'
+                    : 'rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--card-shadow)] hover:border-[var(--accent)]/50 transition-colors'
+                }`}
+              >
+                {glass ? (
+                  <GlassCard tint={0.8} blur={6} className="rounded-[20px] p-4">
+                    {cardBody}
+                  </GlassCard>
+                ) : (
+                  cardBody
+                )}
+              </button>
+            );
+          }
           return (
             <div
               key={m.label}
@@ -103,7 +147,16 @@ export function StatsPage({ settings }: StatsPageProps) {
 
       <ForecastAndHeatmap
         forecast7Days={summary.forecast7Days}
-        heatmapCells={summary.heatmapCells}
+        logs={logs}
+        onSelectHeatmapDate={onOpenDailyReview}
+      />
+
+      <LapsedWordsOverviewCard
+        words={words}
+        logs={logs}
+        accent={settings.accent}
+        onOpenVocabLapsed={onOpenLapsedVocab}
+        onStartPractice={onStartLapsedPractice}
       />
     </div>
   );
