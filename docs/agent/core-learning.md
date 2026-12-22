@@ -12,8 +12,10 @@
 - `src/hooks/useStudySession.ts`：背词主状态机（队列、评分动画上下文、加练持久化、撤销栈）
 - `src/lib/mnemonics.ts`：多候选助记的合并、切换、追加与编辑
 - `src/lib/stats.ts`：未来复习预测、热力图与记忆保持率聚合
+- `src/lib/dailyReview.ts`：按学习日聚合背词清单、新学/复习/忘过归类与筛选
+- `src/lib/lapsedWords.ts`：易忘词汇总、时间窗筛选、综合顽固度排序与相对时间格式化
 - `src/lib/importParser.ts`：外部文本/CSV/JSON 单词批量导入解析
-- `src/lib/__tests__/`：`ebbinghaus.test.ts`、`mnemonics.test.ts`、`stats.test.ts`
+- `src/lib/__tests__/`：`ebbinghaus.test.ts`、`mnemonics.test.ts`、`stats.test.ts`、`dailyReview.test.ts`、`lapsedWords.test.ts`
 
 ---
 
@@ -52,7 +54,7 @@
 
 ## 学习会话与撤销机制（`src/hooks/useStudySession.ts`）
 
-- 支持三种加练模式（`ExtraQueueMode`）：`'extra-new' | 'extra-due' | 'ahead'`，队列快照持久化在 `localStorage['ebbinghaus-extra-queue-v1']`，跨天或切书时由 `restorePersistedExtraQueue` / `reconcileActiveExtraQueue` 校验清理。
+- 支持四种加练模式（`ExtraQueueMode`）：`'extra-new' | 'extra-due' | 'ahead' | 'lapsed'`，队列快照持久化在 `localStorage['ebbinghaus-extra-queue-v1']`，跨天或切书时由 `restorePersistedExtraQueue` / `reconcileActiveExtraQueue` 校验清理。
 - **撤销栈**：最多保留 `MAX_UNDO_HISTORY = 20` 步；撤销时会恢复单词快照，并把对应 `ReviewLog` 标记为墓碑（`deleted: true`）而非直接物理抹掉，防止云同步把误评日志拉回。
 - **跨词书共享进度**：同一单词在不同词书间通过 `WordItem.bookIds` 关联，修改词书过滤或删除词书时不要误删仍在其他词书中的单词进度。
 
@@ -61,5 +63,5 @@
 ## 改动自检
 
 ```bash
-npx vitest run src/lib/__tests__/ebbinghaus.test.ts src/lib/__tests__/mnemonics.test.ts src/lib/__tests__/stats.test.ts
+npx vitest run src/lib/__tests__/ebbinghaus.test.ts src/lib/__tests__/mnemonics.test.ts src/lib/__tests__/stats.test.ts src/lib/__tests__/dailyReview.test.ts src/lib/__tests__/lapsedWords.test.ts
 ```
