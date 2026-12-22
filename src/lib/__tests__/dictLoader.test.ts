@@ -110,7 +110,8 @@ describe('dictLoader hybrid catalog merging', () => {
     expect(cet4?.count).toBe(1050);
   });
 
-  it('normalizes explicit remote dict base url cleanly', () => {
+  it('normalizes explicit remote dict base url cleanly and skips remote fetch by default on web', () => {
+    expect(resolveRemoteDictBaseUrl()).toBe('');
     expect(resolveRemoteDictBaseUrl('https://app.ebbinghaus-vocab.workers.dev///')).toBe(
       'https://app.ebbinghaus-vocab.workers.dev'
     );

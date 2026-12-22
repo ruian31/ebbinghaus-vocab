@@ -38,23 +38,29 @@ const MATERIALIZED_BOOKS_KEY = 'materialized_books_v1';
 
 let catalogCache: DictBookMeta[] | null = null;
 let bundledCatalogCache: DictBookMeta[] | null = null;
+let bundledCatalogInFlight: Promise<DictBookMeta[]> | null = null;
 const previewCache = new Map<string, PreviewWordEntry[]>();
 const backfilledBooks = new Set<string>();
 const installingBooks = new Map<string, Promise<{ added: number; linked: number }>>();
 let remoteRefreshInFlight: Promise<MergedCatalogResult | null> | null = null;
 
 function getEnvRemoteDictBaseUrl(): string {
+  // 云端词库热更仅用于原生 App（离线内置包对齐线上最新词库）；
+  // Web 端（含本地开发与线上 PWA）直接同源读取 /dicts/*，避免多余跨域请求与 CORS 报错。
+  if (!Capacitor.isNativePlatform()) {
+    return '';
+  }
   const envMeta =
     typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : undefined;
   const raw = (envMeta?.VITE_DICT_REMOTE_BASE_URL ?? '').trim();
   if (raw) return raw.replace(/\/+$/, '');
-  return Capacitor.isNativePlatform() ? DEFAULT_REMOTE_DICT_ORIGIN : '';
+  return DEFAULT_REMOTE_DICT_ORIGIN;
 }
 
 /**
  * 解析词库云端热更源地址：
- * - 原生 App 端默认指向已部署的 Cloudflare Workers 域名
- * - Web 端若当前页面本身就运行在该同源域名下，则无需重复跨域拉取（返回空串）
+ * - 原生 App 端优先读取 VITE_DICT_REMOTE_BASE_URL，未配置时默认指向已部署的 Cloudflare Workers 域名
+ * - Web 端默认返回空串（直接读同源 /dicts/*），仅在显式传入 overrideBaseUrl 且非同源时返回远端地址
  */
 export function resolveRemoteDictBaseUrl(overrideBaseUrl?: string): string {
   const raw = (overrideBaseUrl ?? getEnvRemoteDictBaseUrl()).trim().replace(/\/+$/, '');
@@ -208,15 +214,24 @@ async function fetchJsonAdaptive<T>(url: string, timeoutMs: number): Promise<T> 
 
 async function fetchBundledCatalog(): Promise<DictBookMeta[]> {
   if (bundledCatalogCache) return bundledCatalogCache;
-  try {
-    const res = await fetch('/dicts/index.json');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const parsed = (await res.json()) as unknown;
-    bundledCatalogCache = Array.isArray(parsed) ? parsed.filter(isValidBookMeta) : [];
-    return bundledCatalogCache;
-  } catch {
-    return [];
-  }
+  if (bundledCatalogInFlight) return bundledCatalogInFlight;
+
+  const task = (async () => {
+    try {
+      const res = await fetch('/dicts/index.json');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const parsed = (await res.json()) as unknown;
+      bundledCatalogCache = Array.isArray(parsed) ? parsed.filter(isValidBookMeta) : [];
+      return bundledCatalogCache;
+    } catch {
+      return [];
+    } finally {
+      bundledCatalogInFlight = null;
+    }
+  })();
+
+  bundledCatalogInFlight = task;
+  return task;
 }
 
 async function loadCachedRemoteCatalog(): Promise<DictBookMeta[]> {
@@ -463,6 +478,7 @@ export async function refreshRemoteDictCatalog(options?: {
 export function resetDictLoaderCachesForTest(): void {
   catalogCache = null;
   bundledCatalogCache = null;
+  bundledCatalogInFlight = null;
   previewCache.clear();
   backfilledBooks.clear();
   remoteRefreshInFlight = null;

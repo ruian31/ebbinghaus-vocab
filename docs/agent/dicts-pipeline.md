@@ -51,8 +51,8 @@ npm run dicts:stamp
 ## 原生 App 词库热更机制（`src/lib/dictLoader.ts`）
 
 - **权威源解析（`resolveRemoteDictBaseUrl`）**：
-  - 优先读取 `VITE_DICT_REMOTE_BASE_URL`；原生 App 未配置时默认指向 `https://app.ebbinghaus-vocab.workers.dev`。
-  - Web 端若当前页面已运行在同一 `origin`，返回空串跳过重复跨域请求。
+  - 仅原生 App 端默认启用：优先读取 `VITE_DICT_REMOTE_BASE_URL`，未配置时默认指向 `https://app.ebbinghaus-vocab.workers.dev`。
+  - Web 端默认返回空串，直接同源读取 `/dicts/*`，避免本地开发或自定义域名触发多余的跨域请求。
 - **目录合并（`mergeDictCatalogs`）**：
   - 将 APK 内置 `index.json` 与远端 `index.json` 比对：远端新增词书标记 `remoteOnly: true`；版本或词数变更标记 `hasRemoteUpdate: true`。
   - 原生端通过 `CapacitorHttp` 拉取，避免 WebView 跨域/混合内容限制；网络异常时静默回退内置词库或 `dictCache`。
