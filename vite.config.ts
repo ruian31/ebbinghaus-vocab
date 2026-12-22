@@ -1,8 +1,63 @@
 import { fileURLToPath, URL } from 'node:url';
-import { defineConfig } from 'vite';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+// @ts-expect-error worker/ai-proxy.mjs 为 Cloudflare Worker 与 Vite 共用的纯 ESM 模块
+import { handleAiProxyRequest } from './worker/ai-proxy.mjs';
+
+function aiProxyDevPlugin(): Plugin {
+  const attachMiddleware = (
+    middlewares: {
+      use: (
+        route: string,
+        handler: (req: IncomingMessage, res: ServerResponse, next: () => void) => void
+      ) => void;
+    }
+  ) => {
+    middlewares.use('/api/ai-proxy', (req, res) => {
+      void (async () => {
+        try {
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) {
+            chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+          }
+          const rawBody = Buffer.concat(chunks).toString('utf8');
+          const webReq = new Request('http://localhost/api/ai-proxy', {
+            method: req.method || 'POST',
+            headers: {
+              'Content-Type': String(req.headers['content-type'] || 'application/json'),
+            },
+            body: req.method === 'POST' ? rawBody : undefined,
+          });
+          const webRes: Response = await handleAiProxyRequest(webReq, {
+            allowLocalhost: true,
+          });
+          res.statusCode = webRes.status;
+          webRes.headers.forEach((value, key) => {
+            res.setHeader(key, value);
+          });
+          res.end(await webRes.text());
+        } catch {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ error: { message: '本地代理服务异常' } }));
+        }
+      })();
+    });
+  };
+
+  return {
+    name: 'ebbinghaus-ai-proxy',
+    configureServer(server) {
+      attachMiddleware(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      attachMiddleware(server.middlewares);
+    },
+  };
+}
 
 export default defineConfig({
   server: {
@@ -19,6 +74,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    aiProxyDevPlugin(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -29,6 +85,7 @@ export default defineConfig({
       workbox: {
         // 仅预缓存应用壳层，不把几十本词书一次性打包进首屏预缓存
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/dicts/'),

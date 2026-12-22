@@ -1,0 +1,77 @@
+import { cp, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  cleanBuildOutputDir,
+  getWorkerBundleDir,
+  writeAssets,
+  writeRootConfig,
+  writeWorkerConfig,
+} from '@cloudflare/build-output-utils';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..');
+const distDir = path.join(rootDir, 'dist');
+const workerSource = path.join(rootDir, 'worker', 'ai-proxy.mjs');
+
+async function buildCloudflareOutput() {
+  await cleanBuildOutputDir(rootDir);
+
+  await writeRootConfig({
+    root: rootDir,
+    buildContext: {
+      mode: 'production',
+      isPreview: false,
+    },
+    producer: {
+      name: 'ebbinghaus-vocab-cf-builder',
+      version: '1.0.0',
+    },
+  });
+
+  const bundleDir = getWorkerBundleDir(rootDir);
+  await mkdir(bundleDir, { recursive: true });
+  await cp(workerSource, path.join(bundleDir, 'index.mjs'));
+
+  await writeAssets({
+    root: rootDir,
+    sourceDirectory: distDir,
+  });
+
+  await writeWorkerConfig({
+    root: rootDir,
+    config: {
+      name: 'app',
+      compatibilityDate: '2026-12-15',
+      env: {
+        ASSETS: {
+          type: 'assets',
+        },
+      },
+      assets: {
+        notFoundHandling: 'single-page-application',
+        runWorkerFirst: ['/api/*'],
+      },
+      observability: {
+        enabled: true,
+        traces: {
+          enabled: true,
+        },
+      },
+    },
+    manifest: {
+      type: 'complete',
+      mainModule: 'index.mjs',
+      modules: {
+        'index.mjs': { type: 'esm' },
+      },
+    },
+  });
+
+  console.log('[build-cf-worker] Generated .cloudflare/output/v1/ with SPA assets + /api/ai-proxy Worker');
+}
+
+buildCloudflareOutput().catch((err) => {
+  console.error('[build-cf-worker] Failed:', err);
+  process.exit(1);
+});
