@@ -13,6 +13,7 @@ import {
 import { toast } from '@/components/liquid-glass/glass-toast';
 import type { UserSettings } from '../../types/vocab';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { SPRING_MODAL } from '../../lib/motion';
 import {
   isNativeApp,
@@ -46,6 +47,8 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
   const [testing, setTesting] = useState(false);
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+
+  useBackInterceptor(pickerOpen, () => setPickerOpen(false));
 
   const reminderEnabled = settings.reminderEnabled ?? false;
   const savedDailyTime = settings.reminderDailyTime || '20:30';

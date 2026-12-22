@@ -18,6 +18,7 @@ import { STARTER_BOOK_ID } from '../../lib/dictLoader';
 import { SPRING_MODAL, SPRING_SNAPPY } from '../../lib/motion';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { BookPreviewView } from './BookPreviewView';
 
@@ -63,6 +64,9 @@ export function BookSelectorModal({
   const listRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
+
+  useBackInterceptor(true, onClose);
+  useBackInterceptor(Boolean(previewBook), () => setPreviewBook(null));
 
   const categories = useMemo(() => {
     const uniq = Array.from(new Set(catalog.map((b) => b.category)));

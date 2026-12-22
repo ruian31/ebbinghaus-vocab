@@ -20,6 +20,7 @@ import { speakWord } from '../../lib/speech';
 import { SPRING_FLUID, SPRING_MODAL, SPRING_SNAPPY } from '../../lib/motion';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 
 interface DailyReviewModalProps {
@@ -101,6 +102,8 @@ export function DailyReviewModal({
 }: DailyReviewModalProps) {
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
+
+  useBackInterceptor(true, onClose);
   // 移动端禁用大尺寸 WebGL2 GlassCard 与 backdrop-blur 动画重绘，锁死纯 GPU transform 120fps
   const useWebGLSheet = glass && !isMobile;
 

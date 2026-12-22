@@ -24,6 +24,7 @@ import {
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
 import { SPRING_MODAL } from '../../lib/motion';
 import { useGlassReady } from '../../hooks/useGlassReady';
+import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { useAiMnemonicGenerator } from '../../hooks/useAiMnemonicGenerator';
 
@@ -66,6 +67,8 @@ export function MnemonicPickerModal({
   }, [configStylesKey]);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const glassReady = useGlassReady(dialogRef);
+
+  useBackInterceptor(true, onClose);
 
   const appendBatch = async (wordId: string, texts: string[]) => {
     if (onAppendMnemonics) {

@@ -5,6 +5,7 @@ import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { generateSyncPassphrase, MIN_SYNC_KEY_LENGTH } from '../../lib/sync';
 import { SPRING_SNAPPY } from '../../lib/motion';
 import { useGlassReady } from '../../hooks/useGlassReady';
+import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { SecretInput } from '../ui/Controls';
 
@@ -28,6 +29,8 @@ export function PassphraseSyncModal({
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const glassReady = useGlassReady(dialogRef);
+
+  useBackInterceptor(true, onClose);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

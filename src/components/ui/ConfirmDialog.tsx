@@ -10,6 +10,7 @@ import {
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
 import { SPRING_MODAL } from '../../lib/motion';
+import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 
 interface ConfirmDialogProps {
@@ -31,6 +32,8 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps) {
   const glass = useLiquidGlassEnabled();
+
+  useBackInterceptor(true, onCancel);
 
   if (!glass) {
     return (

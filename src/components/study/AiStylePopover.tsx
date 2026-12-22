@@ -10,6 +10,7 @@ import {
   toggleAiMnemonicStyle,
 } from '../../lib/aiMnemonic';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 
 interface AiStylePopoverProps {
   open: boolean;
@@ -44,6 +45,8 @@ export function AiStylePopover({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [pos, setPos] = useState<PopoverPos | null>(null);
   const [limitHint, setLimitHint] = useState(false);
+
+  useBackInterceptor(open, onClose);
 
   useEffect(() => {
     if (!open) {

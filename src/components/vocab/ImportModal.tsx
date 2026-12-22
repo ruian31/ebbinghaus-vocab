@@ -7,6 +7,7 @@ import type { WordItem } from '../../types/vocab';
 import { SPRING_MODAL } from '../../lib/motion';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 
 interface ImportModalProps {
@@ -27,6 +28,8 @@ export function ImportModal({ onClose, onImport }: ImportModalProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
+
+  useBackInterceptor(true, onClose);
 
   const previewItems = useMemo(() => parseBatchWords(deferredText), [deferredText]);
 

@@ -6,6 +6,7 @@ import type { WordItem } from '../../types/vocab';
 import { SPRING_MODAL } from '../../lib/motion';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 
 interface WordFormModalProps {
@@ -38,6 +39,8 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
   const [saving, setSaving] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
+
+  useBackInterceptor(true, onClose);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
