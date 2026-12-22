@@ -327,6 +327,10 @@ export function App() {
     navigateToSettingsSection('sync');
   };
 
+  const handleOpenAiSettings = useCallback(() => {
+    navigateToSettingsSection('ai');
+  }, [navigateToSettingsSection]);
+
   const handleSyncClick = () => {
     if (!sync.isConfigured) {
       handleOpenSyncSettings();
@@ -450,6 +454,7 @@ export function App() {
                     activeBookName={dict.activeBook.name}
                     onOpenBookSelector={handleOpenBookSelector}
                     onOpenDailyReview={handleOpenTodayReview}
+                    onOpenAiSettings={handleOpenAiSettings}
                     isActive={activeTab === 'study'}
                   />
                 )}

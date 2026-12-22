@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Cloud, Code2, Download, HardDrive, Keyboard, Palette, RotateCcw, Sliders, Upload } from 'lucide-react';
+import { Cloud, Code2, Download, HardDrive, Keyboard, Palette, RotateCcw, Sliders, Sparkles, Upload } from 'lucide-react';
 import { GlassButton, GlassSlideToConfirm, GlassTabs } from '@/components/liquid-glass';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import type { SettingsSection, SyncPayload, UserSettings } from '../types/vocab';
@@ -17,6 +17,7 @@ import { PlanSettingsCard } from '../components/settings/PlanSettingsCard';
 import { AppearanceSettingsCard } from '../components/settings/AppearanceSettingsCard';
 import { AppExperienceCard } from '../components/settings/AppExperienceCard';
 import { ShortcutSettingsCard } from '../components/settings/ShortcutSettingsCard';
+import { AiSettingsCard } from '../components/settings/AiSettingsCard';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 
 export type { SettingsSection };
@@ -43,6 +44,7 @@ const ALL_SECTION_TABS: Array<{
 }> = [
   { id: 'plan', label: '学习计划', mobileLabel: '学习', icon: Sliders },
   { id: 'appearance', label: '外观手感', mobileLabel: '外观', icon: Palette },
+  { id: 'ai', label: 'AI 助记', mobileLabel: 'AI', icon: Sparkles },
   { id: 'shortcuts', label: '快捷键', mobileLabel: '快捷键', icon: Keyboard, desktopOnly: true },
   { id: 'sync', label: '同步数据', mobileLabel: '同步', icon: Cloud },
 ];
@@ -251,6 +253,20 @@ export function SettingsPage({
               settings={settings}
               pendingLiquidGlass={pendingLiquidGlass}
               onUpdate={onUpdateSettings}
+            />
+          </div>
+        )}
+
+        {isSectionMounted('ai') && (
+          <div className={activeSection === 'ai' ? 'settings-tab-panel space-y-4' : 'hidden'}>
+            <AiSettingsCard
+              settings={settings}
+              auth={auth}
+              syncStatus={syncStatus}
+              onUpdate={onUpdateSettings}
+              onTriggerSync={onTriggerSync}
+              onOpenSyncSection={() => handleSelectSection('sync')}
+              onNotice={flashNotice}
             />
           </div>
         )}

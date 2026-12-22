@@ -29,6 +29,7 @@ interface StudyPageProps {
   activeBookName: string;
   onOpenBookSelector: () => void;
   onOpenDailyReview: () => void;
+  onOpenAiSettings?: () => void;
   isActive: boolean;
 }
 
@@ -39,6 +40,7 @@ export const StudyPage = memo(function StudyPage({
   activeBookName,
   onOpenBookSelector,
   onOpenDailyReview,
+  onOpenAiSettings,
   isActive,
 }: StudyPageProps) {
   const {
@@ -64,6 +66,7 @@ export const StudyPage = memo(function StudyPage({
     consumeUndoEvent,
     handleSelectMnemonicIndex,
     handleAppendMnemonic,
+    handleAppendMnemonics,
     handleEditMnemonicAt,
     loadMoreNewWords,
     loadMoreDueReviews,
@@ -392,7 +395,10 @@ export const StudyPage = memo(function StudyPage({
                 onToggleAccent={handleToggleAccent}
                 onSelectMnemonicIndex={handleSelectMnemonicIndex}
                 onAppendMnemonic={handleAppendMnemonic}
+                onAppendMnemonics={handleAppendMnemonics}
                 onEditMnemonicAt={handleEditMnemonicAt}
+                aiConfig={settings.aiConfig}
+                onOpenAiSettings={onOpenAiSettings}
               />
 
               {!useStickyMobileDock && (

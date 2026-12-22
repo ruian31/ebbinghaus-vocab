@@ -1,27 +1,50 @@
 import { useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Check, Lightbulb, Pencil, Plus, Trash2, X } from 'lucide-react';
+import {
+  Check,
+  Lightbulb,
+  Loader2,
+  Pencil,
+  Plus,
+  Settings,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
-import type { WordItem } from '../../types/vocab';
+import { toast } from '@/components/liquid-glass/glass-toast';
+import type { AiMnemonicConfig, AiMnemonicStyle, WordItem } from '../../types/vocab';
+import {
+  AI_MNEMONIC_STYLES,
+  DEFAULT_AI_CONFIG,
+  MAX_SELECTED_STYLES,
+} from '../../lib/aiMnemonic';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
 import { SPRING_MODAL } from '../../lib/motion';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useAiMnemonicGenerator } from '../../hooks/useAiMnemonicGenerator';
 
 interface MnemonicPickerModalProps {
   word: WordItem;
+  aiConfig?: AiMnemonicConfig;
   onSelectIndex: (wordId: string, index: number) => Promise<void>;
   onAppendMnemonic: (wordId: string, text: string) => Promise<void>;
+  onAppendMnemonics?: (wordId: string, texts: string[]) => Promise<void>;
   onEditMnemonicAt: (wordId: string, index: number, text: string) => Promise<void>;
+  onOpenAiSettings?: () => void;
   onClose: () => void;
 }
 
 export function MnemonicPickerModal({
   word,
+  aiConfig = DEFAULT_AI_CONFIG,
   onSelectIndex,
   onAppendMnemonic,
+  onAppendMnemonics,
   onEditMnemonicAt,
+  onOpenAiSettings,
   onClose,
 }: MnemonicPickerModalProps) {
   const glass = useLiquidGlassEnabled();
@@ -31,8 +54,27 @@ export function MnemonicPickerModal({
   const [newText, setNewText] = useState('');
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState('');
+  const [selectedStyles, setSelectedStyles] = useState<AiMnemonicStyle[]>(() => [
+    ...(aiConfig.styles || []),
+  ]);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const glassReady = useGlassReady(dialogRef);
+
+  const appendBatch = async (wordId: string, texts: string[]) => {
+    if (onAppendMnemonics) {
+      await onAppendMnemonics(wordId, texts);
+      return;
+    }
+    for (let i = texts.length - 1; i >= 0; i--) {
+      await onAppendMnemonic(wordId, texts[i]);
+    }
+  };
+
+  const ai = useAiMnemonicGenerator({
+    aiConfig,
+    wordId: word.id,
+    onAppendMnemonics: appendBatch,
+  });
 
   const handleChoose = async (idx: number) => {
     await onSelectIndex(word.id, idx);
@@ -51,6 +93,30 @@ export function MnemonicPickerModal({
     setEditingIdx(null);
     setEditDraft('');
   };
+
+  const handleToggleStyle = (styleId: AiMnemonicStyle) => {
+    setSelectedStyles((prev) => {
+      if (prev.includes(styleId)) {
+        return prev.filter((s) => s !== styleId);
+      }
+      if (prev.length >= MAX_SELECTED_STYLES) {
+        if (glass) toast(`最多同时复选 ${MAX_SELECTED_STYLES} 种风格`);
+        return prev;
+      }
+      return [...prev, styleId];
+    });
+  };
+
+  const handleAiGenerate = () => {
+    if (ai.generating) return;
+    void ai.generate(word, selectedStyles);
+  };
+
+  const aiButtonLabel = ai.generating
+    ? '生成中...'
+    : selectedStyles.length > 1
+    ? `AI 生成 ${selectedStyles.length} 条`
+    : 'AI 一键生成';
 
   const modalBody = (
     <div
@@ -92,11 +158,116 @@ export function MnemonicPickerModal({
         )}
       </div>
 
+      {/* AI Generator Bar */}
+      <div
+        className={`shrink-0 border-b px-4 py-3 sm:px-5 space-y-2.5 ${
+          glass
+            ? 'border-black/8 dark:border-white/10 bg-blue-500/[0.04] dark:bg-blue-400/[0.05]'
+            : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55'
+        }`}
+      >
+        {ai.ready ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedStyles([])}
+                  className={`inline-flex h-7 items-center justify-center rounded-full border px-2.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
+                    selectedStyles.length === 0
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  <span className="text-trim">自动</span>
+                </button>
+                {AI_MNEMONIC_STYLES.map((style) => {
+                  const active = selectedStyles.includes(style.id);
+                  return (
+                    <button
+                      key={style.id}
+                      type="button"
+                      title={style.shortDesc}
+                      onClick={() => handleToggleStyle(style.id)}
+                      className={`inline-flex h-7 items-center justify-center rounded-full border px-2.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                      }`}
+                    >
+                      <span className="text-trim">{style.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {glass ? (
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  disabled={ai.generating}
+                  icon={
+                    ai.generating ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <Sparkles />
+                    )
+                  }
+                  iconPosition="start"
+                  onClick={handleAiGenerate}
+                  className="shrink-0 bg-blue-600 text-white"
+                >
+                  {aiButtonLabel}
+                </GlassButton>
+              ) : (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  disabled={ai.generating}
+                  onClick={handleAiGenerate}
+                  className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 text-[12px] font-medium text-white hover:opacity-92 disabled:opacity-55 cursor-pointer"
+                >
+                  {ai.generating ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span className="text-trim">{aiButtonLabel}</span>
+                </motion.button>
+              )}
+            </div>
+
+            {ai.error && (
+              <p className="text-[12px] text-rose-600 dark:text-rose-400 break-words">
+                {ai.error}
+              </p>
+            )}
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--text-secondary)]">
+            <span className="inline-flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <span>配置 API Key 即可一键生成助记</span>
+            </span>
+            {onOpenAiSettings && (
+              <button
+                type="button"
+                onClick={onOpenAiSettings}
+                className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline cursor-pointer"
+              >
+                <Settings className="h-3 w-3" />
+                <span>去配置</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Candidate List */}
       <div className="scroll-stable flex-1 space-y-2.5 overflow-y-auto p-4 sm:p-5">
         {list.length === 0 ? (
           <div className="py-8 text-center text-[13px] text-[var(--text-muted)]">
-            暂无内置助记，在下方写一条属于你的记忆方法吧
+            暂无内置助记，可点上方 AI 生成或在下方写一条属于你的记忆方法
           </div>
         ) : (
           list.map((item, idx) => {

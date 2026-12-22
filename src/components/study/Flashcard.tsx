@@ -8,7 +8,7 @@ import {
   GlassCard,
   type GlassOptics,
 } from '@/components/liquid-glass';
-import type { AccentType, ShortcutMap, WordItem } from '../../types/vocab';
+import type { AccentType, AiMnemonicConfig, ShortcutMap, WordItem } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
 import { getRetryProgress } from '../../lib/ebbinghaus';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
@@ -178,7 +178,10 @@ export interface FlashcardProps
   onToggleAccent?: () => void;
   onSelectMnemonicIndex?: (wordId: string, nextIndex: number) => Promise<void>;
   onAppendMnemonic?: (wordId: string, text: string) => Promise<void>;
+  onAppendMnemonics?: (wordId: string, texts: string[]) => Promise<void>;
   onEditMnemonicAt?: (wordId: string, index: number, text: string) => Promise<void>;
+  aiConfig?: AiMnemonicConfig;
+  onOpenAiSettings?: () => void;
 }
 
 const NOOP_ASYNC = async () => {};
@@ -207,7 +210,10 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     onToggleAccent,
     onSelectMnemonicIndex,
     onAppendMnemonic,
+    onAppendMnemonics,
     onEditMnemonicAt,
+    aiConfig,
+    onOpenAiSettings,
     ...rest
   },
   ref
@@ -414,9 +420,12 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               {interactive ? (
                 <MnemonicBox
                   word={word}
+                  aiConfig={aiConfig}
                   onSelectIndex={onSelectMnemonicIndex ?? NOOP_ASYNC}
                   onAppendMnemonic={onAppendMnemonic ?? NOOP_ASYNC}
+                  onAppendMnemonics={onAppendMnemonics}
                   onEditMnemonicAt={onEditMnemonicAt ?? NOOP_ASYNC}
+                  onOpenAiSettings={onOpenAiSettings}
                 />
               ) : null}
             </motion.div>

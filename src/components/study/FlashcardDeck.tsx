@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
-import type { AccentType, ReviewRating, ShortcutMap, WordItem } from '../../types/vocab';
+import type { AccentType, AiMnemonicConfig, ReviewRating, ShortcutMap, WordItem } from '../../types/vocab';
 import { triggerHapticSelection } from '../../lib/native';
 import type { CardDragContext, CardExitTransition } from '../../hooks/useStudySession';
 import { Flashcard, type CardBorderEmphasis, type CardTone } from './Flashcard';
@@ -24,7 +24,10 @@ interface FlashcardDeckProps {
   onToggleAccent: () => void;
   onSelectMnemonicIndex: (wordId: string, nextIndex: number) => Promise<void>;
   onAppendMnemonic: (wordId: string, text: string) => Promise<void>;
+  onAppendMnemonics?: (wordId: string, texts: string[]) => Promise<void>;
   onEditMnemonicAt: (wordId: string, index: number, text: string) => Promise<void>;
+  aiConfig?: AiMnemonicConfig;
+  onOpenAiSettings?: () => void;
 }
 
 const LAYER_STYLE = [
@@ -339,7 +342,10 @@ export function FlashcardDeck({
   onToggleAccent,
   onSelectMnemonicIndex,
   onAppendMnemonic,
+  onAppendMnemonics,
   onEditMnemonicAt,
+  aiConfig,
+  onOpenAiSettings,
 }: FlashcardDeckProps) {
   const glass = useLiquidGlassEnabled();
   const deckSlotRef = useRef<HTMLDivElement | null>(null);
@@ -955,7 +961,10 @@ export function FlashcardDeck({
                 onToggleAccent={onToggleAccent}
                 onSelectMnemonicIndex={onSelectMnemonicIndex}
                 onAppendMnemonic={onAppendMnemonic}
+                onAppendMnemonics={onAppendMnemonics}
                 onEditMnemonicAt={onEditMnemonicAt}
+                aiConfig={aiConfig}
+                onOpenAiSettings={onOpenAiSettings}
                 style={{
                   zIndex: LAYER_STYLE[0].z,
                   transform: frontTransform,

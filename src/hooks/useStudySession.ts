@@ -5,6 +5,7 @@ import { db, loadSettings, notifyLocalDataChanged } from '../lib/db';
 import { isWordInBook } from '../lib/dictLoader';
 import {
   appendMnemonicOnWord,
+  appendMnemonicsOnWord,
   editMnemonicAtIndexOnWord,
   selectMnemonicOnWord,
 } from '../lib/mnemonics';
@@ -790,6 +791,19 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     [words]
   );
 
+  const handleAppendMnemonics = useCallback(
+    async (wordId: string, texts: string[]) => {
+      if (texts.length === 0) return;
+      const target = words.find((w) => w.id === wordId) ?? (await db.words.get(wordId));
+      if (!target) return;
+      const updated = appendMnemonicsOnWord(target, texts);
+      await db.words.put(updated);
+      notifyLocalDataChanged();
+      setQueue((prev) => prev.map((w) => (w.id === wordId ? updated : w)));
+    },
+    [words]
+  );
+
   const handleEditMnemonicAt = useCallback(
     async (wordId: string, index: number, text: string) => {
       const target = words.find((w) => w.id === wordId);
@@ -865,6 +879,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       clearTransientTransitions,
       handleSelectMnemonicIndex,
       handleAppendMnemonic,
+      handleAppendMnemonics,
       handleEditMnemonicAt,
       loadMoreNewWords,
       loadMoreDueReviews,
@@ -900,6 +915,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       clearTransientTransitions,
       handleSelectMnemonicIndex,
       handleAppendMnemonic,
+      handleAppendMnemonics,
       handleEditMnemonicAt,
       loadMoreNewWords,
       loadMoreDueReviews,
