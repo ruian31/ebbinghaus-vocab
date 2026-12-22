@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
-import type { AccentType, AiMnemonicConfig, ReviewRating, ShortcutMap, WordItem } from '../../types/vocab';
+import type {
+  AccentType,
+  AiMnemonicConfig,
+  AiMnemonicStyle,
+  ReviewRating,
+  ShortcutMap,
+  WordItem,
+} from '../../types/vocab';
 import { triggerHapticSelection } from '../../lib/native';
 import type { CardDragContext, CardExitTransition } from '../../hooks/useStudySession';
 import { Flashcard, type CardBorderEmphasis, type CardTone } from './Flashcard';
@@ -27,6 +34,7 @@ interface FlashcardDeckProps {
   onAppendMnemonics?: (wordId: string, texts: string[]) => Promise<void>;
   onEditMnemonicAt: (wordId: string, index: number, text: string) => Promise<void>;
   aiConfig?: AiMnemonicConfig;
+  onUpdateAiStyles?: (styles: AiMnemonicStyle[]) => Promise<void>;
   onOpenAiSettings?: () => void;
 }
 
@@ -345,6 +353,7 @@ export function FlashcardDeck({
   onAppendMnemonics,
   onEditMnemonicAt,
   aiConfig,
+  onUpdateAiStyles,
   onOpenAiSettings,
 }: FlashcardDeckProps) {
   const glass = useLiquidGlassEnabled();
@@ -964,6 +973,7 @@ export function FlashcardDeck({
                 onAppendMnemonics={onAppendMnemonics}
                 onEditMnemonicAt={onEditMnemonicAt}
                 aiConfig={aiConfig}
+                onUpdateAiStyles={onUpdateAiStyles}
                 onOpenAiSettings={onOpenAiSettings}
                 style={{
                   zIndex: LAYER_STYLE[0].z,

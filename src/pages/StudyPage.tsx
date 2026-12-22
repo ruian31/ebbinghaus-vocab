@@ -4,7 +4,8 @@ import { BookMarked, ChevronDown, ListChecks, Undo2 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { toast } from '@/components/liquid-glass/glass-toast';
 import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
-import type { ReviewRating, UserSettings } from '../types/vocab';
+import type { AiMnemonicStyle, ReviewRating, UserSettings } from '../types/vocab';
+import { normalizeAiConfig } from '../lib/aiMnemonic';
 import { previewNextInterval } from '../lib/ebbinghaus';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../lib/shortcuts';
 import { speakWord } from '../lib/speech';
@@ -94,6 +95,15 @@ export const StudyPage = memo(function StudyPage({
     if (currentWord) {
       speakWord(currentWord.word, nextAccent);
     }
+  };
+
+  const handleUpdateAiStyles = async (styles: AiMnemonicStyle[]) => {
+    const nextAiConfig = normalizeAiConfig({
+      ...settings.aiConfig,
+      styles,
+      updatedAt: Date.now(),
+    });
+    await onUpdateSettings({ aiConfig: nextAiConfig });
   };
 
   const handleUndoWithToast = async () => {
@@ -398,6 +408,7 @@ export const StudyPage = memo(function StudyPage({
                 onAppendMnemonics={handleAppendMnemonics}
                 onEditMnemonicAt={handleEditMnemonicAt}
                 aiConfig={settings.aiConfig}
+                onUpdateAiStyles={handleUpdateAiStyles}
                 onOpenAiSettings={onOpenAiSettings}
               />
 

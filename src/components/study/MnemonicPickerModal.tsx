@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Check,
@@ -19,6 +19,7 @@ import {
   AI_MNEMONIC_STYLES,
   DEFAULT_AI_CONFIG,
   MAX_SELECTED_STYLES,
+  toggleAiMnemonicStyle,
 } from '../../lib/aiMnemonic';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
 import { SPRING_MODAL } from '../../lib/motion';
@@ -33,6 +34,7 @@ interface MnemonicPickerModalProps {
   onAppendMnemonic: (wordId: string, text: string) => Promise<void>;
   onAppendMnemonics?: (wordId: string, texts: string[]) => Promise<void>;
   onEditMnemonicAt: (wordId: string, index: number, text: string) => Promise<void>;
+  onUpdateAiStyles?: (styles: AiMnemonicStyle[]) => Promise<void>;
   onOpenAiSettings?: () => void;
   onClose: () => void;
 }
@@ -44,6 +46,7 @@ export function MnemonicPickerModal({
   onAppendMnemonic,
   onAppendMnemonics,
   onEditMnemonicAt,
+  onUpdateAiStyles,
   onOpenAiSettings,
   onClose,
 }: MnemonicPickerModalProps) {
@@ -57,6 +60,10 @@ export function MnemonicPickerModal({
   const [selectedStyles, setSelectedStyles] = useState<AiMnemonicStyle[]>(() => [
     ...(aiConfig.styles || []),
   ]);
+  const configStylesKey = (aiConfig.styles || []).join(',');
+  useEffect(() => {
+    setSelectedStyles([...(aiConfig.styles || [])]);
+  }, [configStylesKey]);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const glassReady = useGlassReady(dialogRef);
 
@@ -94,17 +101,19 @@ export function MnemonicPickerModal({
     setEditDraft('');
   };
 
+  const handleSelectAutoStyles = () => {
+    setSelectedStyles([]);
+    void onUpdateAiStyles?.([]);
+  };
+
   const handleToggleStyle = (styleId: AiMnemonicStyle) => {
-    setSelectedStyles((prev) => {
-      if (prev.includes(styleId)) {
-        return prev.filter((s) => s !== styleId);
-      }
-      if (prev.length >= MAX_SELECTED_STYLES) {
-        if (glass) toast(`最多同时复选 ${MAX_SELECTED_STYLES} 种风格`);
-        return prev;
-      }
-      return [...prev, styleId];
-    });
+    const { next, limitReached } = toggleAiMnemonicStyle(selectedStyles, styleId);
+    if (limitReached) {
+      if (glass) toast(`最多同时复选 ${MAX_SELECTED_STYLES} 种风格`);
+      return;
+    }
+    setSelectedStyles(next);
+    void onUpdateAiStyles?.(next);
   };
 
   const handleAiGenerate = () => {
@@ -172,7 +181,7 @@ export function MnemonicPickerModal({
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setSelectedStyles([])}
+                  onClick={handleSelectAutoStyles}
                   className={`inline-flex h-7 items-center justify-center rounded-full border px-2.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
                     selectedStyles.length === 0
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'

@@ -67,12 +67,6 @@ export function useAiMnemonicGenerator({
           return null;
         }
         await onAppendMnemonics(targetWordId, result.mnemonics);
-        if (glass) {
-          const count = result.mnemonics.length;
-          toast.success(
-            count > 1 ? `已生成 ${count} 条 AI 助记并应用首条` : 'AI 助记已生成并生效'
-          );
-        }
         return result.mnemonics;
       } catch (err) {
         if (controller.signal.aborted) {

@@ -8,7 +8,13 @@ import {
   GlassCard,
   type GlassOptics,
 } from '@/components/liquid-glass';
-import type { AccentType, AiMnemonicConfig, ShortcutMap, WordItem } from '../../types/vocab';
+import type {
+  AccentType,
+  AiMnemonicConfig,
+  AiMnemonicStyle,
+  ShortcutMap,
+  WordItem,
+} from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
 import { getRetryProgress } from '../../lib/ebbinghaus';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
@@ -181,6 +187,7 @@ export interface FlashcardProps
   onAppendMnemonics?: (wordId: string, texts: string[]) => Promise<void>;
   onEditMnemonicAt?: (wordId: string, index: number, text: string) => Promise<void>;
   aiConfig?: AiMnemonicConfig;
+  onUpdateAiStyles?: (styles: AiMnemonicStyle[]) => Promise<void>;
   onOpenAiSettings?: () => void;
 }
 
@@ -213,6 +220,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     onAppendMnemonics,
     onEditMnemonicAt,
     aiConfig,
+    onUpdateAiStyles,
     onOpenAiSettings,
     ...rest
   },
@@ -425,6 +433,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
                   onAppendMnemonic={onAppendMnemonic ?? NOOP_ASYNC}
                   onAppendMnemonics={onAppendMnemonics}
                   onEditMnemonicAt={onEditMnemonicAt ?? NOOP_ASYNC}
+                  onUpdateAiStyles={onUpdateAiStyles}
                   onOpenAiSettings={onOpenAiSettings}
                 />
               ) : null}

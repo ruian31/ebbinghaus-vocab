@@ -1,13 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronDown, Lightbulb, Loader2, Sparkles } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
-import type { AiMnemonicConfig, WordItem } from '../../types/vocab';
-import { DEFAULT_AI_CONFIG } from '../../lib/aiMnemonic';
+import type { AiMnemonicConfig, AiMnemonicStyle, WordItem } from '../../types/vocab';
+import {
+  DEFAULT_AI_CONFIG,
+  formatAiStyleBadge,
+  formatAiStyleSummary,
+} from '../../lib/aiMnemonic';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { useAiMnemonicGenerator } from '../../hooks/useAiMnemonicGenerator';
+import { AiStylePopover } from './AiStylePopover';
 import { MnemonicPickerModal } from './MnemonicPickerModal';
 
 interface MnemonicBoxProps {
@@ -17,6 +22,7 @@ interface MnemonicBoxProps {
   onAppendMnemonic: (wordId: string, text: string) => Promise<void>;
   onAppendMnemonics?: (wordId: string, texts: string[]) => Promise<void>;
   onEditMnemonicAt: (wordId: string, index: number, text: string) => Promise<void>;
+  onUpdateAiStyles?: (styles: AiMnemonicStyle[]) => Promise<void>;
   onOpenAiSettings?: () => void;
 }
 
@@ -27,6 +33,7 @@ export function MnemonicBox({
   onAppendMnemonic,
   onAppendMnemonics,
   onEditMnemonicAt,
+  onUpdateAiStyles,
   onOpenAiSettings,
 }: MnemonicBoxProps) {
   const glass = useLiquidGlassEnabled();
@@ -35,6 +42,20 @@ export function MnemonicBox({
   const currentText = list[activeIdx] || '';
 
   const [open, setOpen] = useState(false);
+  const [stylePopoverOpen, setStylePopoverOpen] = useState(false);
+  const styleTriggerRef = useRef<HTMLDivElement | null>(null);
+
+  const [activeStyles, setActiveStyles] = useState<AiMnemonicStyle[]>(() => [
+    ...(aiConfig.styles ?? []),
+  ]);
+  const configStylesKey = (aiConfig.styles ?? []).join(',');
+  useEffect(() => {
+    setActiveStyles([...(aiConfig.styles ?? [])]);
+  }, [configStylesKey]);
+
+  const styleBadge = formatAiStyleBadge(activeStyles);
+  const styleSummary = formatAiStyleSummary(activeStyles);
+  const emptyGenerateLabel = activeStyles.length === 0 ? 'AI 生成助记' : styleBadge;
 
   const appendBatch = async (wordId: string, texts: string[]) => {
     if (onAppendMnemonics) {
@@ -54,12 +75,25 @@ export function MnemonicBox({
 
   useEffect(() => {
     setOpen(false);
+    setStylePopoverOpen(false);
   }, [word.id]);
 
-  const handleQuickGenerate = (e: React.MouseEvent) => {
+  const handleQuickGenerate = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (ai.generating) return;
+    setStylePopoverOpen(false);
+    void ai.generate(word, activeStyles);
+  };
+
+  const handleToggleStylePopover = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (ai.generating) return;
-    void ai.generate(word);
+    setStylePopoverOpen((prev) => !prev);
+  };
+
+  const handleUpdateStyles = (nextStyles: AiMnemonicStyle[]) => {
+    setActiveStyles(nextStyles);
+    void onUpdateAiStyles?.(nextStyles);
   };
 
   return (
@@ -90,27 +124,78 @@ export function MnemonicBox({
 
             <div className="flex items-center gap-1.5">
               {ai.ready && (
-                <button
-                  type="button"
+                <div
+                  ref={styleTriggerRef}
                   data-no-drag="true"
-                  disabled={ai.generating}
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={handleQuickGenerate}
-                  title="AI 一键生成新助记"
-                  aria-label="AI 一键生成新助记"
+                  onClick={(e) => e.stopPropagation()}
                   className={
                     glass
-                      ? 'inline-flex h-6 items-center gap-1 rounded-full border border-blue-500/30 bg-blue-500/14 px-2 text-[11px] font-medium text-blue-700 dark:text-blue-300 hover:bg-blue-500/22 disabled:opacity-60 transition-colors cursor-pointer'
-                      : 'inline-flex h-6 items-center gap-1 rounded-md border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-2 text-[11px] font-medium text-[var(--accent)] hover:opacity-90 disabled:opacity-60 transition-opacity cursor-pointer'
+                      ? 'inline-flex h-6 items-center overflow-hidden rounded-full border border-blue-500/34 bg-blue-500/12 text-[11px] font-medium text-blue-700 dark:text-blue-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                      : 'inline-flex h-6 items-center overflow-hidden rounded-md border border-[var(--accent)]/32 bg-[var(--accent-soft)] text-[11px] font-medium text-[var(--accent)]'
                   }
                 >
-                  {ai.generating ? (
-                    <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
-                  ) : (
-                    <Sparkles className="h-3 w-3 shrink-0" />
+                  <button
+                    type="button"
+                    disabled={ai.generating}
+                    onClick={handleQuickGenerate}
+                    title={`按当前偏好（${styleSummary}）生成新助记`}
+                    aria-label={`按当前偏好（${styleSummary}）生成新助记`}
+                    className={
+                      glass
+                        ? 'inline-flex h-full items-center gap-1 pl-2 pr-2 hover:bg-blue-500/16 disabled:opacity-60 transition-colors cursor-pointer'
+                        : 'inline-flex h-full items-center gap-1 pl-2 pr-2 hover:bg-[var(--accent)]/12 disabled:opacity-60 transition-colors cursor-pointer'
+                    }
+                  >
+                    {ai.generating ? (
+                      <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3 w-3 shrink-0" />
+                    )}
+                    <span className="text-trim">{ai.generating ? '生成中' : styleBadge}</span>
+                  </button>
+
+                  {onUpdateAiStyles && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className={
+                          glass
+                            ? 'w-[1px] self-stretch bg-blue-500/38 dark:bg-blue-400/38'
+                            : 'w-[1px] self-stretch bg-[var(--accent)]/35'
+                        }
+                      />
+                      <button
+                        type="button"
+                        disabled={ai.generating}
+                        aria-haspopup="dialog"
+                        aria-expanded={stylePopoverOpen}
+                        aria-label={`切换 AI 助记偏好（当前：${styleSummary}）`}
+                        title={`切换 AI 助记偏好（当前：${styleSummary}）`}
+                        onClick={handleToggleStylePopover}
+                        className={
+                          glass
+                            ? `inline-flex h-full items-center justify-center pl-1.5 pr-2 transition-colors disabled:opacity-50 cursor-pointer ${
+                                stylePopoverOpen
+                                  ? 'bg-blue-500/24'
+                                  : 'bg-blue-500/[0.08] hover:bg-blue-500/20'
+                              }`
+                            : `inline-flex h-full items-center justify-center pl-1.5 pr-2 transition-colors disabled:opacity-50 cursor-pointer ${
+                                stylePopoverOpen
+                                  ? 'bg-[var(--accent)]/22'
+                                  : 'bg-[var(--accent)]/[0.08] hover:bg-[var(--accent)]/18'
+                              }`
+                        }
+                      >
+                        <ChevronDown
+                          className={`h-3 w-3 shrink-0 transition-transform duration-150 ${
+                            stylePopoverOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    </>
                   )}
-                  <span className="text-trim">{ai.generating ? '生成中' : 'AI 生成'}</span>
-                </button>
+                </div>
               )}
 
               <span
@@ -146,25 +231,53 @@ export function MnemonicBox({
                 添加我的助记
               </GlassButton>
               {ai.ready && (
-                <GlassButton
-                  size="sm"
-                  material="tinted"
+                <div
+                  ref={styleTriggerRef}
                   data-no-drag="true"
-                  disabled={ai.generating}
-                  icon={
-                    ai.generating ? (
-                      <Loader2 className="animate-spin" />
-                    ) : (
-                      <Sparkles />
-                    )
-                  }
-                  iconPosition="start"
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={handleQuickGenerate}
-                  className="bg-blue-600 text-white"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex h-8 items-center overflow-hidden rounded-full bg-blue-600 text-[12px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_8px_rgba(37,99,235,0.28)]"
                 >
-                  {ai.generating ? '生成中...' : 'AI 生成助记'}
-                </GlassButton>
+                  <button
+                    type="button"
+                    disabled={ai.generating}
+                    onClick={handleQuickGenerate}
+                    title={`按当前偏好（${styleSummary}）生成助记`}
+                    className="inline-flex h-full items-center gap-1.5 pl-3 pr-2.5 hover:bg-white/10 disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {ai.generating ? (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span className="text-trim">
+                      {ai.generating ? '生成中...' : emptyGenerateLabel}
+                    </span>
+                  </button>
+                  {onUpdateAiStyles && (
+                    <>
+                      <span aria-hidden="true" className="w-[1px] self-stretch bg-white/30" />
+                      <button
+                        type="button"
+                        disabled={ai.generating}
+                        aria-haspopup="dialog"
+                        aria-expanded={stylePopoverOpen}
+                        aria-label={`切换 AI 助记偏好（当前：${styleSummary}）`}
+                        title={`切换 AI 助记偏好（当前：${styleSummary}）`}
+                        onClick={handleToggleStylePopover}
+                        className={`inline-flex h-full items-center justify-center pl-2 pr-2.5 transition-colors disabled:opacity-50 cursor-pointer ${
+                          stylePopoverOpen ? 'bg-black/22' : 'bg-black/10 hover:bg-black/18'
+                        }`}
+                      >
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+                            stylePopoverOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    </>
+                  )}
+                </div>
               )}
             </>
           ) : (
@@ -180,22 +293,58 @@ export function MnemonicBox({
                 <span className="text-trim">添加我的助记</span>
               </motion.button>
               {ai.ready && (
-                <motion.button
-                  type="button"
+                <div
+                  ref={styleTriggerRef}
                   data-no-drag="true"
-                  whileTap={{ scale: 0.97 }}
-                  disabled={ai.generating}
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={handleQuickGenerate}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-3 text-[12px] font-medium leading-none text-[var(--accent)] hover:opacity-90 disabled:opacity-60 transition-opacity cursor-pointer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex h-8 items-center overflow-hidden rounded-lg border border-[var(--accent)]/35 bg-[var(--accent-soft)] text-[12px] font-medium leading-none text-[var(--accent)]"
                 >
-                  {ai.generating ? (
-                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                  ) : (
-                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                  <button
+                    type="button"
+                    disabled={ai.generating}
+                    onClick={handleQuickGenerate}
+                    title={`按当前偏好（${styleSummary}）生成助记`}
+                    className="inline-flex h-full items-center gap-1.5 pl-3 pr-2.5 hover:bg-[var(--accent)]/12 disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {ai.generating ? (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span className="text-trim">
+                      {ai.generating ? '生成中...' : emptyGenerateLabel}
+                    </span>
+                  </button>
+                  {onUpdateAiStyles && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="w-[1px] self-stretch bg-[var(--accent)]/35"
+                      />
+                      <button
+                        type="button"
+                        disabled={ai.generating}
+                        aria-haspopup="dialog"
+                        aria-expanded={stylePopoverOpen}
+                        aria-label={`切换 AI 助记偏好（当前：${styleSummary}）`}
+                        title={`切换 AI 助记偏好（当前：${styleSummary}）`}
+                        onClick={handleToggleStylePopover}
+                        className={`inline-flex h-full items-center justify-center pl-2 pr-2.5 transition-colors disabled:opacity-50 cursor-pointer ${
+                          stylePopoverOpen
+                            ? 'bg-[var(--accent)]/22'
+                            : 'bg-[var(--accent)]/[0.08] hover:bg-[var(--accent)]/18'
+                        }`}
+                      >
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+                            stylePopoverOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    </>
                   )}
-                  <span className="text-trim">{ai.generating ? '生成中...' : 'AI 生成助记'}</span>
-                </motion.button>
+                </div>
               )}
             </>
           )}
@@ -215,6 +364,18 @@ export function MnemonicBox({
         </div>
       )}
 
+      {ai.ready && onUpdateAiStyles && (
+        <AiStylePopover
+          open={stylePopoverOpen}
+          anchorRef={styleTriggerRef}
+          selectedStyles={activeStyles}
+          generating={ai.generating}
+          onChangeStyles={handleUpdateStyles}
+          onGenerateNow={() => handleQuickGenerate()}
+          onClose={() => setStylePopoverOpen(false)}
+        />
+      )}
+
       {typeof document !== 'undefined' &&
         createPortal(
           <AnimatePresence>
@@ -226,6 +387,7 @@ export function MnemonicBox({
                 onAppendMnemonic={onAppendMnemonic}
                 onAppendMnemonics={appendBatch}
                 onEditMnemonicAt={onEditMnemonicAt}
+                onUpdateAiStyles={onUpdateAiStyles}
                 onOpenAiSettings={() => {
                   setOpen(false);
                   onOpenAiSettings?.();
