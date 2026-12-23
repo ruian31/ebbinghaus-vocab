@@ -805,7 +805,7 @@ export function DailyReviewModal({
     return (
       <div
         data-glass-skip=""
-        className="fixed inset-0 z-[60] flex items-end justify-center overflow-hidden"
+        className="fixed inset-0 z-[60] flex items-end justify-center overflow-clip"
       >
         <ModalBackdrop onClick={onClose} dragOpacity={dragBackdropOpacity} />
         <motion.div

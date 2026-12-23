@@ -22,8 +22,9 @@ import {
   toggleAiMnemonicStyle,
 } from '../../lib/aiMnemonic';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
-import { SHEET_ENTER_TRANSITION, SHEET_EXIT_TRANSITION, refreshNestedGlass } from '../../lib/motion';
+import { SHEET_EXIT_TRANSITION, refreshNestedGlass } from '../../lib/motion';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
+import { useMobileResizableSheet } from '../../hooks/useMobileResizableSheet';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
@@ -81,6 +82,15 @@ export function MnemonicPickerModal({
     onEntered: () => {
       if (useWebGLModal) refreshNestedGlass(dialogRef.current);
     },
+  });
+  const mobileSheet = useMobileResizableSheet({
+    enabled: isMobile,
+    storageKey: 'ebbinghaus-mnemonic-sheet-ratio-v1',
+    minRatio: 0.48,
+    defaultRatio: 0.72,
+    maxRatio: 0.9,
+    dismissRatio: 0.32,
+    onClose,
   });
 
   useBackInterceptor(true, onClose);
@@ -145,48 +155,149 @@ export function MnemonicPickerModal({
     ? `AI 生成 ${selectedStyles.length} 条`
     : 'AI 一键生成';
 
+  const bottomAppendBar = (
+    <div
+      className={`shrink-0 border-t p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${
+        isMobile
+          ? mobileGlass
+            ? 'border-black/8 bg-[#fbfcfe] dark:border-white/10 dark:bg-[#141923]'
+            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+          : glass
+          ? 'border-black/8 dark:border-white/10'
+          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60'
+      }`}
+    >
+      {useWebGLModal ? (
+        <div className="flex items-center gap-2.5">
+          <GlassInput
+            size="md"
+            value={newText}
+            onValueChange={setNewText}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleAdd();
+              }
+            }}
+            clearLabel="清空输入"
+            placeholder="新增一条自己的词根、谐音或画面联想助记..."
+            className="min-w-0 flex-1"
+          />
+          <GlassButton
+            size="md"
+            material="tinted"
+            icon={<Plus />}
+            iconPosition="start"
+            disabled={!newText.trim()}
+            onClick={() => void handleAdd()}
+            className="shrink-0 bg-blue-600 text-white"
+          >
+            添加
+          </GlassButton>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2">
+          <input
+            value={newText}
+            onChange={(e) => setNewText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleAdd();
+              }
+            }}
+            placeholder="新增一条自己的词根、谐音或画面联想助记..."
+            className={`h-9 min-w-0 flex-1 px-3.5 text-[16px] sm:text-[13px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] transition-colors ${
+              mobileGlass
+                ? 'rounded-full border border-black/10 bg-black/[0.035] dark:border-white/14 dark:bg-white/[0.06]'
+                : 'rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)]'
+            }`}
+          />
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            disabled={!newText.trim()}
+            onClick={() => void handleAdd()}
+            className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 px-3.5 text-[13px] font-medium leading-none text-white hover:opacity-92 disabled:opacity-45 cursor-pointer ${
+              mobileGlass
+                ? 'rounded-full bg-blue-600 shadow-[0_4px_12px_rgba(37,99,235,0.28)]'
+                : 'rounded-xl bg-[var(--accent)]'
+            }`}
+          >
+            <Plus className="h-3.5 w-3.5 shrink-0" />
+            <span className="text-trim">添加</span>
+          </motion.button>
+        </div>
+      )}
+    </div>
+  );
+
   const modalBody = (
     <div
       className={
-        glass
-          ? 'flex max-h-[82vh] w-full flex-col overflow-hidden rounded-t-[28px] sm:rounded-[28px]'
+        isMobile
+          ? 'flex h-full min-h-0 w-full flex-col overflow-hidden'
+          : glass
+          ? 'flex max-h-[82vh] w-full flex-col overflow-hidden rounded-[28px]'
           : 'flex max-h-[82vh] w-full flex-col overflow-hidden'
       }
     >
-      {/* Header */}
+      {/* Draggable Grab Handle + Header */}
       <div
-        className={`flex shrink-0 items-center justify-between border-b px-5 py-4 ${
-          glass ? 'border-black/8 dark:border-white/10' : 'border-[var(--border-subtle)]'
-        }`}
+        {...(isMobile ? mobileSheet.dragHandlers : undefined)}
+        className={`shrink-0 border-b select-none ${
+          isMobile ? 'touch-none cursor-grab active:cursor-grabbing' : ''
+        } ${glass ? 'border-black/8 dark:border-white/10' : 'border-[var(--border-subtle)]'}`}
       >
-        <h3 className="flex min-w-0 items-center gap-2 text-[15.5px] font-semibold text-[var(--text-primary)]">
-          <Lightbulb className="h-4 w-4 shrink-0 text-amber-500" />
-          <span className="text-trim truncate py-[3px]">{word.word} · 选择助记</span>
-        </h3>
-        {useWebGLModal ? (
-          <GlassButton
-            size="sm"
-            material="clear"
-            icon={<X />}
-            onClick={onClose}
-            aria-label="关闭"
-            className="w-8 !px-0"
-          />
-        ) : (
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.9 }}
-            onClick={onClose}
-            aria-label="关闭"
-            className={
-              mobileGlass
-                ? 'flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.05] text-[var(--text-secondary)] dark:bg-white/[0.08] cursor-pointer'
-                : 'flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer'
-            }
+        {isMobile && (
+          <div
+            data-sheet-handle="true"
+            title="上下拖动调节高度，轻点切换展开"
+            className="flex justify-center pt-2.5 pb-1"
           >
-            <X className="h-4 w-4" />
-          </motion.button>
+            <span
+              className={`h-1 rounded-full transition-[width,background-color] duration-200 ${
+                mobileSheet.isNearExpanded
+                  ? 'w-11 bg-black/22 dark:bg-white/30'
+                  : 'w-9 bg-black/15 dark:bg-white/22'
+              }`}
+            />
+          </div>
         )}
+        <div
+          className={`flex items-center justify-between ${
+            isMobile ? 'px-4 pt-1.5 pb-3' : 'px-5 py-4'
+          }`}
+        >
+          <h3 className="flex min-w-0 items-center gap-2 text-[15.5px] font-semibold text-[var(--text-primary)]">
+            <Lightbulb className="h-4 w-4 shrink-0 text-amber-500" />
+            <span className="text-trim truncate py-[3px]">{word.word} · 选择助记</span>
+          </h3>
+          {useWebGLModal ? (
+            <GlassButton
+              size="sm"
+              material="clear"
+              icon={<X />}
+              onClick={onClose}
+              aria-label="关闭"
+              className="w-8 !px-0"
+            />
+          ) : (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.9 }}
+              onClick={onClose}
+              aria-label="关闭"
+              className={
+                mobileGlass
+                  ? 'flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.05] text-[var(--text-secondary)] dark:bg-white/[0.08] cursor-pointer'
+                  : 'flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer'
+              }
+            >
+              <X className="h-4 w-4" />
+            </motion.button>
+          )}
+        </div>
       </div>
 
       {/* AI Generator Bar */}
@@ -299,7 +410,17 @@ export function MnemonicPickerModal({
       </div>
 
       {/* Candidate List */}
-      <div className="scroll-stable flex-1 space-y-2.5 overflow-y-auto p-4 sm:p-5">
+      <div
+        style={
+          isMobile
+            ? {
+                paddingBottom: `calc(${mobileSheet.bottomScrollPad}px + 80px + max(1rem, env(safe-area-inset-bottom)))`,
+                contain: 'layout style',
+              }
+            : undefined
+        }
+        className="scroll-stable flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-4 sm:p-5"
+      >
         {list.length === 0 ? (
           <div className="py-8 text-center text-[13px] text-[var(--text-muted)]">
             暂无内置助记，可点上方 AI 生成或在下方写一条属于你的记忆方法
@@ -451,77 +572,8 @@ export function MnemonicPickerModal({
         )}
       </div>
 
-      {/* Bottom Append Custom Mnemonic Bar */}
-      <div
-        className={`shrink-0 border-t p-4 safe-bottom ${
-          glass
-            ? 'border-black/8 dark:border-white/10'
-            : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60'
-        }`}
-      >
-        {useWebGLModal ? (
-          <div className="flex items-center gap-2.5">
-            <GlassInput
-              size="md"
-              value={newText}
-              onValueChange={setNewText}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  void handleAdd();
-                }
-              }}
-              clearLabel="清空输入"
-              placeholder="新增一条自己的词根、谐音或画面联想助记..."
-              className="min-w-0 flex-1"
-            />
-            <GlassButton
-              size="md"
-              material="tinted"
-              icon={<Plus />}
-              iconPosition="start"
-              disabled={!newText.trim()}
-              onClick={() => void handleAdd()}
-              className="shrink-0 bg-blue-600 text-white"
-            >
-              添加
-            </GlassButton>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <input
-              value={newText}
-              onChange={(e) => setNewText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  void handleAdd();
-                }
-              }}
-              placeholder="新增一条自己的词根、谐音或画面联想助记..."
-              className={`h-9 min-w-0 flex-1 px-3.5 text-[16px] sm:text-[13px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] transition-colors ${
-                mobileGlass
-                  ? 'rounded-full border border-black/10 bg-black/[0.035] dark:border-white/14 dark:bg-white/[0.06]'
-                  : 'rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)]'
-              }`}
-            />
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.96 }}
-              disabled={!newText.trim()}
-              onClick={() => void handleAdd()}
-              className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 px-3.5 text-[13px] font-medium leading-none text-white hover:opacity-92 disabled:opacity-45 cursor-pointer ${
-                mobileGlass
-                  ? 'rounded-full bg-blue-600 shadow-[0_4px_12px_rgba(37,99,235,0.28)]'
-                  : 'rounded-xl bg-[var(--accent)]'
-              }`}
-            >
-              <Plus className="h-3.5 w-3.5 shrink-0" />
-              <span className="text-trim">添加</span>
-            </motion.button>
-          </div>
-        )}
-      </div>
+      {/* Bottom Append Custom Mnemonic Bar (desktop inline; mobile uses viewport-pinned dock below) */}
+      {!isMobile && bottomAppendBar}
     </div>
   );
 
@@ -529,25 +581,45 @@ export function MnemonicPickerModal({
     return (
       <div
         data-glass-skip=""
-        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center overflow-clip sm:p-4"
       >
-        <ModalBackdrop onClick={onClose} />
+        <ModalBackdrop
+          onClick={onClose}
+          dragOpacity={isMobile ? mobileSheet.dragBackdropOpacity : undefined}
+        />
         {isMobile ? (
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            initial={{ y: '100%' }}
-            animate={{ y: 0, transition: SHEET_ENTER_TRANSITION }}
-            exit={{ y: '100%', transition: SHEET_EXIT_TRANSITION }}
-            onClick={(e) => e.stopPropagation()}
-            className={`relative z-10 flex max-h-[82vh] w-full flex-col overflow-hidden rounded-t-[24px] will-change-transform ${
-              mobileGlass
-                ? 'border-t border-x border-black/10 bg-[#fbfcfe] shadow-[0_-12px_40px_rgba(15,23,42,0.2)] dark:border-white/14 dark:bg-[#151a24] dark:shadow-[0_-12px_44px_rgba(0,0,0,0.58)]'
-                : 'border-t border-x border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
-            }`}
-          >
-            {modalBody}
-          </motion.div>
+          <>
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${word.word} · 选择助记`}
+              style={{
+                y: mobileSheet.sheetY,
+                height: mobileSheet.metrics.maxHeight + mobileSheet.sheetBottomSkirt,
+                marginBottom: -mobileSheet.sheetBottomSkirt,
+              }}
+              exit={{
+                y: mobileSheet.metrics.maxHeight + mobileSheet.sheetBottomSkirt,
+                transition: SHEET_EXIT_TRANSITION,
+              }}
+              onClick={(e) => e.stopPropagation()}
+              className={`relative z-10 flex w-full flex-col overflow-hidden rounded-t-[28px] will-change-transform ${
+                mobileGlass
+                  ? 'border-t border-x border-black/10 bg-[#fbfcfe] shadow-[0_-12px_40px_rgba(15,23,42,0.2)] dark:border-white/14 dark:bg-[#141923] dark:shadow-[0_-14px_46px_rgba(0,0,0,0.58)]'
+                  : 'border-t border-x border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
+              }`}
+            >
+              {modalBody}
+            </motion.div>
+            <motion.div
+              style={{ y: mobileSheet.footerY }}
+              exit={{ y: '100%', transition: SHEET_EXIT_TRANSITION }}
+              onClick={(e) => e.stopPropagation()}
+              className="absolute inset-x-0 bottom-0 z-20 will-change-transform"
+            >
+              {bottomAppendBar}
+            </motion.div>
+          </>
         ) : (
           <div
             ref={dialogRef}
