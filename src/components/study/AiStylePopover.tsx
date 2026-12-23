@@ -11,6 +11,7 @@ import {
 } from '../../lib/aiMnemonic';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
+import { POPOVER_ENTER_TRANSITION, POPOVER_EXIT_TRANSITION } from '../../lib/motion';
 
 interface AiStylePopoverProps {
   open: boolean;
@@ -165,7 +166,7 @@ export function AiStylePopover({
 
   return createPortal(
     <AnimatePresence>
-      {open && (
+      {open && pos && (
         <div
           className="fixed inset-0 z-50"
           onPointerDown={(e) => e.stopPropagation()}
@@ -183,17 +184,22 @@ export function AiStylePopover({
             ref={panelRef}
             role="dialog"
             aria-label="选择 AI 助记偏好"
-            initial={{ opacity: 0, scale: 0.96, y: pos?.origin === 'bottom' ? 6 : -6 }}
-            animate={{ opacity: pos ? 1 : 0, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: pos?.origin === 'bottom' ? 4 : -4 }}
-            transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-            style={{
-              top: pos?.top ?? -9999,
-              left: pos?.left ?? -9999,
-              width: `min(${POPOVER_WIDTH}px, calc(100vw - ${VIEWPORT_MARGIN * 2}px))`,
-              transformOrigin: pos?.origin === 'bottom' ? 'bottom right' : 'top right',
+            initial={{ opacity: 0, scale: 0.92, y: pos.origin === 'bottom' ? 8 : -8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{
+              opacity: 0,
+              scale: 0.94,
+              y: pos.origin === 'bottom' ? 6 : -6,
+              transition: POPOVER_EXIT_TRANSITION,
             }}
-            className={`fixed z-10 p-3 select-none ${
+            transition={POPOVER_ENTER_TRANSITION}
+            style={{
+              top: pos.top,
+              left: pos.left,
+              width: `min(${POPOVER_WIDTH}px, calc(100vw - ${VIEWPORT_MARGIN * 2}px))`,
+              transformOrigin: pos.origin === 'bottom' ? 'bottom right' : 'top right',
+            }}
+            className={`fixed z-10 p-3 select-none will-change-transform ${
               glass
                 ? 'rounded-2xl border border-black/10 dark:border-white/15 bg-white/88 dark:bg-[#191f2e]/92 backdrop-blur-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_18px_42px_-10px_rgba(15,23,42,0.28)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_20px_48px_-10px_rgba(0,0,0,0.6)]'
                 : 'rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'

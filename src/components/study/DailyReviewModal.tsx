@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { animate, motion, useMotionValue, useTransform } from 'motion/react';
+import { animate, motion, useMotionValue } from 'motion/react';
 import { ChevronDown, Eye, EyeOff, Lightbulb, Search, Volume2, X } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import type { AccentType, ReviewLog, WordItem } from '../../types/vocab';
@@ -17,11 +17,13 @@ import {
 import { estimateRetention, getDateKey, getStudyDayStart } from '../../lib/ebbinghaus';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
 import { speakWord } from '../../lib/speech';
-import { SPRING_FLUID, SPRING_MODAL, SPRING_SNAPPY } from '../../lib/motion';
+import { SHEET_ENTER_TRANSITION, SHEET_EXIT_TRANSITION, SPRING_SNAPPY, refreshNestedGlass } from '../../lib/motion';
+import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { ModalBackdrop } from '../ui/ModalBackdrop';
 
 interface DailyReviewModalProps {
   /** 指定要查看的学习日 YYYY-MM-DD；省略则默认查看今天 */
@@ -154,13 +156,8 @@ export function DailyReviewModal({
   );
 
   const sheetY = useMotionValue(metrics.maxHeight);
-  // 有效高度区间（45%~88%）内保持背景遮罩稳定，继续向下拉进关闭区才平滑淡出
-  const backdropProgress = useTransform(
-    sheetY,
-    [metrics.maxRestOffsetY, metrics.maxHeight],
-    [1, 0],
-    { clamp: true }
-  );
+  // 展开瞬间即刻模糊背景（初始值为 1），仅在用户手动向下拖入关闭区时随手指实时淡出
+  const dragBackdropOpacity = useMotionValue(1);
 
   const dragRef = useRef<{
     pointerId: number;
@@ -178,7 +175,16 @@ export function DailyReviewModal({
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const glassReady = useGlassReady(dialogRef);
+  const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLSheet);
+  useAnchoredModal({
+    dialogRef,
+    ready: useWebGLSheet ? glassReady : true,
+    fallbackY: useWebGLSheet ? 0 : 16,
+    disabled: isMobile,
+    onEntered: () => {
+      if (useWebGLSheet) refreshNestedGlass(dialogRef.current);
+    },
+  });
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -200,19 +206,17 @@ export function DailyReviewModal({
     [sheetY]
   );
 
-  // 移动端首次打开：单次纯 GPU translateY 弹簧上滑到上次记住的高度，中途零高度跳变
-  useEffect(() => {
+  // 移动端首次打开：纯 GPU translateY 非线性指数缓出从底部丝滑弹出到上次记住的高度
+  useLayoutEffect(() => {
     if (!isMobile) return;
     prevViewportHeightRef.current = viewportHeight;
+    dragBackdropOpacity.set(1);
     sheetY.set(metrics.maxHeight);
-    const rafId = window.requestAnimationFrame(() => {
-      animateSheetTo(metrics.targetOffsetY);
-    });
+    activeAnimRef.current?.stop();
+    activeAnimRef.current = animate(sheetY, metrics.targetOffsetY, SHEET_ENTER_TRANSITION);
     return () => {
-      window.cancelAnimationFrame(rafId);
       activeAnimRef.current?.stop();
     };
-    // 仅在挂载或切换到移动端模式时执行入场动画
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMobile]);
 
@@ -288,6 +292,12 @@ export function DailyReviewModal({
         ? Math.max(-28, rawY * 0.2)
         : Math.min(metrics.maxHeight, rawY);
     sheetY.set(clampedY);
+    if (clampedY > metrics.maxRestOffsetY) {
+      const span = Math.max(1, metrics.maxHeight - metrics.maxRestOffsetY);
+      dragBackdropOpacity.set(Math.max(0, 1 - (clampedY - metrics.maxRestOffsetY) / span));
+    } else {
+      dragBackdropOpacity.set(1);
+    }
   };
 
   const commitMobileSheetRatio = useCallback(
@@ -334,6 +344,8 @@ export function DailyReviewModal({
       onClose();
       return;
     }
+
+    animate(dragBackdropOpacity, 1, { duration: 0.16, ease: 'easeOut' });
 
     // 快速上甩 -> 展开到最高档并记住
     if (vy < -0.45) {
@@ -788,25 +800,14 @@ export function DailyReviewModal({
     </div>
   );
 
-  // 移动端：纯 GPU translate3d 底部抽屉（无 backdrop-blur 重绘、无高度重排、支持拖拽小白条调高/下滑关闭）
+  // 移动端：底部非线性弹出抽屉 + 即时毛玻璃背景模糊 + 支持拖拽小白条调高/下滑关闭
   if (isMobile) {
     return (
-      <motion.div
+      <div
         data-glass-skip=""
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.18 }}
-        onClick={onClose}
         className="fixed inset-0 z-[60] flex items-end justify-center overflow-hidden"
       >
-        {/* 独立遮罩层：随拖拽下滑实时淡出 */}
-        <motion.div
-          aria-hidden
-          data-glass-skip=""
-          style={{ opacity: backdropProgress }}
-          className="pointer-events-none fixed inset-0 bg-black/45"
-        />
+        <ModalBackdrop onClick={onClose} dragOpacity={dragBackdropOpacity} />
         <motion.div
           role="dialog"
           aria-modal="true"
@@ -818,7 +819,7 @@ export function DailyReviewModal({
           }}
           exit={{
             y: metrics.maxHeight + SHEET_BOTTOM_SKIRT,
-            transition: { duration: 0.22, ease: [0.32, 0.72, 0, 1] },
+            transition: SHEET_EXIT_TRANSITION,
           }}
           onClick={(e) => e.stopPropagation()}
           className={`relative z-10 flex w-full flex-col overflow-hidden rounded-t-[24px] border-t border-x will-change-transform ${
@@ -829,73 +830,51 @@ export function DailyReviewModal({
         >
           {modalBody}
         </motion.div>
-      </motion.div>
+      </div>
     );
   }
 
   // 桌面液态玻璃模式：居中 WebGL2 GlassCard
   if (useWebGLSheet) {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.14 }}
-        onClick={onClose}
-        className="fixed inset-0 z-[60] flex items-center justify-center p-5"
-      >
+      <div className="fixed inset-0 z-[60] flex items-center justify-center p-5">
+        <ModalBackdrop onClick={onClose} />
         <div
-          aria-hidden
-          data-glass-skip=""
-          className="pointer-events-none fixed inset-0 bg-black/38 backdrop-blur-[2px]"
-        />
-        <motion.div
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label={titleText}
-          initial={{ opacity: 0 }}
-          animate={glassReady ? { opacity: 1 } : { opacity: 0 }}
-          exit={{ opacity: 0, scale: 0.97 }}
-          transition={SPRING_FLUID}
           onClick={(e) => e.stopPropagation()}
-          className="relative z-10 h-[min(78dvh,640px)] w-full max-w-[540px]"
+          className="relative z-10 h-[min(78dvh,640px)] w-full max-w-[540px] will-change-transform"
         >
           <GlassCard
             tint={0.82}
             blur={12}
             className="h-full w-full overflow-hidden rounded-[26px]"
           >
-            {modalBody}
+            <div data-glass-skip="" className="h-full w-full">
+              {modalBody}
+            </div>
           </GlassCard>
-        </motion.div>
-      </motion.div>
+        </div>
+      </div>
     );
   }
 
   // 桌面经典模式：居中弹窗
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.14 }}
-      onClick={onClose}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/42 p-5"
-    >
-      <motion.div
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-5">
+      <ModalBackdrop onClick={onClose} />
+      <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={titleText}
-        initial={{ opacity: 0, y: 16, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 12, scale: 0.98 }}
-        transition={SPRING_MODAL}
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[min(78dvh,640px)] w-full max-w-[540px] flex-col overflow-hidden rounded-[24px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl"
+        className="relative z-10 flex h-[min(78dvh,640px)] w-full max-w-[540px] flex-col overflow-hidden rounded-[24px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl will-change-transform"
       >
         {modalBody}
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   );
 }

@@ -22,11 +22,14 @@ import {
   toggleAiMnemonicStyle,
 } from '../../lib/aiMnemonic';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
-import { SPRING_MODAL } from '../../lib/motion';
+import { SHEET_ENTER_TRANSITION, SHEET_EXIT_TRANSITION, refreshNestedGlass } from '../../lib/motion';
+import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useGlassReady } from '../../hooks/useGlassReady';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { useAiMnemonicGenerator } from '../../hooks/useAiMnemonicGenerator';
+import { ModalBackdrop } from '../ui/ModalBackdrop';
 
 interface MnemonicPickerModalProps {
   word: WordItem;
@@ -52,6 +55,9 @@ export function MnemonicPickerModal({
   onClose,
 }: MnemonicPickerModalProps) {
   const glass = useLiquidGlassEnabled();
+  const isMobile = useIsMobile();
+  const useWebGLModal = glass && !isMobile;
+  const mobileGlass = glass && isMobile;
   const list = getWordMnemonics(word);
   const activeIdx = getActiveMnemonicIndex(word);
 
@@ -66,7 +72,16 @@ export function MnemonicPickerModal({
     setSelectedStyles([...(aiConfig.styles || [])]);
   }, [configStylesKey]);
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const glassReady = useGlassReady(dialogRef);
+  const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
+  useAnchoredModal({
+    dialogRef,
+    ready: useWebGLModal ? glassReady : true,
+    fallbackY: useWebGLModal ? 0 : 16,
+    disabled: isMobile,
+    onEntered: () => {
+      if (useWebGLModal) refreshNestedGlass(dialogRef.current);
+    },
+  });
 
   useBackInterceptor(true, onClose);
 
@@ -148,7 +163,7 @@ export function MnemonicPickerModal({
           <Lightbulb className="h-4 w-4 shrink-0 text-amber-500" />
           <span className="text-trim truncate py-[3px]">{word.word} · 选择助记</span>
         </h3>
-        {glass ? (
+        {useWebGLModal ? (
           <GlassButton
             size="sm"
             material="clear"
@@ -163,7 +178,11 @@ export function MnemonicPickerModal({
             whileTap={{ scale: 0.9 }}
             onClick={onClose}
             aria-label="关闭"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+            className={
+              mobileGlass
+                ? 'flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.05] text-[var(--text-secondary)] dark:bg-white/[0.08] cursor-pointer'
+                : 'flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer'
+            }
           >
             <X className="h-4 w-4" />
           </motion.button>
@@ -213,7 +232,7 @@ export function MnemonicPickerModal({
                 })}
               </div>
 
-              {glass ? (
+              {useWebGLModal ? (
                 <GlassButton
                   size="sm"
                   material="tinted"
@@ -237,7 +256,11 @@ export function MnemonicPickerModal({
                   whileTap={{ scale: 0.97 }}
                   disabled={ai.generating}
                   onClick={handleAiGenerate}
-                  className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] px-3 text-[12px] font-medium text-white hover:opacity-92 disabled:opacity-55 cursor-pointer"
+                  className={`inline-flex h-8 shrink-0 items-center justify-center gap-1.5 px-3 text-[12px] font-medium text-white hover:opacity-92 disabled:opacity-55 cursor-pointer ${
+                    mobileGlass
+                      ? 'rounded-full bg-blue-600 shadow-[0_4px_12px_rgba(37,99,235,0.28)]'
+                      : 'rounded-xl bg-[var(--accent)]'
+                  }`}
                 >
                   {ai.generating ? (
                     <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -313,7 +336,7 @@ export function MnemonicPickerModal({
                     className="w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-[var(--text-primary)] outline-none"
                   />
                   <div className="flex justify-end gap-2">
-                    {glass ? (
+                    {useWebGLModal ? (
                       <>
                         <GlassButton size="sm" material="clear" onClick={() => setEditingIdx(null)}>
                           取消
@@ -332,7 +355,11 @@ export function MnemonicPickerModal({
                         <button
                           type="button"
                           onClick={() => setEditingIdx(null)}
-                          className="inline-flex h-7 items-center rounded-lg border border-[var(--border-strong)] px-3 text-[12px] leading-none text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                          className={`inline-flex h-7 items-center px-3 text-[12px] leading-none text-[var(--text-secondary)] cursor-pointer ${
+                            mobileGlass
+                              ? 'rounded-full border border-black/10 bg-black/[0.04] dark:border-white/14 dark:bg-white/[0.08]'
+                              : 'rounded-lg border border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]'
+                          }`}
                         >
                           取消
                         </button>
@@ -432,7 +459,7 @@ export function MnemonicPickerModal({
             : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60'
         }`}
       >
-        {glass ? (
+        {useWebGLModal ? (
           <div className="flex items-center gap-2.5">
             <GlassInput
               size="md"
@@ -472,14 +499,22 @@ export function MnemonicPickerModal({
                 }
               }}
               placeholder="新增一条自己的词根、谐音或画面联想助记..."
-              className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-[13px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] transition-colors"
+              className={`h-9 min-w-0 flex-1 px-3.5 text-[16px] sm:text-[13px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] transition-colors ${
+                mobileGlass
+                  ? 'rounded-full border border-black/10 bg-black/[0.035] dark:border-white/14 dark:bg-white/[0.06]'
+                  : 'rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)]'
+              }`}
             />
             <motion.button
               type="button"
               whileTap={{ scale: 0.96 }}
               disabled={!newText.trim()}
               onClick={() => void handleAdd()}
-              className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl bg-[var(--accent)] px-3.5 text-[13px] font-medium leading-none text-white hover:opacity-92 disabled:opacity-45 cursor-pointer"
+              className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 px-3.5 text-[13px] font-medium leading-none text-white hover:opacity-92 disabled:opacity-45 cursor-pointer ${
+                mobileGlass
+                  ? 'rounded-full bg-blue-600 shadow-[0_4px_12px_rgba(37,99,235,0.28)]'
+                  : 'rounded-xl bg-[var(--accent)]'
+              }`}
             >
               <Plus className="h-3.5 w-3.5 shrink-0" />
               <span className="text-trim">添加</span>
@@ -490,65 +525,64 @@ export function MnemonicPickerModal({
     </div>
   );
 
-  if (!glass) {
+  if (!useWebGLModal) {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.15 }}
-        onClick={onClose}
-        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-[2px] sm:p-4"
+      <div
+        data-glass-skip=""
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
       >
-        <motion.div
-          role="dialog"
-          aria-modal="true"
-          initial={{ opacity: 0, y: 24, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 18, scale: 0.98 }}
-          transition={SPRING_MODAL}
-          onClick={(e) => e.stopPropagation()}
-          className="flex max-h-[82vh] w-full sm:max-w-lg flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl"
-        >
-          {modalBody}
-        </motion.div>
-      </motion.div>
+        <ModalBackdrop onClick={onClose} />
+        {isMobile ? (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            initial={{ y: '100%' }}
+            animate={{ y: 0, transition: SHEET_ENTER_TRANSITION }}
+            exit={{ y: '100%', transition: SHEET_EXIT_TRANSITION }}
+            onClick={(e) => e.stopPropagation()}
+            className={`relative z-10 flex max-h-[82vh] w-full flex-col overflow-hidden rounded-t-[24px] will-change-transform ${
+              mobileGlass
+                ? 'border-t border-x border-black/10 bg-[#fbfcfe] shadow-[0_-12px_40px_rgba(15,23,42,0.2)] dark:border-white/14 dark:bg-[#151a24] dark:shadow-[0_-12px_44px_rgba(0,0,0,0.58)]'
+                : 'border-t border-x border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
+            }`}
+          >
+            {modalBody}
+          </motion.div>
+        ) : (
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="relative z-10 flex max-h-[82vh] w-full sm:max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl will-change-transform"
+          >
+            {modalBody}
+          </div>
+        )}
+      </div>
     );
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <ModalBackdrop onClick={onClose} />
       <div
-        aria-hidden
-        data-glass-skip=""
-        className="pointer-events-none fixed inset-0 bg-black/38 backdrop-blur-[2px]"
-      />
-      <motion.div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        initial={{ opacity: 0 }}
-        animate={glassReady ? { opacity: 1 } : { opacity: 0 }}
-        exit={{ opacity: 0, scale: 0.97 }}
-        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 w-full sm:max-w-lg"
+        className="relative z-10 w-full sm:max-w-lg will-change-transform"
       >
         <GlassCard
           tint={0.78}
           blur={12}
-          className="flex max-h-[82vh] w-full flex-col rounded-t-[28px] sm:rounded-[28px]"
+          className="flex max-h-[82vh] w-full flex-col rounded-[28px]"
         >
-          {modalBody}
+          <div data-glass-skip="" className="flex max-h-[82vh] w-full flex-col">
+            {modalBody}
+          </div>
         </GlassCard>
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   );
 }
