@@ -15,6 +15,7 @@ import {
   buildAheadReviewQueue,
   buildExtraDueReviewQueue,
   buildTodayQueue,
+  computeSessionProgress,
   getDailyNewWordCap,
   getDateKey,
   getMsUntilNextStudyDay,
@@ -155,6 +156,10 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const [undoStack, setUndoStack] = useState<StudyUndoEntry[]>([]);
   const [lastUndoEventId, setLastUndoEventId] = useState(0);
   const [extraNewCount, setExtraNewCount] = useState(0);
+  const [optimisticLogDelta, setOptimisticLogDelta] = useState<{
+    added: ReviewLog[];
+    deletedIds: string[];
+  }>({ added: [], deletedIds: [] });
   const undoEventSeqRef = useRef(0);
   const queueRef = useRef<WordItem[]>([]);
   const wordsRef = useRef<WordItem[]>(EMPTY_WORDS);
@@ -231,6 +236,49 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       reviewCompleted,
     };
   }, [todayLogs]);
+
+  // Dexie useLiveQuery 追上本地写入后，自动清理已落盘的乐观日志增量
+  useEffect(() => {
+    setOptimisticLogDelta((prev) => {
+      if (prev.added.length === 0 && prev.deletedIds.length === 0) return prev;
+      const liveIds = new Set(todayLogs.map((l) => l.id));
+      const nextAdded = prev.added.filter((l) => !liveIds.has(l.id));
+      const nextDeleted = prev.deletedIds.filter((id) => liveIds.has(id));
+      if (
+        nextAdded.length === prev.added.length &&
+        nextDeleted.length === prev.deletedIds.length
+      ) {
+        return prev;
+      }
+      return { added: nextAdded, deletedIds: nextDeleted };
+    });
+  }, [todayLogs]);
+
+  useEffect(() => {
+    setOptimisticLogDelta({ added: [], deletedIds: [] });
+  }, [studyDayStart]);
+
+  const effectiveTodayUniqueIds = useMemo(() => {
+    const deletedSet = new Set(optimisticLogDelta.deletedIds);
+    const ids = new Set<string>();
+    for (const log of todayLogs) {
+      if (!deletedSet.has(log.id)) {
+        ids.add(log.wordId);
+      }
+    }
+    for (const log of optimisticLogDelta.added) {
+      if (!deletedSet.has(log.id)) {
+        ids.add(log.wordId);
+      }
+    }
+    return ids;
+  }, [todayLogs, optimisticLogDelta]);
+
+  const sessionProgress = useMemo(
+    () => computeSessionProgress(effectiveTodayUniqueIds, queue),
+    [effectiveTodayUniqueIds, queue]
+  );
+  const { completedCount, totalSessionPlanned, progressPercent } = sessionProgress;
 
   const queueMeta = useMemo(
     () =>
@@ -396,8 +444,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       try {
         const now = Date.now();
         const prevQueue = queueRef.current;
-        const completedBefore = todayStats.completedUnique;
-        const totalBefore = completedBefore + prevQueue.length;
+        const completedBefore = completedCount;
+        const totalBefore = totalSessionPlanned;
 
         const result = scheduleNextReview(
           currentWord,
@@ -450,6 +498,10 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           });
         }
         setLastUndoEventId(0);
+        setOptimisticLogDelta((prev) => ({
+          added: [...prev.added, log],
+          deletedIds: prev.deletedIds.filter((id) => id !== log.id),
+        }));
         setQueue(nextQueue);
         setRevealed(false);
 
@@ -461,6 +513,10 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         } catch (err) {
           queueRef.current = prevQueue;
           extraQueueModeRef.current = prevExtraMode;
+          setOptimisticLogDelta((prev) => ({
+            ...prev,
+            added: prev.added.filter((l) => l.id !== log.id),
+          }));
           setQueue(prevQueue);
           throw err;
         }
@@ -482,7 +538,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         ratingInFlightRef.current = false;
       }
     },
-    [currentWord, settings.intervalsHours, todayStats.completedUnique]
+    [currentWord, settings.intervalsHours, completedCount, totalSessionPlanned]
   );
 
   const handleUndo = useCallback(async () => {
@@ -527,6 +583,12 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       undoStackRef.current = nextStack;
       setUndoStack(nextStack);
       setLastExitTransition(null);
+      setOptimisticLogDelta((prev) => ({
+        added: prev.added.filter((l) => l.id !== entry.log.id),
+        deletedIds: prev.deletedIds.includes(entry.log.id)
+          ? prev.deletedIds
+          : [...prev.deletedIds, entry.log.id],
+      }));
       setQueue(finalQueue);
       setRevealed(true);
       undoEventSeqRef.current += 1;
@@ -552,6 +614,10 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         extraQueueModeRef.current = prevExtraModeBeforeUndo;
         undoStackRef.current = currentStack;
         setUndoStack(currentStack);
+        setOptimisticLogDelta((prev) => ({
+          ...prev,
+          deletedIds: prev.deletedIds.filter((id) => id !== entry.log.id),
+        }));
         setQueue(prevQueueBeforeUndo);
         throw err;
       }
@@ -815,13 +881,6 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     },
     [words]
   );
-
-  const totalSessionPlanned = todayStats.completedUnique + queue.length;
-  const completedCount = todayStats.completedUnique;
-  const progressPercent =
-    totalSessionPlanned > 0
-      ? Math.min(100, Math.round((completedCount / totalSessionPlanned) * 100))
-      : 100;
 
   const upcomingReviewCount = useMemo(() => {
     const nowForCount = Date.now();

@@ -10,6 +10,7 @@ import {
   buildExtraDueReviewQueue,
   buildTodayQueue,
   computeNextReviewAt,
+  computeSessionProgress,
   estimateRetention,
   getDailyNewWordCap,
   getDateKey,
@@ -606,5 +607,43 @@ describe('Ebbinghaus adaptive scheduler', () => {
     expect(restored.bookIds).toEqual(['starter-core', 'cet4-core']);
     // 必须严格大于误评记录时间戳，确保跨端 LWW 合并时撤销胜出
     expect(restored.updatedAt).toBeGreaterThan(accidental.updatedAt);
+  });
+
+  it('computeSessionProgress keeps total stable across pass, retry-requeue, and undo without double-counting', () => {
+    // 初始：今天已完成 w1, w2；队列里还有 w3, w4, w5 -> 2 / 5
+    const initial = computeSessionProgress(
+      new Set(['w1', 'w2']),
+      [{ id: 'w3' }, { id: 'w4' }, { id: 'w5' }]
+    );
+    expect(initial).toEqual({ completedCount: 2, totalSessionPlanned: 5, progressPercent: 40 });
+
+    // 对 w3 点「忘记」：w3 写入今日日志且仍留在队列待巩固 -> 仍是 2 / 5（分母不虚增为 6）
+    const afterForgot = computeSessionProgress(
+      new Set(['w1', 'w2', 'w3']),
+      [{ id: 'w4' }, { id: 'w5' }, { id: 'w3' }]
+    );
+    expect(afterForgot).toEqual({ completedCount: 2, totalSessionPlanned: 5, progressPercent: 40 });
+
+    // 对 w4 点「记得」：w4 移出队列并乐观进入今日日志 -> 3 / 5（分母保持 5 不抖动）
+    const afterRemember = computeSessionProgress(
+      new Set(['w1', 'w2', 'w3', 'w4']),
+      [{ id: 'w5' }, { id: 'w3' }]
+    );
+    expect(afterRemember).toEqual({ completedCount: 3, totalSessionPlanned: 5, progressPercent: 60 });
+
+    // 之后 w3 巩固毕业移出队列 -> 4 / 5（分母依然保持 5）
+    const afterRetryGraduated = computeSessionProgress(
+      new Set(['w1', 'w2', 'w3', 'w4']),
+      [{ id: 'w5' }]
+    );
+    expect(afterRetryGraduated).toEqual({
+      completedCount: 4,
+      totalSessionPlanned: 5,
+      progressPercent: 80,
+    });
+
+    // 全部完成 -> 5 / 5 (100%)
+    const done = computeSessionProgress(new Set(['w1', 'w2', 'w3', 'w4', 'w5']), []);
+    expect(done).toEqual({ completedCount: 5, totalSessionPlanned: 5, progressPercent: 100 });
   });
 });

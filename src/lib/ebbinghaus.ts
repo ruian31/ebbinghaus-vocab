@@ -726,3 +726,35 @@ export function restoreWordProgressFromSnapshot(
     updatedAt: minUpdatedAt,
   };
 }
+
+/**
+ * 计算今日学习会话进度（已学完 / 今日计划总数 / 百分比）：
+ * - 仍在待学队列中的词（含「忘记/模糊」后留在本轮巩固的词）不重复计入已完成数，
+ *   避免评「忘记/模糊」时总数虚增、再次答对毕业时总数回落。
+ * - 配合乐观日志状态可保证每次评分与撤销时，分母（今日计划总数）保持稳定不抖动。
+ */
+export function computeSessionProgress(
+  todayUniqueWordIds: ReadonlySet<string>,
+  queue: ReadonlyArray<Pick<WordItem, 'id'>>
+): {
+  completedCount: number;
+  totalSessionPlanned: number;
+  progressPercent: number;
+} {
+  const queueIds = new Set<string>();
+  for (const item of queue) {
+    queueIds.add(item.id);
+  }
+  let completedCount = 0;
+  for (const id of todayUniqueWordIds) {
+    if (!queueIds.has(id)) {
+      completedCount++;
+    }
+  }
+  const totalSessionPlanned = completedCount + queueIds.size;
+  const progressPercent =
+    totalSessionPlanned > 0
+      ? Math.min(100, Math.round((completedCount / totalSessionPlanned) * 100))
+      : 100;
+  return { completedCount, totalSessionPlanned, progressPercent };
+}
