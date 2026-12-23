@@ -2521,6 +2521,8 @@ function createEngine(): GlassEngine | null {
       const found: { b: Melt; gap: number; k: number; join: number }[] = []
       for (const b of pool) {
         if (b === a || a.host.contains(b.host) || b.host.contains(a.host)) continue
+        // Never melt buttons across separate modal/dialog layers (e.g. a modal close button vs a page button behind it).
+        if (a.host.closest('[role="dialog"]') !== b.host.closest('[role="dialog"]')) continue
         const soft = cohesionSoftness(Math.min(a.rest, b.rest))
         if (soft <= 0) continue
         const gap = Math.max(Math.abs(b.x - a.x) - a.hx - b.hx, Math.abs(b.y - a.y) - a.hy - b.hy)
@@ -3539,7 +3541,28 @@ function createEngine(): GlassEngine | null {
 
   return {
     add: (v) => {
-      views.add(v)
+      // Keep DOM ancestors before descendants so a parent GlassCard paints its frosted canvas
+      // before any nested GlassInput/GlassCard snapshots its backdrop (React runs child effects first).
+      const host = hostOf(v)
+      if (host && views.size > 0) {
+        const ordered: GlassView[] = []
+        let inserted = false
+        for (const existing of views) {
+          if (!inserted) {
+            const existingHost = hostOf(existing)
+            if (existingHost && host.contains(existingHost)) {
+              ordered.push(v)
+              inserted = true
+            }
+          }
+          ordered.push(existing)
+        }
+        if (!inserted) ordered.push(v)
+        views.clear()
+        for (const item of ordered) views.add(item)
+      } else {
+        views.add(v)
+      }
       meltsChanged = true
       wake()
     },
