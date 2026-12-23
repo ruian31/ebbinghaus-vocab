@@ -34,6 +34,21 @@ interface AppShellProps {
   children: ReactNode;
 }
 
+const GITHUB_REPO_URL = 'https://github.com/ruian31/ebbinghaus-vocab';
+
+function GitHubIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+    </svg>
+  );
+}
+
 const NAV_ITEMS: Array<{
   key: TabKey;
   desktopLabel: string;
@@ -240,6 +255,17 @@ export function AppShell({
                       {accountName || '点击登录'}
                     </span>
                   </button>
+                  <motion.a
+                    href={GITHUB_REPO_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    whileTap={{ scale: 0.92 }}
+                    aria-label="访问 GitHub 仓库"
+                    title="GitHub 仓库"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                  >
+                    <GitHubIcon className="h-4 w-4" />
+                  </motion.a>
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.92 }}
@@ -265,6 +291,17 @@ export function AppShell({
                   </span>
                   <span className="truncate py-[4px] text-trim">{statusText}</span>
                 </button>
+                <motion.a
+                  href={GITHUB_REPO_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  whileTap={{ scale: 0.92 }}
+                  aria-label="访问 GitHub 仓库"
+                  title="GitHub 仓库"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                >
+                  <GitHubIcon className="h-4 w-4" />
+                </motion.a>
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.92 }}
@@ -287,6 +324,17 @@ export function AppShell({
               艾宾浩斯背单词
             </span>
             <div className="flex items-center gap-1.5">
+              <motion.a
+                href={GITHUB_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                whileTap={{ scale: 0.9 }}
+                aria-label="访问 GitHub 仓库"
+                title="GitHub 仓库"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] active:bg-[var(--bg-subtle)]"
+              >
+                <GitHubIcon className="h-[17px] w-[17px]" />
+              </motion.a>
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.9 }}
@@ -301,12 +349,23 @@ export function AppShell({
                   type="button"
                   whileTap={{ scale: 0.9 }}
                   onClick={onSyncClick}
-                  aria-label="立即同步"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] active:bg-[var(--bg-subtle)]"
+                  aria-label={syncStatus === 'syncing' ? '正在同步云端数据' : '立即同步云端数据'}
+                  aria-busy={syncStatus === 'syncing'}
+                  title={statusText}
+                  className="relative flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] active:bg-[var(--bg-subtle)]"
                 >
                   <RefreshCw
-                    className={`h-[17px] w-[17px] ${syncStatus === 'syncing' ? 'animate-spin text-[var(--accent)]' : ''}`}
+                    className={`h-[17px] w-[17px] ${
+                      syncStatus === 'syncing'
+                        ? 'animate-spin text-[var(--accent)]'
+                        : syncStatus === 'error'
+                        ? 'text-rose-500'
+                        : ''
+                    }`}
                   />
+                  {syncStatus === 'error' && (
+                    <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-rose-500" />
+                  )}
                 </motion.button>
               )}
             </div>
@@ -416,7 +475,7 @@ export function AppShell({
                 </span>
               </GlassButton>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <GlassButton
                   size="sm"
                   material="clear"
@@ -438,6 +497,22 @@ export function AppShell({
                   </span>
                 </GlassButton>
                 <GlassButton
+                  asChild
+                  size="sm"
+                  material="clear"
+                  className="w-8 !px-0"
+                >
+                  <a
+                    href={GITHUB_REPO_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="访问 GitHub 仓库"
+                    title="GitHub 仓库"
+                  >
+                    <GitHubIcon />
+                  </a>
+                </GlassButton>
+                <GlassButton
                   size="sm"
                   material="clear"
                   icon={isDark ? <Sun /> : <Moon />}
@@ -449,18 +524,34 @@ export function AppShell({
               </div>
             </>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <GlassButton
                 size="sm"
                 material="clear"
                 onClick={onAccountClick}
                 title="本地使用中（可前往设置开启云端同步）"
-                className="min-w-0 flex-1 justify-start !px-3 text-[12.5px] font-medium"
+                className="min-w-0 flex-1 justify-start !px-2.5 text-[12.5px] font-medium"
               >
-                <span className="flex min-w-0 items-center gap-2.5">
+                <span className="flex min-w-0 items-center gap-2">
                   <span className={`h-2 w-2 shrink-0 rounded-full ${statusDotColor}`} />
                   <span className="truncate leading-normal">{statusText}</span>
                 </span>
+              </GlassButton>
+              <GlassButton
+                asChild
+                size="sm"
+                material="clear"
+                className="w-8 !px-0"
+              >
+                <a
+                  href={GITHUB_REPO_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="访问 GitHub 仓库"
+                  title="GitHub 仓库"
+                >
+                  <GitHubIcon />
+                </a>
               </GlassButton>
               <GlassButton
                 size="sm"
@@ -484,6 +575,16 @@ export function AppShell({
           </span>
           {/* 移动端顶栏采用轻量 CSS 玻璃圆形按钮，避免 WebGL2 阴影画布下溢到 <main> 导致滚动时每帧触发整页 DOM 快照 */}
           <div className="flex items-center gap-2">
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="访问 GitHub 仓库"
+              title="GitHub 仓库"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-black/8 bg-white/75 text-[var(--text-secondary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_1px_4px_rgba(15,23,42,0.06)] active:scale-90 transition-transform dark:border-white/14 dark:bg-white/10 dark:text-white/90 cursor-pointer"
+            >
+              <GitHubIcon className="h-[15px] w-[15px]" />
+            </a>
             <button
               type="button"
               onClick={onToggleTheme}
@@ -496,12 +597,23 @@ export function AppShell({
               <button
                 type="button"
                 onClick={onSyncClick}
-                aria-label="立即同步"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-black/8 bg-white/75 text-[var(--text-secondary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_1px_4px_rgba(15,23,42,0.06)] active:scale-90 transition-transform dark:border-white/14 dark:bg-white/10 dark:text-white/90 cursor-pointer"
+                aria-label={syncStatus === 'syncing' ? '正在同步云端数据' : '立即同步云端数据'}
+                aria-busy={syncStatus === 'syncing'}
+                title={statusText}
+                className="relative flex h-8 w-8 items-center justify-center rounded-full border border-black/8 bg-white/75 text-[var(--text-secondary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_1px_4px_rgba(15,23,42,0.06)] active:scale-90 transition-transform dark:border-white/14 dark:bg-white/10 dark:text-white/90 cursor-pointer"
               >
                 <RefreshCw
-                  className={`h-[15px] w-[15px] ${syncStatus === 'syncing' ? 'animate-spin text-[var(--accent)]' : ''}`}
+                  className={`h-[15px] w-[15px] ${
+                    syncStatus === 'syncing'
+                      ? 'animate-spin text-[var(--accent)]'
+                      : syncStatus === 'error'
+                      ? 'text-rose-500'
+                      : ''
+                  }`}
                 />
+                {syncStatus === 'error' && (
+                  <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-rose-500" />
+                )}
               </button>
             )}
           </div>
