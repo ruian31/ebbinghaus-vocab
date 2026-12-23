@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import './index.css';
 import App from './App';
+import { installModalOriginTracker } from './lib/modalOrigin';
+
+installModalOriginTracker();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (Capacitor.isNativePlatform()) {

@@ -356,3 +356,76 @@ input[type="number"] {
     filter: none;
   }
 }
+
+/* ============================================================================
+   Immediate Frosted Modal Backdrop & Anchored Non-Linear GlassDialog Transitions
+   ============================================================================ */
+
+.modal-backdrop-blur {
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+  will-change: opacity;
+}
+
+@media (min-width: 640px) {
+  .modal-backdrop-blur {
+    -webkit-backdrop-filter: blur(11px);
+    backdrop-filter: blur(11px);
+  }
+}
+
+.glass-dialog-anchored {
+  translate: 0 0;
+  transition:
+    opacity 0.11s cubic-bezier(0.16, 1, 0.3, 1),
+    scale 0.39s cubic-bezier(0.16, 1, 0.3, 1),
+    translate 0.39s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  will-change: translate, scale, opacity;
+}
+
+.glass-dialog-anchored[data-starting-style] {
+  scale: var(--modal-from-scale, 0.92) !important;
+  translate: var(--modal-from-x, 0px) var(--modal-from-y, 0px) !important;
+  opacity: 0 !important;
+}
+
+.glass-dialog-anchored[data-ending-style] {
+  scale: var(--modal-exit-scale, 0.96) !important;
+  translate: var(--modal-exit-x, 0px) var(--modal-exit-y, 0px) !important;
+  opacity: 0 !important;
+  transition:
+    opacity 0.17s cubic-bezier(0.32, 0.72, 0, 1),
+    scale 0.22s cubic-bezier(0.32, 0.72, 0, 1),
+    translate 0.22s cubic-bezier(0.32, 0.72, 0, 1) !important;
+}
+
+/* Instant frosted backdrop blur for GlassDialog sibling backdrop */
+[data-glass-skip]:has(+ .glass-dialog-anchored) {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition: opacity 85ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+[data-glass-skip]:has(+ .glass-dialog-anchored[data-ending-style]) {
+  transition: opacity 190ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .modal-backdrop-blur,
+  [data-glass-skip]:has(+ .glass-dialog-anchored) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-dialog-anchored,
+  .glass-dialog-anchored[data-ending-style] {
+    transition: opacity 0.15s ease !important;
+  }
+  .glass-dialog-anchored[data-starting-style],
+  .glass-dialog-anchored[data-ending-style] {
+    scale: 1 !important;
+    translate: 0 0 !important;
+  }
+}
