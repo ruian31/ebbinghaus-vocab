@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   BookMarked,
   Check,
+  CheckSquare,
   ChevronRight,
   Download,
   Layers,
@@ -14,7 +15,7 @@ import {
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { AccentType, DictBookMeta } from '../../types/vocab';
-import { STARTER_BOOK_ID } from '../../lib/dictLoader';
+import { STARTER_BOOK_ID, parseActiveBookIds } from '../../lib/dictLoader';
 import { SPRING_SNAPPY, refreshNestedGlass } from '../../lib/motion';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useGlassReady } from '../../hooks/useGlassReady';
@@ -23,6 +24,7 @@ import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 import { BookPreviewView } from './BookPreviewView';
+import { MobileBookSelectorSheet } from './MobileBookSelectorSheet';
 
 interface BookSelectorModalProps {
   catalog: DictBookMeta[];
@@ -30,8 +32,10 @@ interface BookSelectorModalProps {
   accent: AccentType;
   installedSet: Set<string>;
   loadingBookId: string | null;
+  batchProgress?: { done: number; total: number } | null;
   error: string | null;
   onSelect: (book: DictBookMeta) => Promise<void>;
+  onSelectBooks?: (books: DictBookMeta[]) => Promise<void>;
   onRemove: (bookId: string) => Promise<void>;
   onClose: () => void;
 }
@@ -51,8 +55,10 @@ export function BookSelectorModal({
   accent,
   installedSet,
   loadingBookId,
+  batchProgress,
   error,
   onSelect,
+  onSelectBooks,
   onRemove,
   onClose,
 }: BookSelectorModalProps) {
@@ -63,6 +69,14 @@ export function BookSelectorModal({
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [previewBook, setPreviewBook] = useState<DictBookMeta | null>(null);
+  const activeBookSet = useMemo(() => {
+    const parsed = parseActiveBookIds(activeBookId);
+    if (!parsed) return new Set(installedSet);
+    return new Set(parsed);
+  }, [activeBookId, installedSet]);
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(activeBookSet));
+  const [submittingMulti, setSubmittingMulti] = useState(false);
   const listRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
@@ -70,6 +84,7 @@ export function BookSelectorModal({
     dialogRef,
     ready: useWebGLModal ? glassReady : true,
     fallbackY: useWebGLModal ? 0 : 16,
+    disabled: isMobile,
     onEntered: () => {
       if (useWebGLModal) refreshNestedGlass(dialogRef.current);
     },
@@ -108,299 +123,98 @@ export function BookSelectorModal({
     onClose();
   };
 
-  // 移动端：纯 GPU 合成弹窗 + 即时毛玻璃背景模糊 + 按钮锚定非线性展开
+  const handleChooseBooks = async (books: DictBookMeta[]) => {
+    if (books.length === 0) return;
+    if (onSelectBooks) {
+      await onSelectBooks(books);
+    } else if (books.length === 1) {
+      await onSelect(books[0]);
+    }
+    onClose();
+  };
+
+  const toggleDesktopMulti = () => {
+    setMultiSelectMode((prev) => {
+      const next = !prev;
+      if (next) setSelectedIds(new Set(activeBookSet));
+      return next;
+    });
+  };
+
+  const toggleDesktopBook = (bookId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(bookId)) next.delete(bookId);
+      else next.add(bookId);
+      return next;
+    });
+  };
+
+  const allCatalogSelected = useMemo(
+    () => catalog.length > 0 && catalog.every((b) => selectedIds.has(b.id)),
+    [catalog, selectedIds]
+  );
+
+  const allFilteredSelected = useMemo(
+    () => filtered.length > 0 && filtered.every((b) => selectedIds.has(b.id)),
+    [filtered, selectedIds]
+  );
+
+  const handleToggleAllCatalogDesktop = () => {
+    if (allCatalogSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(catalog.map((b) => b.id)));
+    }
+  };
+
+  const handleToggleFilteredDesktop = () => {
+    if (filtered.length === 0) return;
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allFilteredSelected) {
+        for (const b of filtered) next.delete(b.id);
+      } else {
+        for (const b of filtered) next.add(b.id);
+      }
+      return next;
+    });
+  };
+
+  const handleConfirmDesktopMulti = async () => {
+    if (selectedIds.size === 0 || submittingMulti) return;
+    const chosen = catalog.filter((b) => selectedIds.has(b.id));
+    if (chosen.length === 0) return;
+    setSubmittingMulti(true);
+    try {
+      await handleChooseBooks(chosen);
+    } finally {
+      setSubmittingMulti(false);
+    }
+  };
+
+  // 移动端：左侧竖排分类栏 + 滚动自动联动 + 多选词书 + 可调高底部抽屉
   if (isMobile) {
     return (
-      <div
-        data-glass-skip=""
-        className="fixed inset-0 z-[60] flex items-center justify-center p-3"
-      >
-        <ModalBackdrop onClick={onClose} />
-        <div
-          ref={dialogRef}
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => e.stopPropagation()}
-          className={`relative z-10 grid h-[min(680px,86dvh)] w-full max-w-3xl overflow-hidden will-change-transform ${
-            glass
-              ? 'rounded-[24px] border border-black/10 bg-[#fbfcfe] shadow-[0_18px_48px_rgba(15,23,42,0.22)] dark:border-white/14 dark:bg-[#151a24] dark:shadow-[0_18px_52px_rgba(0,0,0,0.58)]'
-              : 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
-          }`}
-        >
-          {!previewBook && (
-            <div className="col-start-1 row-start-1 z-10 flex h-full w-full flex-col overflow-hidden">
-              <div
-                className={`flex shrink-0 items-center justify-between border-b px-4 py-3.5 ${
-                  glass
-                    ? 'border-black/8 dark:border-white/10'
-                    : 'border-[var(--border-subtle)]'
-                }`}
-              >
-                <h3 className="flex items-center gap-2 text-[16px] font-semibold">
-                  <BookMarked className="h-4.5 w-4.5 text-[var(--accent)]" />
-                  选择词书（共 {catalog.length} 本）
-                </h3>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="关闭"
-                  className={
-                    glass
-                      ? 'flex h-8 w-8 items-center justify-center rounded-full bg-black/[0.05] text-[var(--text-secondary)] active:scale-90 transition-transform dark:bg-white/[0.08] cursor-pointer'
-                      : 'rounded-lg p-1.5 text-[var(--text-muted)] active:scale-90 transition-transform cursor-pointer'
-                  }
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div
-                className={`shrink-0 space-y-2.5 border-b px-4 py-3 ${
-                  glass
-                    ? 'border-black/8 dark:border-white/10'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50'
-                }`}
-              >
-                <div className="flex flex-col gap-2">
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-                    <input
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder="搜索年级或考试：四级、雅思、编程..."
-                      className={
-                        glass
-                          ? 'h-10 w-full rounded-full border border-black/10 bg-black/[0.035] pl-10 pr-9 text-[16px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)] dark:border-white/12 dark:bg-white/[0.06]'
-                          : 'w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-9 pr-9 text-[16px] outline-none focus:border-[var(--accent)]'
-                      }
-                    />
-                    {query && (
-                      <button
-                        type="button"
-                        onClick={() => setQuery('')}
-                        aria-label="清空搜索"
-                        className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-black/[0.08] text-[var(--text-secondary)] active:scale-90 transition-transform dark:bg-white/[0.12] cursor-pointer"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleChoose(ALL_BOOKS_OPTION)}
-                    className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 px-3.5 text-[13px] font-medium active:scale-[0.98] transition-[background-color,color,transform] cursor-pointer ${
-                      glass ? 'rounded-full' : 'rounded-xl border'
-                    } ${
-                      activeBookId === 'all'
-                        ? glass
-                          ? 'bg-blue-600 text-white shadow-[0_4px_12px_rgba(37,99,235,0.28)]'
-                          : 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                        : glass
-                        ? 'border border-black/10 bg-black/[0.04] text-[var(--text-primary)] dark:border-white/12 dark:bg-white/[0.07]'
-                        : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    <Layers className="h-3.5 w-3.5" />
-                    混合学习全部已选词书
-                  </button>
-                </div>
-
-                <div
-                  role="tablist"
-                  aria-label="词书分类"
-                  className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5 select-none"
-                >
-                  {categories.map((cat) => {
-                    const active = category === cat;
-                    return (
-                      <button
-                        key={cat}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => handleCategoryChange(cat)}
-                        className={`shrink-0 px-3 py-1 text-[12.5px] font-medium active:scale-95 transition-[background-color,color,transform] cursor-pointer ${
-                          glass ? 'rounded-full' : 'rounded-lg'
-                        } ${
-                          active
-                            ? glass
-                              ? 'bg-blue-600 text-white'
-                              : 'bg-[var(--accent)] text-white'
-                            : glass
-                            ? 'bg-black/[0.05] text-[var(--text-secondary)] dark:bg-white/[0.08]'
-                            : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {error && (
-                <div className="mx-4 mt-2.5 shrink-0 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-[12.5px] text-rose-600 dark:text-rose-400">
-                  {error}
-                </div>
-              )}
-
-              <div
-                ref={listRef}
-                style={{ contain: 'layout style' }}
-                className="scroll-stable flex-1 overflow-y-auto overscroll-contain p-4"
-              >
-                <div className="grid content-start grid-cols-1 gap-2.5">
-                  {filtered.length === 0 ? (
-                    <div className="py-14 text-center text-[13.5px] text-[var(--text-muted)]">
-                      没有找到匹配的词书
-                    </div>
-                  ) : (
-                    filtered.map((book) => {
-                      const isActive = activeBookId === book.id;
-                      const isInstalled = installedSet.has(book.id);
-                      const isLoading = loadingBookId === book.id;
-
-                      return (
-                        <div
-                          key={book.id}
-                          onClick={() => setPreviewBook(book)}
-                          role="button"
-                          tabIndex={0}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setPreviewBook(book);
-                            }
-                          }}
-                          className={`group flex flex-col justify-between border p-3.5 active:scale-[0.99] transition-[background-color,border-color,transform] cursor-pointer [content-visibility:auto] [contain-intrinsic-size:0_132px] ${
-                            glass ? 'rounded-2xl' : 'rounded-xl'
-                          } ${
-                            isActive
-                              ? glass
-                                ? 'border-blue-500/55 bg-blue-500/[0.08]'
-                                : 'border-[var(--accent)] bg-[var(--accent-soft)]/60'
-                              : glass
-                              ? 'border-black/8 bg-black/[0.025] dark:border-white/10 dark:bg-white/[0.04]'
-                              : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/45'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <span
-                                  className={`inline-block px-2 py-0.5 text-[10.5px] font-medium ${
-                                    glass
-                                      ? 'rounded-full bg-black/[0.06] text-[var(--text-secondary)] dark:bg-white/[0.08]'
-                                      : 'rounded bg-[var(--bg-subtle)] text-[var(--text-muted)]'
-                                  }`}
-                                >
-                                  {book.category}
-                                </span>
-                                <h4 className="mt-1 flex items-center gap-1 text-[14.5px] font-semibold text-[var(--text-primary)]">
-                                  <span>{book.name}</span>
-                                  <ChevronRight className="h-3.5 w-3.5 opacity-45" />
-                                </h4>
-                              </div>
-                              <span className="shrink-0 text-[12px] font-medium tabular-nums text-[var(--text-secondary)]">
-                                {book.count.toLocaleString()} 词
-                              </span>
-                            </div>
-                            <p className="mt-1 text-[12px] text-[var(--text-muted)] line-clamp-2">
-                              {book.description}
-                            </p>
-                          </div>
-
-                          <div
-                            className={`mt-3 flex items-center justify-between gap-2 pt-2.5 border-t ${
-                              glass
-                                ? 'border-black/6 dark:border-white/10'
-                                : 'border-[var(--border-subtle)]/70'
-                            }`}
-                          >
-                            {isInstalled && book.id !== STARTER_BOOK_ID ? (
-                              <button
-                                type="button"
-                                disabled={isLoading}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void onRemove(book.id);
-                                }}
-                                className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)] active:text-rose-500 cursor-pointer"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                                移除未学词
-                              </button>
-                            ) : (
-                              <span className="text-[11.5px] text-[var(--text-muted)]">
-                                {isInstalled ? '已离线 · 点击预览词表' : '点击预览词表'}
-                              </span>
-                            )}
-
-                            <button
-                              type="button"
-                              disabled={isLoading}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleChoose(book);
-                              }}
-                              className={`inline-flex h-8 items-center justify-center gap-1.5 px-3.5 text-[12.5px] font-semibold leading-none active:scale-95 transition-[background-color,opacity,transform] cursor-pointer ${
-                                glass ? 'rounded-full' : 'rounded-lg'
-                              } ${
-                                isActive
-                                  ? 'bg-blue-600 text-white'
-                                  : isInstalled
-                                  ? glass
-                                    ? 'border border-black/10 bg-white text-[var(--text-primary)] dark:border-white/16 dark:bg-white/10'
-                                    : 'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                                  : 'bg-blue-600 text-white'
-                              }`}
-                            >
-                              {isLoading ? (
-                                <>
-                                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                                  <span className="text-trim">导入中...</span>
-                                </>
-                              ) : isActive ? (
-                                <>
-                                  <Check className="h-3.5 w-3.5 shrink-0" />
-                                  <span className="text-trim">当前学习中</span>
-                                </>
-                              ) : isInstalled ? (
-                                <span className="text-trim">切换此书</span>
-                              ) : (
-                                <>
-                                  <Download className="h-3.5 w-3.5 shrink-0" />
-                                  <span className="text-trim">选用此书</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          <AnimatePresence>
-            {previewBook && (
-              <BookPreviewView
-                key={previewBook.id}
-                book={previewBook}
-                accent={accent}
-                isActive={activeBookId === previewBook.id}
-                isInstalled={installedSet.has(previewBook.id)}
-                isLoadingAction={loadingBookId === previewBook.id}
-                onBack={() => setPreviewBook(null)}
-                onChoose={handleChoose}
-                onClose={onClose}
-              />
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
+      <MobileBookSelectorSheet
+        glass={glass}
+        catalog={catalog}
+        query={query}
+        activeBookId={activeBookId}
+        accent={accent}
+        installedSet={installedSet}
+        loadingBookId={loadingBookId}
+        batchProgress={batchProgress}
+        error={error}
+        previewBook={previewBook}
+        listRef={listRef}
+        onQueryChange={setQuery}
+        onPreviewBook={setPreviewBook}
+        onChoose={handleChoose}
+        onChooseBooks={handleChooseBooks}
+        onRemove={onRemove}
+        onClose={onClose}
+      />
     );
   }
 
@@ -453,6 +267,18 @@ export function BookSelectorModal({
                     className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors"
                   />
                 </div>
+                <button
+                  type="button"
+                  onClick={toggleDesktopMulti}
+                  className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[13px] font-medium active:scale-[0.97] transition-[background-color,color,border-color,transform] cursor-pointer ${
+                    multiSelectMode
+                      ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                      : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <CheckSquare className="h-3.5 w-3.5" />
+                  {multiSelectMode ? '取消多选' : '多选词书'}
+                </button>
                 <button
                   type="button"
                   onClick={() => void handleChoose(ALL_BOOKS_OPTION)}
@@ -515,38 +341,59 @@ export function BookSelectorModal({
                   </div>
                 ) : (
                   filtered.map((book) => {
-                    const isActive = activeBookId === book.id;
+                    const isActive = activeBookSet.has(book.id);
+                    const isChecked = selectedIds.has(book.id);
                     const isInstalled = installedSet.has(book.id);
                     const isLoading = loadingBookId === book.id;
 
                     return (
                       <div
                         key={book.id}
-                        onClick={() => setPreviewBook(book)}
+                        onClick={() => {
+                          if (multiSelectMode) toggleDesktopBook(book.id);
+                          else setPreviewBook(book);
+                        }}
                         role="button"
                         tabIndex={0}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            setPreviewBook(book);
+                            if (multiSelectMode) toggleDesktopBook(book.id);
+                            else setPreviewBook(book);
                           }
                         }}
                         className={`group flex flex-col justify-between rounded-xl border p-3.5 active:scale-[0.985] transition-[background-color,border-color,transform] cursor-pointer ${
-                          isActive
+                          (multiSelectMode ? isChecked : isActive)
                             ? 'border-[var(--accent)] bg-[var(--accent-soft)]/60'
                             : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/45 hover:border-[var(--border-strong)] hover:bg-[var(--bg-canvas)]/80'
                         }`}
                       >
                         <div>
                           <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <span className="inline-block rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--text-muted)]">
-                                {book.category}
-                              </span>
-                              <h4 className="mt-1 flex items-center gap-1 text-[14.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors">
-                                <span>{book.name}</span>
-                                <ChevronRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-75 group-hover:translate-x-0 transition-[opacity,transform]" />
-                              </h4>
+                            <div className="flex items-start gap-2 min-w-0">
+                              {multiSelectMode && (
+                                <span
+                                  aria-hidden="true"
+                                  className={`mt-1 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                                    isChecked
+                                      ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                      : 'border-[var(--border-strong)] bg-[var(--bg-surface)]'
+                                  }`}
+                                >
+                                  {isChecked && <Check className="h-3 w-3" strokeWidth={2.8} />}
+                                </span>
+                              )}
+                              <div>
+                                <span className="inline-block rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--text-muted)]">
+                                  {book.category}
+                                </span>
+                                <h4 className="mt-1 flex items-center gap-1 text-[14.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors">
+                                  <span>{book.name}</span>
+                                  {!multiSelectMode && (
+                                    <ChevronRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-75 group-hover:translate-x-0 transition-[opacity,transform]" />
+                                  )}
+                                </h4>
+                              </div>
                             </div>
                             <span className="shrink-0 text-[12px] font-medium text-[var(--text-secondary)]">
                               {book.count.toLocaleString()} 词
@@ -618,6 +465,64 @@ export function BookSelectorModal({
                 )}
               </motion.div>
             </div>
+
+            {multiSelectMode && (
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-3">
+                <div className="flex items-center gap-3">
+                  <span className="text-[13px] text-[var(--text-secondary)]">
+                    已勾选 <strong className="tabular-nums text-[var(--text-primary)]">{selectedIds.size}</strong> / {catalog.length} 本
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {category !== '全部' && filtered.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleToggleFilteredDesktop}
+                      className="rounded-xl border border-[var(--border-strong)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      {allFilteredSelected ? '取消本类' : '全选本类'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleToggleAllCatalogDesktop}
+                    className="rounded-xl border border-[var(--border-strong)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    {allCatalogSelected ? '取消全选' : '全选全部'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(new Set(installedSet))}
+                    className="rounded-xl border border-[var(--border-strong)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    全选已离线
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedIds.size === 0 || submittingMulti || Boolean(loadingBookId)}
+                    onClick={() => void handleConfirmDesktopMulti()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-1.5 text-[13px] font-medium text-white hover:opacity-92 disabled:opacity-45 cursor-pointer"
+                  >
+                    {submittingMulti || loadingBookId ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span className="tabular-nums">
+                          {batchProgress && batchProgress.total > 1
+                            ? `加载中 ${batchProgress.done}/${batchProgress.total}`
+                            : '加载中...'}
+                        </span>
+                      </>
+                    ) : (
+                      <span>
+                        {selectedIds.size > 1
+                          ? `联合学习 (${selectedIds.size} 本)`
+                          : '开始学习'}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
           </motion.div>
 
           <AnimatePresence>
@@ -626,7 +531,7 @@ export function BookSelectorModal({
                 key={previewBook.id}
                 book={previewBook}
                 accent={accent}
-                isActive={activeBookId === previewBook.id}
+                isActive={activeBookSet.has(previewBook.id)}
                 isInstalled={installedSet.has(previewBook.id)}
                 isLoadingAction={loadingBookId === previewBook.id}
                 onBack={() => setPreviewBook(null)}
@@ -697,6 +602,16 @@ export function BookSelectorModal({
                     />
                     <GlassButton
                       size="md"
+                      material={multiSelectMode ? 'tinted' : 'clear'}
+                      icon={<CheckSquare />}
+                      iconPosition="start"
+                      onClick={toggleDesktopMulti}
+                      className={multiSelectMode ? 'bg-blue-600 text-white' : ''}
+                    >
+                      {multiSelectMode ? '取消多选' : '多选词书'}
+                    </GlassButton>
+                    <GlassButton
+                      size="md"
                       material={activeBookId === 'all' ? 'tinted' : 'clear'}
                       icon={<Layers />}
                       iconPosition="start"
@@ -753,38 +668,59 @@ export function BookSelectorModal({
                       </div>
                     ) : (
                       filtered.map((book) => {
-                        const isActive = activeBookId === book.id;
+                        const isActive = activeBookSet.has(book.id);
+                        const isChecked = selectedIds.has(book.id);
                         const isInstalled = installedSet.has(book.id);
                         const isLoading = loadingBookId === book.id;
 
                         return (
                           <div
                             key={book.id}
-                            onClick={() => setPreviewBook(book)}
+                            onClick={() => {
+                              if (multiSelectMode) toggleDesktopBook(book.id);
+                              else setPreviewBook(book);
+                            }}
                             role="button"
                             tabIndex={0}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
-                                setPreviewBook(book);
+                                if (multiSelectMode) toggleDesktopBook(book.id);
+                                else setPreviewBook(book);
                               }
                             }}
                             className={`group flex flex-col justify-between rounded-2xl border p-4 active:scale-[0.985] transition-[background-color,border-color,transform] cursor-pointer ${
-                              isActive
+                              (multiSelectMode ? isChecked : isActive)
                                 ? 'border-blue-500/60 bg-blue-500/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
                                 : 'border-black/8 dark:border-white/12 bg-white/55 dark:bg-white/[0.05] hover:border-black/15 dark:hover:border-white/22 hover:bg-white/75 dark:hover:bg-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
                             }`}
                           >
                             <div>
                               <div className="flex items-start justify-between gap-2">
-                                <div>
-                                  <span className="inline-block rounded-full bg-black/[0.06] dark:bg-white/[0.08] px-2 py-0.5 text-[10.5px] font-medium text-[var(--text-secondary)]">
-                                    {book.category}
-                                  </span>
-                                  <h4 className="mt-1.5 flex items-center gap-1 text-[14.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors">
-                                    <span>{book.name}</span>
-                                    <ChevronRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-75 group-hover:translate-x-0 transition-[opacity,transform]" />
-                                  </h4>
+                                <div className="flex items-start gap-2 min-w-0">
+                                  {multiSelectMode && (
+                                    <span
+                                      aria-hidden="true"
+                                      className={`mt-1 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                                        isChecked
+                                          ? 'border-blue-600 bg-blue-600 text-white'
+                                          : 'border-black/20 dark:border-white/25'
+                                      }`}
+                                    >
+                                      {isChecked && <Check className="h-3 w-3" strokeWidth={2.8} />}
+                                    </span>
+                                  )}
+                                  <div>
+                                    <span className="inline-block rounded-full bg-black/[0.06] dark:bg-white/[0.08] px-2 py-0.5 text-[10.5px] font-medium text-[var(--text-secondary)]">
+                                      {book.category}
+                                    </span>
+                                    <h4 className="mt-1.5 flex items-center gap-1 text-[14.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors">
+                                      <span>{book.name}</span>
+                                      {!multiSelectMode && (
+                                        <ChevronRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-75 group-hover:translate-x-0 transition-[opacity,transform]" />
+                                      )}
+                                    </h4>
+                                  </div>
                                 </div>
                                 <span className="shrink-0 text-[12px] font-medium text-[var(--text-secondary)]">
                                   {book.count.toLocaleString()} 词
@@ -856,6 +792,54 @@ export function BookSelectorModal({
                     )}
                   </motion.div>
                 </div>
+
+                {multiSelectMode && (
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-black/8 dark:border-white/10 px-5 py-3">
+                    <span className="text-[13px] text-[var(--text-secondary)]">
+                      已勾选 <strong className="tabular-nums text-[var(--text-primary)]">{selectedIds.size}</strong> / {catalog.length} 本
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {category !== '全部' && filtered.length > 0 && (
+                        <GlassButton
+                          size="sm"
+                          material="clear"
+                          onClick={handleToggleFilteredDesktop}
+                        >
+                          {allFilteredSelected ? '取消本类' : '全选本类'}
+                        </GlassButton>
+                      )}
+                      <GlassButton
+                        size="sm"
+                        material="clear"
+                        onClick={handleToggleAllCatalogDesktop}
+                      >
+                        {allCatalogSelected ? '取消全选' : '全选全部'}
+                      </GlassButton>
+                      <GlassButton
+                        size="sm"
+                        material="clear"
+                        onClick={() => setSelectedIds(new Set(installedSet))}
+                      >
+                        全选已离线
+                      </GlassButton>
+                      <GlassButton
+                        size="md"
+                        material="tinted"
+                        disabled={selectedIds.size === 0 || submittingMulti || Boolean(loadingBookId)}
+                        onClick={() => void handleConfirmDesktopMulti()}
+                        className="bg-blue-600 text-white"
+                      >
+                        {submittingMulti || loadingBookId
+                          ? batchProgress && batchProgress.total > 1
+                            ? `加载中 ${batchProgress.done}/${batchProgress.total}`
+                            : '加载中...'
+                          : selectedIds.size > 1
+                          ? `联合学习 (${selectedIds.size} 本)`
+                          : '开始学习'}
+                      </GlassButton>
+                    </div>
+                  </div>
+                )}
               </motion.div>
             )}
 
@@ -866,7 +850,7 @@ export function BookSelectorModal({
                   key={previewBook.id}
                   book={previewBook}
                   accent={accent}
-                  isActive={activeBookId === previewBook.id}
+                  isActive={activeBookSet.has(previewBook.id)}
                   isInstalled={installedSet.has(previewBook.id)}
                   isLoadingAction={loadingBookId === previewBook.id}
                   onBack={() => setPreviewBook(null)}

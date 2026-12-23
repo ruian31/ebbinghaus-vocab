@@ -567,8 +567,10 @@ export function App() {
                 accent={settings.accent}
                 installedSet={dict.installedSet}
                 loadingBookId={dict.loadingBookId}
+                batchProgress={dict.batchProgress}
                 error={dict.error}
                 onSelect={dict.selectBook}
+                onSelectBooks={dict.selectBooks}
                 onRemove={dict.removeBook}
                 onClose={handleCloseBookSelector}
               />

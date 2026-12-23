@@ -1,10 +1,10 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, Check, Download, Lightbulb, Loader2, Search, Volume2, X } from 'lucide-react';
+import { ArrowLeft, Check, Download, Lightbulb, Loader2, Search, Trash2, Volume2, X } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { AccentType, DictBookMeta } from '../../types/vocab';
-import { fetchBookPreviewWords, type PreviewWordEntry } from '../../lib/dictLoader';
+import { STARTER_BOOK_ID, fetchBookPreviewWords, type PreviewWordEntry } from '../../lib/dictLoader';
 import { speakWord } from '../../lib/speech';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -16,8 +16,10 @@ interface BookPreviewViewProps {
   isActive: boolean;
   isInstalled: boolean;
   isLoadingAction: boolean;
+  mobileBottomPad?: number;
   onBack: () => void;
   onChoose: (book: DictBookMeta) => Promise<void>;
+  onRemove?: (bookId: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -30,8 +32,10 @@ export function BookPreviewView({
   isActive,
   isInstalled,
   isLoadingAction,
+  mobileBottomPad = 0,
   onBack,
   onChoose,
+  onRemove,
   onClose,
 }: BookPreviewViewProps) {
   const glass = useLiquidGlassEnabled();
@@ -234,7 +238,14 @@ export function BookPreviewView({
         </div>
 
         <div
-          style={{ contain: 'layout style' }}
+          style={{
+            contain: 'layout style',
+            ...(isMobile && mobileBottomPad > 0
+              ? {
+                  paddingBottom: `calc(${mobileBottomPad}px + max(1rem, env(safe-area-inset-bottom)))`,
+                }
+              : undefined),
+          }}
           className="scroll-stable flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5"
         >
           {loading ? (
@@ -324,6 +335,27 @@ export function BookPreviewView({
             </div>
           )}
         </div>
+
+        {isMobile && isInstalled && book.id !== STARTER_BOOK_ID && onRemove && (
+          <div
+            className={`flex shrink-0 items-center justify-between gap-2 border-t px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${
+              glass
+                ? 'border-black/8 dark:border-white/10'
+                : 'border-[var(--border-subtle)]'
+            }`}
+          >
+            <span className="text-[12px] text-[var(--text-muted)]">已离线缓存至本地</span>
+            <button
+              type="button"
+              disabled={isLoadingAction}
+              onClick={() => void onRemove(book.id)}
+              className="inline-flex h-8 items-center gap-1 rounded-full bg-rose-500/10 px-3 text-[12px] font-medium text-rose-600 active:scale-95 transition-transform dark:bg-rose-500/15 dark:text-rose-400 cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>移除未学词</span>
+            </button>
+          </div>
+        )}
       </motion.div>
     );
   }
