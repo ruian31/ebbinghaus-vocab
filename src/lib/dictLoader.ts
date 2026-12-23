@@ -491,9 +491,44 @@ export function getWordBookIds(word: WordItem): string[] {
   return [word.id.startsWith('seed-') ? STARTER_BOOK_ID : 'custom'];
 }
 
+/**
+ * 解析 activeBookId：
+ * - 空字符串或 'all' -> null（表示全部已选词书）
+ * - 单本 'cet4-core' -> ['cet4-core']
+ * - 多选 'cet4-core,ielts-core' -> ['cet4-core', 'ielts-core']
+ */
+export function parseActiveBookIds(activeBookId: string | undefined): string[] | null {
+  const raw = (activeBookId || '').trim();
+  if (!raw || raw === 'all') return null;
+  const ids = Array.from(
+    new Set(
+      raw
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean)
+    )
+  );
+  if (ids.length === 0 || ids.includes('all')) return null;
+  return ids;
+}
+
+/**
+ * 将选中的词书 ID 列表序列化为规范的 activeBookId 字符串（多本时排序去重以保证队列快照与跨端同步稳定）
+ */
+export function serializeActiveBookIds(bookIds: string[]): string {
+  const unique = Array.from(
+    new Set(bookIds.map((id) => id.trim()).filter((id) => Boolean(id) && id !== 'all'))
+  );
+  if (unique.length === 0) return STARTER_BOOK_ID;
+  if (unique.length === 1) return unique[0];
+  return unique.sort().join(',');
+}
+
 export function isWordInBook(word: WordItem, activeBookId: string): boolean {
-  if (!activeBookId || activeBookId === 'all') return true;
-  return getWordBookIds(word).includes(activeBookId);
+  const selectedIds = parseActiveBookIds(activeBookId);
+  if (!selectedIds) return true;
+  const wordBooks = getWordBookIds(word);
+  return selectedIds.some((id) => wordBooks.includes(id));
 }
 
 /**

@@ -17,6 +17,7 @@ import {
 } from '../lib/db';
 import {
   downloadMissingSyncedBooks,
+  parseActiveBookIds,
   reconcileRemovedBooksAndFindMissing,
 } from '../lib/dictLoader';
 import { getSupabaseClient } from '../lib/supabaseClient';
@@ -350,10 +351,10 @@ export function useSync(
           await updateSettings(settingsPatch);
           lastCompletedAtRef.current = syncResult.syncedAt;
 
+          const activeIds = parseActiveBookIds(effectiveSettings.activeBookId);
           const activeBookAffectedByRemoval =
             removedIds.length > 0 &&
-            (effectiveSettings.activeBookId === 'all' ||
-              removedIds.includes(effectiveSettings.activeBookId));
+            (!activeIds || activeIds.some((id) => removedIds.includes(id)));
 
           const stateChanged =
             syncResult.activeBookId !== effectiveSettings.activeBookId ||

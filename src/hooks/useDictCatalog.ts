@@ -7,7 +7,9 @@ import {
   backfillBookMetadataInDB,
   fetchDictCatalog,
   installBookIntoDB,
+  parseActiveBookIds,
   refreshRemoteDictCatalog,
+  serializeActiveBookIds,
   uninstallBookFromDB,
 } from '../lib/dictLoader';
 
@@ -18,6 +20,7 @@ export function useDictCatalog(
 ) {
   const [catalog, setCatalog] = useState<DictBookMeta[]>([STARTER_BOOK]);
   const [loadingBookId, setLoadingBookId] = useState<string | null>(null);
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -41,7 +44,8 @@ export function useDictCatalog(
   );
 
   const activeBook = useMemo(() => {
-    if (settings.activeBookId === 'all') {
+    const selectedIds = parseActiveBookIds(settings.activeBookId);
+    if (!selectedIds) {
       return {
         id: 'all',
         name: '全部已选词书',
@@ -51,22 +55,40 @@ export function useDictCatalog(
         file: '',
       } as DictBookMeta;
     }
-    return catalog.find((b) => b.id === settings.activeBookId) || STARTER_BOOK;
+    if (selectedIds.length > 1) {
+      const matched = selectedIds
+        .map((id) => catalog.find((b) => b.id === id))
+        .filter((b): b is DictBookMeta => Boolean(b));
+      const firstName = matched[0]?.name || '多本词书';
+      const totalCount = matched.reduce((acc, b) => acc + b.count, 0);
+      return {
+        id: serializeActiveBookIds(selectedIds),
+        name: `${firstName} 等 ${selectedIds.length} 本`,
+        category: '多书联合',
+        description: `同时学习已勾选的 ${selectedIds.length} 本词书`,
+        count: totalCount,
+        file: '',
+      } as DictBookMeta;
+    }
+    return catalog.find((b) => b.id === selectedIds[0]) || STARTER_BOOK;
   }, [catalog, settings.activeBookId]);
 
   // 静默为当前已安装词书回填最新助记与例句（兼容老 IndexedDB 数据）
   useEffect(() => {
-    if (activeBook.id === 'all') {
+    const selectedIds = parseActiveBookIds(settings.activeBookId);
+    if (!selectedIds) {
       for (const id of installedSet) {
         const found = catalog.find((b) => b.id === id);
         if (found) void backfillBookMetadataInDB(found);
       }
       return;
     }
-    if (installedSet.has(activeBook.id)) {
-      void backfillBookMetadataInDB(activeBook);
+    for (const id of selectedIds) {
+      if (!installedSet.has(id)) continue;
+      const found = catalog.find((b) => b.id === id);
+      if (found) void backfillBookMetadataInDB(found);
     }
-  }, [activeBook, catalog, installedSet]);
+  }, [settings.activeBookId, catalog, installedSet]);
 
   const selectBook = useCallback(
     async (book: DictBookMeta) => {
@@ -108,6 +130,62 @@ export function useDictCatalog(
     [installedSet, updateSettings, onBookActivated]
   );
 
+  const selectBooks = useCallback(
+    async (books: DictBookMeta[]) => {
+      setError(null);
+      const valid = books.filter((b) => b.id && b.id !== 'all');
+      if (valid.length === 0) return;
+
+      const toDownload = valid.filter((b) => !installedSet.has(b.id) && !b.builtIn);
+      const alreadyInstalledBooks = valid.filter((b) => installedSet.has(b.id));
+      for (const book of alreadyInstalledBooks) {
+        void backfillBookMetadataInDB(book);
+      }
+
+      const newlyInstalled: string[] = [];
+      if (toDownload.length > 0) {
+        setBatchProgress({ done: 0, total: toDownload.length });
+      }
+      try {
+        for (let i = 0; i < toDownload.length; i++) {
+          const book = toDownload[i];
+          setLoadingBookId(book.id);
+          try {
+            await installBookIntoDB(book);
+            newlyInstalled.push(book.id);
+            setBatchProgress({ done: i + 1, total: toDownload.length });
+          } catch (err) {
+            if (newlyInstalled.length > 0) {
+              await updateSettings({
+                installedBookIds: Array.from(new Set([...installedSet, ...newlyInstalled])),
+                bookStateUpdatedAt: Date.now(),
+              });
+              notifyLocalDataChanged();
+            }
+            setError(err instanceof Error ? err.message : `加载《${book.name}》失败`);
+            return;
+          }
+        }
+      } finally {
+        setLoadingBookId(null);
+        setBatchProgress(null);
+      }
+
+      const nextInstalled = Array.from(
+        new Set([...installedSet, ...newlyInstalled, ...valid.map((b) => b.id)])
+      );
+      const nextActive = serializeActiveBookIds(valid.map((b) => b.id));
+      await updateSettings({
+        activeBookId: nextActive,
+        installedBookIds: nextInstalled,
+        bookStateUpdatedAt: Date.now(),
+      });
+      notifyLocalDataChanged();
+      onBookActivated?.();
+    },
+    [installedSet, updateSettings, onBookActivated]
+  );
+
   const removeBook = useCallback(
     async (bookId: string) => {
       if (bookId === STARTER_BOOK_ID) return;
@@ -115,8 +193,12 @@ export function useDictCatalog(
       try {
         await uninstallBookFromDB(bookId);
         const nextInstalled = Array.from(installedSet).filter((id) => id !== bookId);
-        const nextActive =
-          settings.activeBookId === bookId ? STARTER_BOOK_ID : settings.activeBookId;
+        const currentSelected = parseActiveBookIds(settings.activeBookId);
+        let nextActive = settings.activeBookId;
+        if (currentSelected && currentSelected.includes(bookId)) {
+          const remaining = currentSelected.filter((id) => id !== bookId);
+          nextActive = remaining.length > 0 ? serializeActiveBookIds(remaining) : STARTER_BOOK_ID;
+        }
         await updateSettings({
           installedBookIds: nextInstalled,
           activeBookId: nextActive,
@@ -136,8 +218,10 @@ export function useDictCatalog(
     activeBook,
     installedSet,
     loadingBookId,
+    batchProgress,
     error,
     selectBook,
+    selectBooks,
     removeBook,
   };
 }

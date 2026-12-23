@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { DictBookMeta } from '../../types/vocab';
+import type { DictBookMeta, WordItem } from '../../types/vocab';
 import {
   STARTER_BOOK_ID,
+  isWordInBook,
   mergeDictCatalogs,
+  parseActiveBookIds,
   resolveRemoteDictBaseUrl,
+  serializeActiveBookIds,
 } from '../dictLoader';
 
 const BUNDLED_BOOKS: DictBookMeta[] = [
@@ -116,5 +119,57 @@ describe('dictLoader hybrid catalog merging', () => {
       'https://app.ebbinghaus-vocab.workers.dev'
     );
     expect(resolveRemoteDictBaseUrl('')).toBe('');
+  });
+});
+
+describe('multi-book activeBookId helpers', () => {
+  const sampleWord = (bookIds: string[]): WordItem => ({
+    id: 'w-1',
+    word: 'resilient',
+    phonetic: '',
+    pos: 'adj.',
+    meaning: '有韧性的',
+    example: '',
+    exampleCn: '',
+    bookIds,
+    stage: 0,
+    ease: 1,
+    stabilityHours: 12,
+    nextReviewAt: 0,
+    lastReviewedAt: null,
+    reviewCount: 0,
+    lapseCount: 0,
+    inSessionRetry: false,
+    status: 'new',
+    createdAt: 0,
+    updatedAt: 0,
+  });
+
+  it('parses and canonically serializes single, multi-select, and all book IDs', () => {
+    expect(parseActiveBookIds('all')).toBeNull();
+    expect(parseActiveBookIds('')).toBeNull();
+    expect(parseActiveBookIds('cet4-core')).toEqual(['cet4-core']);
+    expect(parseActiveBookIds('ielts-core, cet4-core, ielts-core')).toEqual([
+      'ielts-core',
+      'cet4-core',
+    ]);
+
+    expect(serializeActiveBookIds([])).toBe(STARTER_BOOK_ID);
+    expect(serializeActiveBookIds(['cet4-core'])).toBe('cet4-core');
+    expect(serializeActiveBookIds(['ielts-core', 'cet4-core', 'ielts-core'])).toBe(
+      'cet4-core,ielts-core'
+    );
+  });
+
+  it('matches words belonging to any book in a multi-select activeBookId', () => {
+    const cet4Word = sampleWord(['cet4-core']);
+    const ieltsWord = sampleWord(['ielts-core']);
+    const kaoyanWord = sampleWord(['kaoyan-core']);
+
+    const multi = serializeActiveBookIds(['ielts-core', 'cet4-core']);
+    expect(isWordInBook(cet4Word, multi)).toBe(true);
+    expect(isWordInBook(ieltsWord, multi)).toBe(true);
+    expect(isWordInBook(kaoyanWord, multi)).toBe(false);
+    expect(isWordInBook(kaoyanWord, 'all')).toBe(true);
   });
 });

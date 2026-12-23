@@ -112,10 +112,31 @@ function normalizeBookState(
 ): BookSyncState {
   const normalizedInstalled = normalizeBookIds(installedBookIds);
   const rawActive = (activeBookId || '').trim();
-  let normalizedActive = rawActive || STARTER_BOOK_ID;
+  let normalizedActive: string;
 
-  if (normalizedActive !== 'all' && !normalizedInstalled.includes(normalizedActive)) {
-    normalizedInstalled.push(normalizedActive);
+  if (!rawActive) {
+    normalizedActive = STARTER_BOOK_ID;
+  } else if (rawActive === 'all') {
+    normalizedActive = 'all';
+  } else {
+    const parts = Array.from(
+      new Set(
+        rawActive
+          .split(',')
+          .map((id) => id.trim())
+          .filter(Boolean)
+      )
+    );
+    if (parts.length === 0 || parts.includes('all')) {
+      normalizedActive = 'all';
+    } else {
+      normalizedActive = parts.length === 1 ? parts[0] : parts.sort().join(',');
+      for (const id of parts) {
+        if (!normalizedInstalled.includes(id)) {
+          normalizedInstalled.push(id);
+        }
+      }
+    }
   }
 
   return {

@@ -446,12 +446,21 @@ export interface PersistedExtraQueue {
 }
 
 function belongsToActiveBook(word: WordItem, activeBookId: string): boolean {
-  if (!activeBookId || activeBookId === 'all') return true;
+  const raw = (activeBookId || '').trim();
+  if (!raw || raw === 'all') return true;
   const ids =
     word.bookIds && word.bookIds.length > 0
       ? word.bookIds
       : [word.id.startsWith('seed-') ? 'starter-core' : 'custom'];
-  return ids.includes(activeBookId);
+  if (!raw.includes(',')) {
+    return ids.includes(raw);
+  }
+  const selected = raw
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (selected.length === 0 || selected.includes('all')) return true;
+  return selected.some((id) => ids.includes(id));
 }
 
 function sortDueWordsForRescue(words: WordItem[], now: number): WordItem[] {

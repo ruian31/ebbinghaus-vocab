@@ -15,7 +15,7 @@ import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { AccentType, WordItem } from '../types/vocab';
 import { db, notifyLocalDataChanged } from '../lib/db';
-import { isWordInBook } from '../lib/dictLoader';
+import { isWordInBook, parseActiveBookIds } from '../lib/dictLoader';
 import {
   buildLapsedWordsSummary,
   toggleLapsedTier,
@@ -323,7 +323,8 @@ export const VocabPage = memo(function VocabPage({
         return;
       }
       const id = `custom-${data.word.toLowerCase().replace(/[^a-z0-9-]/g, '')}-${now}`;
-      const targetBooks = activeBookId === 'all' ? ['custom'] : [activeBookId, 'custom'];
+      const selectedIds = parseActiveBookIds(activeBookId);
+      const targetBooks = selectedIds ? [...selectedIds, 'custom'] : ['custom'];
       await db.words.put({
         id,
         ...data,
@@ -354,7 +355,8 @@ export const VocabPage = memo(function VocabPage({
 
   const handleBatchImport = useCallback(
     async (items: WordItem[]) => {
-      const targetBooks = activeBookId === 'all' ? ['custom'] : [activeBookId, 'custom'];
+      const selectedIds = parseActiveBookIds(activeBookId);
+      const targetBooks = selectedIds ? [...selectedIds, 'custom'] : ['custom'];
       const tagged = items.map((item) => ({
         ...item,
         bookIds: Array.from(new Set(targetBooks)),
