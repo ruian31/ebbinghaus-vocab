@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import { toast } from '@/components/ui/Toast';
 import type { AiMnemonicConfig, AiMnemonicStyle, WordItem } from '../../types/vocab';
 import {
   AI_MNEMONIC_STYLES,
@@ -112,7 +112,7 @@ export function MnemonicPickerModal({
   const handleToggleStyle = (styleId: AiMnemonicStyle) => {
     const { next, limitReached } = toggleAiMnemonicStyle(selectedStyles, styleId);
     if (limitReached) {
-      if (glass) toast(`最多同时复选 ${MAX_SELECTED_STYLES} 种风格`);
+      toast(`最多同时复选 ${MAX_SELECTED_STYLES} 种风格`);
       return;
     }
     setSelectedStyles(next);

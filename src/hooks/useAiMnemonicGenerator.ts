@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import { toast } from '@/components/ui/Toast';
 import type { AiMnemonicConfig, AiMnemonicStyle, WordItem } from '../types/vocab';
 import { generateAiMnemonics, isAiConfigReady } from '../lib/aiMnemonic';
-import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
 
 interface UseAiMnemonicGeneratorOptions {
   aiConfig: AiMnemonicConfig;
@@ -15,7 +14,6 @@ export function useAiMnemonicGenerator({
   wordId,
   onAppendMnemonics,
 }: UseAiMnemonicGeneratorOptions) {
-  const glass = useLiquidGlassEnabled();
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -46,7 +44,7 @@ export function useAiMnemonicGenerator({
       if (!isAiConfigReady(aiConfig)) {
         const msg = '请先在「设置 → AI 助记」中配置 API Key 与模型';
         setError(msg);
-        if (glass) toast.error(msg);
+        toast.error(msg);
         return null;
       }
 
@@ -67,6 +65,12 @@ export function useAiMnemonicGenerator({
           return null;
         }
         await onAppendMnemonics(targetWordId, result.mnemonics);
+        const count = result.mnemonics.length;
+        toast.success(
+          count > 1
+            ? `已为「${word.word}」生成 ${count} 条 AI 助记`
+            : `已为「${word.word}」生成 AI 助记`
+        );
         return result.mnemonics;
       } catch (err) {
         if (controller.signal.aborted) {
@@ -74,9 +78,7 @@ export function useAiMnemonicGenerator({
         }
         const msg = err instanceof Error ? err.message : 'AI 生成失败，请稍后重试';
         setError(msg);
-        if (glass) {
-          toast.error(msg);
-        }
+        toast.error(msg);
         return null;
       } finally {
         if (abortRef.current === controller) {
@@ -85,7 +87,7 @@ export function useAiMnemonicGenerator({
         }
       }
     },
-    [aiConfig, glass, onAppendMnemonics]
+    [aiConfig, onAppendMnemonics]
   );
 
   return {

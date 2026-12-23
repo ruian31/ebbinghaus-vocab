@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Loader2, Sparkles } from 'lucide-react';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import { Loader2, Sparkles } from 'lucide-react';
+import { toast } from '@/components/ui/Toast';
 import type { AiMnemonicStyle } from '../../types/vocab';
 import {
   AI_MNEMONIC_STYLES,
@@ -31,6 +31,31 @@ interface PopoverPos {
 const POPOVER_WIDTH = 276;
 const VIEWPORT_MARGIN = 12;
 const ANCHOR_GAP = 8;
+
+function SelectionBadge({ active }: { active: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-colors ${
+        active
+          ? 'bg-[var(--accent)] text-white'
+          : 'ring-1 ring-inset ring-[var(--border-strong)]'
+      }`}
+    >
+      {active && (
+        <svg viewBox="0 0 16 16" fill="none" className="h-4 w-4">
+          <path
+            d="M4.5 8.15L6.85 10.5L11.5 5.5"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+    </span>
+  );
+}
 
 export function AiStylePopover({
   open,
@@ -119,7 +144,7 @@ export function AiStylePopover({
     const { next, limitReached } = toggleAiMnemonicStyle(selectedStyles, styleId);
     if (limitReached) {
       setLimitHint(true);
-      if (glass) toast(`最多同时复选 ${MAX_SELECTED_STYLES} 种风格`);
+      toast(`最多同时复选 ${MAX_SELECTED_STYLES} 种风格`);
       return;
     }
     setLimitHint(false);
@@ -218,19 +243,11 @@ export function AiStylePopover({
               >
                 <div className="min-w-0">
                   <div className="text-[12.5px] font-medium leading-tight">自动推荐</div>
-                  <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
+                  <div className="text-[11px] leading-tight text-[var(--text-muted)] truncate mt-1">
                     由 AI 按单词特点自动择优
                   </div>
                 </div>
-                <span
-                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                    autoActive
-                      ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                      : 'border-[var(--border-strong)]'
-                  }`}
-                >
-                  {autoActive && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
-                </span>
+                <SelectionBadge active={autoActive} />
               </button>
 
               {AI_MNEMONIC_STYLES.map((style) => {
@@ -248,19 +265,11 @@ export function AiStylePopover({
                   >
                     <div className="min-w-0">
                       <div className="text-[12.5px] font-medium leading-tight">{style.label}</div>
-                      <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
+                      <div className="text-[11px] leading-tight text-[var(--text-muted)] truncate mt-1">
                         {style.shortDesc}
                       </div>
                     </div>
-                    <span
-                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                        active
-                          ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                          : 'border-[var(--border-strong)]'
-                      }`}
-                    >
-                      {active && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
-                    </span>
+                    <SelectionBadge active={active} />
                   </button>
                 );
               })}
