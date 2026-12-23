@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { getGlassEngine, warmGlassEngine } from '@/components/liquid-glass/engine';
-import { ensureInitialized } from './lib/db';
+import {
+  db,
+  enableDemoModeData,
+  ensureInitialized,
+  exitDemoModeToCleanSeed,
+  markOnboardingCompleted,
+} from './lib/db';
+import { hasDemoQueryParam, stripDemoQueryParam } from './lib/demoMode';
 import { dispatchBackIntercept } from './lib/backInterceptor';
 import { isLiquidGlassEnabled } from './lib/liquidGlassMode';
 import type {
@@ -36,6 +43,7 @@ import {
 } from './components/ui/GlassModeTransitionOverlay';
 import { BookSelectorModal } from './components/vocab/BookSelectorModal';
 import { DailyReviewModal } from './components/study/DailyReviewModal';
+import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { StudyPage } from './pages/StudyPage';
 import { VocabPage, type VocabLapsedPreset, type VocabRestorePreset } from './pages/VocabPage';
 import { StatsPage, type StatsRestorePreset } from './pages/StatsPage';
@@ -233,7 +241,10 @@ export function App() {
   const closeDailyReview = useCallback(() => {
     setDailyReviewState({ open: false });
   }, []);
-  const { settings, loaded: settingsLoaded, updateSettings } = useSettings();
+  const { settings, loaded: settingsLoaded, updateSettings, reloadSettings } = useSettings();
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [demoModeActive, setDemoModeActive] = useState(false);
+  const [showDemoConfirm, setShowDemoConfirm] = useState(false);
   const isMobile = useIsMobile();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -329,7 +340,40 @@ export function App() {
   }, [settings.hapticsEnabled]);
 
   useEffect(() => {
-    ensureInitialized().then(() => setReady(true));
+    const requestDemo =
+      typeof window !== 'undefined' && hasDemoQueryParam(window.location.search);
+
+    ensureInitialized({ requestDemo }).then(async (initResult) => {
+      if (requestDemo && typeof window !== 'undefined') {
+        const cleaned = stripDemoQueryParam(
+          window.location.pathname,
+          window.location.search,
+          window.location.hash
+        );
+        if (cleaned.stripped) {
+          try {
+            window.history.replaceState(window.history.state, '', cleaned.url);
+          } catch {
+            // ignore history restriction
+          }
+        }
+      }
+
+      if (initResult.demoModeActive) {
+        setDemoModeActive(true);
+        await reloadSettings();
+        if (requestDemo) {
+          toast.info('已进入演示模式（云同步已自动暂停）');
+        }
+      }
+      if (initResult.pendingDemoConfirm) {
+        setShowDemoConfirm(true);
+      }
+      if (initResult.needsOnboarding) {
+        setShowOnboarding(true);
+      }
+      setReady(true);
+    });
     if (!isLiquidGlassEnabled()) return;
     // Wait 1 rAF so the compositor promotes #app-boot-splash before WebGL2 shader compilation
     const rafId = window.requestAnimationFrame(() => {
@@ -339,7 +383,7 @@ export function App() {
         .catch(() => {});
     });
     return () => window.cancelAnimationFrame(rafId);
-  }, []);
+  }, [reloadSettings]);
 
   const session = useStudySession(settings, ready && settingsLoaded);
   const dict = useDictCatalog(settings, updateSettings);
@@ -349,7 +393,7 @@ export function App() {
     settings.syncProvider === 'supabase'
   );
   const sync = useSync(settings, updateSettings, {
-    autoSyncReady: ready && settingsLoaded && !auth.loading,
+    autoSyncReady: ready && settingsLoaded && !auth.loading && !demoModeActive,
     authSession: auth.session,
     onSynced: session.refreshQueue,
   });
@@ -391,6 +435,11 @@ export function App() {
   }, [navigateToSettingsSection]);
 
   const handleSyncClick = () => {
+    if (demoModeActive) {
+      toast.info('当前处于演示模式，已暂停云端同步；可在开发者配置中还原后再同步');
+      return;
+    }
+
     if (!sync.isConfigured) {
       handleOpenSyncSettings();
       toast.info('请先登录或配置云端同步');
@@ -419,6 +468,98 @@ export function App() {
       }
     );
   };
+
+  const handleSelectBookFromModal = useCallback(
+    async (book: Parameters<typeof dict.selectBook>[0]) => {
+      const ok = await dict.selectBook(book);
+      if (ok && showOnboarding) {
+        void markOnboardingCompleted();
+        setShowOnboarding(false);
+      }
+    },
+    [dict.selectBook, showOnboarding]
+  );
+
+  const handleSelectBooksFromModal = useCallback(
+    async (books: Parameters<typeof dict.selectBooks>[0]) => {
+      await dict.selectBooks(books);
+      if (showOnboarding) {
+        void markOnboardingCompleted();
+        setShowOnboarding(false);
+      }
+    },
+    [dict.selectBooks, showOnboarding]
+  );
+
+  const handleDismissBookHint = useCallback(() => {
+    void markOnboardingCompleted();
+    setShowOnboarding(false);
+  }, []);
+
+  const prevCompletedRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!showOnboarding) {
+      prevCompletedRef.current = session.completedCount;
+      return;
+    }
+    if (
+      prevCompletedRef.current !== null &&
+      session.completedCount > prevCompletedRef.current
+    ) {
+      void markOnboardingCompleted();
+      setShowOnboarding(false);
+    }
+    prevCompletedRef.current = session.completedCount;
+  }, [showOnboarding, session.completedCount]);
+
+  const applyDemoDataNow = useCallback(async () => {
+    await enableDemoModeData();
+    setDemoModeActive(true);
+    setShowOnboarding(false);
+    setShowDemoConfirm(false);
+    await reloadSettings();
+    session.refreshQueue({ force: true });
+    toast.success('已载入视频演示数据（云同步已暂停）');
+  }, [reloadSettings, session.refreshQueue]);
+
+  const handleRequestLoadDemoData = useCallback(async () => {
+    if (demoModeActive) {
+      await applyDemoDataNow();
+      return;
+    }
+    const existingLogs = await db.reviewLogs.count();
+    if (existingLogs > 0) {
+      setShowDemoConfirm(true);
+      return;
+    }
+    await applyDemoDataNow();
+  }, [demoModeActive, applyDemoDataNow]);
+
+  const handleExitDemoMode = useCallback(async () => {
+    await exitDemoModeToCleanSeed();
+    setDemoModeActive(false);
+    await reloadSettings();
+    session.refreshQueue({ force: true });
+    toast.success('已退出演示模式并还原为干净初始词库');
+  }, [reloadSettings, session.refreshQueue]);
+
+  const handleReplayOnboarding = useCallback(() => {
+    setShowOnboarding(true);
+    navigateToTab('study');
+  }, [navigateToTab]);
+
+  const handleRefreshQueueAfterReset = useCallback(() => {
+    setDemoModeActive(false);
+    session.refreshQueue({ force: true });
+  }, [session.refreshQueue]);
+
+  const handleTriggerSyncGuarded = useCallback(async (): Promise<boolean> => {
+    if (demoModeActive) {
+      toast.info('当前处于演示模式，已暂停云端同步；可在开发者配置中还原后再同步');
+      return false;
+    }
+    return sync.triggerSync();
+  }, [demoModeActive, sync.triggerSync]);
 
   const appDataReady = ready && settingsLoaded && !session.loading;
   const glassModeKey: 'glass-on' | 'glass-off' = settings.liquidGlass ? 'glass-on' : 'glass-off';
@@ -511,10 +652,13 @@ export function App() {
                     onUpdateSettings={handleUpdateSettings}
                     session={session}
                     activeBookName={dict.activeBook.name}
+                    bookCount={Math.max(dict.catalog.length - 1, 0)}
+                    showBookHint={showOnboarding}
+                    onDismissBookHint={handleDismissBookHint}
                     onOpenBookSelector={handleOpenBookSelector}
                     onOpenDailyReview={handleOpenTodayReview}
                     onOpenAiSettings={handleOpenAiSettings}
-                    isActive={activeTab === 'study'}
+                    isActive={activeTab === 'study' && !showDemoConfirm}
                   />
                 )}
                 {activeTab === 'vocab' && (
@@ -551,9 +695,13 @@ export function App() {
                     syncStatus={sync.status}
                     syncError={sync.errorMessage}
                     pendingLiquidGlass={glassTransition ? glassTransition.target : null}
+                    demoModeActive={demoModeActive}
                     onUpdateSettings={handleUpdateSettings}
-                    onTriggerSync={sync.triggerSync}
-                    onRefreshQueue={() => session.refreshQueue({ force: true })}
+                    onTriggerSync={handleTriggerSyncGuarded}
+                    onRefreshQueue={handleRefreshQueueAfterReset}
+                    onRequestLoadDemoData={handleRequestLoadDemoData}
+                    onExitDemoMode={handleExitDemoMode}
+                    onReplayOnboarding={handleReplayOnboarding}
                   />
                 )}
               </TabReadyFrame>
@@ -569,13 +717,22 @@ export function App() {
                 loadingBookId={dict.loadingBookId}
                 batchProgress={dict.batchProgress}
                 error={dict.error}
-                onSelect={dict.selectBook}
-                onSelectBooks={dict.selectBooks}
+                onSelect={handleSelectBookFromModal}
+                onSelectBooks={handleSelectBooksFromModal}
                 onRemove={dict.removeBook}
                 onClose={handleCloseBookSelector}
               />
             )}
           </AnimatePresence>
+          <ConfirmDialog
+            open={showDemoConfirm}
+            title="载入视频演示数据？"
+            description="检测到本机已有学习记录。载入演示数据会覆盖本地词条与复习日志（演示期间自动暂停云同步），建议先在「设置 → 同步数据」导出 JSON 备份。"
+            confirmLabel="覆盖并进入演示"
+            danger
+            onCancel={() => setShowDemoConfirm(false)}
+            onConfirm={() => void applyDemoDataNow()}
+          />
           <AnimatePresence>
             {dailyReviewState.open && (
               <DailyReviewModal

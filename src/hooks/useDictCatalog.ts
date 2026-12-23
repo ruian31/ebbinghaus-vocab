@@ -91,7 +91,7 @@ export function useDictCatalog(
   }, [settings.activeBookId, catalog, installedSet]);
 
   const selectBook = useCallback(
-    async (book: DictBookMeta) => {
+    async (book: DictBookMeta): Promise<boolean> => {
       setError(null);
       if (book.id === 'all') {
         await updateSettings({
@@ -100,7 +100,7 @@ export function useDictCatalog(
         });
         notifyLocalDataChanged();
         onBookActivated?.();
-        return;
+        return true;
       }
 
       const alreadyInstalled = installedSet.has(book.id);
@@ -111,7 +111,7 @@ export function useDictCatalog(
         } catch (err) {
           setError(err instanceof Error ? err.message : '加载词书失败');
           setLoadingBookId(null);
-          return;
+          return false;
         }
         setLoadingBookId(null);
       } else if (alreadyInstalled) {
@@ -126,6 +126,7 @@ export function useDictCatalog(
       });
       notifyLocalDataChanged();
       onBookActivated?.();
+      return true;
     },
     [installedSet, updateSettings, onBookActivated]
   );

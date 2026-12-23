@@ -44,6 +44,19 @@ export function useSettings() {
     };
   }, []);
 
+  const reloadSettings = useCallback(async () => {
+    const s = await loadSettings();
+    const glassOn = s.liquidGlass ?? true;
+    setLiquidGlassEnabled(glassOn);
+    setSettings({ ...s, liquidGlass: glassOn });
+    try {
+      localStorage.setItem('ebbinghaus-theme', s.theme);
+    } catch {
+      // ignore storage errors
+    }
+    return s;
+  }, []);
+
   const updateSettings = useCallback(async (partial: Partial<UserSettings>) => {
     const next = await saveSettings(partial);
     if (typeof partial.liquidGlass === 'boolean') {
@@ -53,5 +66,5 @@ export function useSettings() {
     return next;
   }, []);
 
-  return { settings, loaded, updateSettings };
+  return { settings, loaded, updateSettings, reloadSettings };
 }

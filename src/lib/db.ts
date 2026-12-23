@@ -10,7 +10,7 @@ import {
 import { normalizeAiConfig } from './aiMnemonic';
 import { DEFAULT_SHORTCUTS } from './shortcuts';
 import { mergeSyncData } from './sync';
-import { createSeedData } from '../data/seedWords';
+import { createDemoData, createSeedData } from '../data/seedWords';
 
 type LocalChangeListener = (options: { immediate: boolean }) => void;
 const localChangeListeners = new Set<LocalChangeListener>();
@@ -81,7 +81,20 @@ export const db = new EbbinghausDB();
 
 const SETTINGS_KEY = 'user_settings';
 const SEEDED_KEY = 'db_seeded_v1';
+const ONBOARDING_STATUS_KEY = 'onboarding_status_v1';
+const DEMO_MODE_KEY = 'demo_mode_v1';
 const LOCAL_AI_DEVICE_KEY_META = 'ai_local_device_key_v1';
+const EXTRA_QUEUE_STORAGE_KEY = 'ebbinghaus-extra-queue-v1';
+
+export type OnboardingStatus = 'pending' | 'completed';
+
+export interface InitResult {
+  isFirstLaunch: boolean;
+  needsOnboarding: boolean;
+  demoModeActive: boolean;
+  /** URL 请求了 ?demo=1，但本地已存在真实学习记录，需二次确认后再覆盖 */
+  pendingDemoConfirm: boolean;
+}
 
 let cachedLocalDeviceKey: CryptoKey | null = null;
 
@@ -131,28 +144,183 @@ async function unsealAiKeyFromStorage(stored: string): Promise<string> {
   }
 }
 
-let initPromise: Promise<void> | null = null;
+let initPromise: Promise<InitResult> | null = null;
 
-export function ensureInitialized(): Promise<void> {
+function clearPersistedExtraQueueStorage(): void {
+  try {
+    localStorage.removeItem(EXTRA_QUEUE_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+async function applyDemoDataInTransaction(): Promise<void> {
+  const { words, logs } = createDemoData();
+  await db.transaction('rw', db.words, db.reviewLogs, db.meta, async () => {
+    await db.words.clear();
+    await db.reviewLogs.clear();
+    await db.words.bulkPut(words);
+    await db.reviewLogs.bulkPut(logs);
+    await db.meta.put({ key: SEEDED_KEY, value: true });
+    await db.meta.put({ key: DEMO_MODE_KEY, value: true });
+    await db.meta.put({ key: ONBOARDING_STATUS_KEY, value: 'completed' });
+
+    const settingsRow = await db.meta.get(SETTINGS_KEY);
+    const saved =
+      settingsRow && settingsRow.value && typeof settingsRow.value === 'object'
+        ? (settingsRow.value as LegacySavedSettings)
+        : {};
+    await db.meta.put({
+      key: SETTINGS_KEY,
+      value: {
+        ...DEFAULT_SETTINGS,
+        ...saved,
+        dailyLimit: resolveDailyLimit(saved),
+        activeBookId: 'starter-core',
+        installedBookIds: ['starter-core'],
+      },
+    });
+  });
+  clearPersistedExtraQueueStorage();
+}
+
+export function ensureInitialized(options?: { requestDemo?: boolean }): Promise<InitResult> {
+  const requestDemo = Boolean(options?.requestDemo);
   if (!initPromise) {
-    initPromise = (async () => {
-      const seeded = await db.meta.get(SEEDED_KEY);
-      if (!seeded) {
-        const count = await db.words.count();
-        if (count === 0) {
-          const { words, logs } = createSeedData();
-          await db.transaction('rw', db.words, db.reviewLogs, db.meta, async () => {
-            await db.words.bulkPut(words);
-            await db.reviewLogs.bulkPut(logs);
-            await db.meta.put({ key: SEEDED_KEY, value: true });
-          });
-        } else {
-          await db.meta.put({ key: SEEDED_KEY, value: true });
+    initPromise = (async (): Promise<InitResult> => {
+      const [seeded, onboardingRow, demoRow, settingsRow, wordCount, logCount] = await Promise.all([
+        db.meta.get(SEEDED_KEY),
+        db.meta.get(ONBOARDING_STATUS_KEY),
+        db.meta.get(DEMO_MODE_KEY),
+        db.meta.get(SETTINGS_KEY),
+        db.words.count(),
+        db.reviewLogs.count(),
+      ]);
+
+      const isBrandNew = !seeded && wordCount === 0 && logCount === 0;
+
+      if (isBrandNew) {
+        if (requestDemo) {
+          await applyDemoDataInTransaction();
+          return {
+            isFirstLaunch: true,
+            needsOnboarding: false,
+            demoModeActive: true,
+            pendingDemoConfirm: false,
+          };
         }
+
+        const { words, logs } = createSeedData();
+        await db.transaction('rw', db.words, db.reviewLogs, db.meta, async () => {
+          await db.words.bulkPut(words);
+          if (logs.length > 0) {
+            await db.reviewLogs.bulkPut(logs);
+          }
+          await db.meta.put({ key: SEEDED_KEY, value: true });
+          await db.meta.put({ key: DEMO_MODE_KEY, value: false });
+          await db.meta.put({
+            key: ONBOARDING_STATUS_KEY,
+            value: settingsRow ? 'completed' : 'pending',
+          });
+        });
+
+        return {
+          isFirstLaunch: true,
+          needsOnboarding: !settingsRow,
+          demoModeActive: false,
+          pendingDemoConfirm: false,
+        };
       }
+
+      if (!seeded) {
+        await db.meta.put({ key: SEEDED_KEY, value: true });
+      }
+
+      let onboardingStatus: OnboardingStatus;
+      if (onboardingRow?.value === 'pending' || onboardingRow?.value === 'completed') {
+        onboardingStatus = onboardingRow.value;
+      } else {
+        // 存量老用户升级后默认视为已完成引导，避免突然弹出欢迎窗打断复习
+        onboardingStatus = 'completed';
+        await db.meta.put({ key: ONBOARDING_STATUS_KEY, value: 'completed' });
+      }
+
+      const demoModeActive = Boolean(demoRow?.value);
+
+      if (requestDemo) {
+        if (demoModeActive || logCount === 0) {
+          await applyDemoDataInTransaction();
+          return {
+            isFirstLaunch: false,
+            needsOnboarding: false,
+            demoModeActive: true,
+            pendingDemoConfirm: false,
+          };
+        }
+        return {
+          isFirstLaunch: false,
+          needsOnboarding: onboardingStatus === 'pending',
+          demoModeActive: false,
+          pendingDemoConfirm: true,
+        };
+      }
+
+      return {
+        isFirstLaunch: false,
+        needsOnboarding: onboardingStatus === 'pending',
+        demoModeActive,
+        pendingDemoConfirm: false,
+      };
     })();
   }
   return initPromise;
+}
+
+export async function markOnboardingCompleted(): Promise<void> {
+  await db.meta.put({ key: ONBOARDING_STATUS_KEY, value: 'completed' });
+}
+
+export async function isDemoModeActive(): Promise<boolean> {
+  const row = await db.meta.get(DEMO_MODE_KEY);
+  return Boolean(row?.value);
+}
+
+/**
+ * 载入视频录制 / 功能展示演示数据（不触发云同步上传，避免污染真实云端账号）
+ */
+export async function enableDemoModeData(): Promise<void> {
+  await applyDemoDataInTransaction();
+}
+
+/**
+ * 退出演示模式并恢复为干净零进度初始词库（不触发云同步上传）
+ */
+export async function exitDemoModeToCleanSeed(): Promise<void> {
+  const { words } = createSeedData();
+  await db.transaction('rw', db.words, db.reviewLogs, db.meta, async () => {
+    await db.words.clear();
+    await db.reviewLogs.clear();
+    await db.words.bulkPut(words);
+    await db.meta.put({ key: DEMO_MODE_KEY, value: false });
+    await db.meta.put({ key: ONBOARDING_STATUS_KEY, value: 'completed' });
+
+    const settingsRow = await db.meta.get(SETTINGS_KEY);
+    const saved =
+      settingsRow && settingsRow.value && typeof settingsRow.value === 'object'
+        ? (settingsRow.value as LegacySavedSettings)
+        : {};
+    await db.meta.put({
+      key: SETTINGS_KEY,
+      value: {
+        ...DEFAULT_SETTINGS,
+        ...saved,
+        dailyLimit: resolveDailyLimit(saved),
+        activeBookId: 'starter-core',
+        installedBookIds: ['starter-core'],
+      },
+    });
+  });
+  clearPersistedExtraQueueStorage();
 }
 
 type LegacySavedSettings = Partial<UserSettings> & {
@@ -284,9 +452,10 @@ export async function replaceAllData(
   words: WordItem[],
   reviewLogs: ReviewLog[]
 ): Promise<void> {
-  await db.transaction('rw', db.words, db.reviewLogs, async () => {
+  await db.transaction('rw', db.words, db.reviewLogs, db.meta, async () => {
     await db.words.clear();
     await db.reviewLogs.clear();
+    await db.meta.put({ key: DEMO_MODE_KEY, value: false });
     if (words.length > 0) await db.words.bulkPut(words);
     if (reviewLogs.length > 0) await db.reviewLogs.bulkPut(reviewLogs);
   });
@@ -358,6 +527,7 @@ export async function resetLearningProgress(): Promise<number> {
       await db.words.bulkPut(resetWords);
     }
     await db.reviewLogs.clear();
+    await db.meta.put({ key: DEMO_MODE_KEY, value: false });
 
     const savedSettings =
       settingsRow && settingsRow.value && typeof settingsRow.value === 'object'

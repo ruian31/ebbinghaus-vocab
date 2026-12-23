@@ -8,7 +8,7 @@
 
 | 编号 | 优先级 | 功能 / 改动项 | 状态 | 主要涉及模块 |
 |---|---|---|---|---|
-| **1** | **P0** | 新用户首屏引导 & 剥离默认假数据（抽离 Demo 模式） | 待实现 | `src/data/seedWords.ts`、`src/lib/db.ts`、`src/App.tsx` |
+| **1** | **P0** | 新用户首屏引导 & 剥离默认假数据（抽离 Demo 模式） | 已完成 | `src/data/seedWords.ts`、`src/lib/db.ts`、`src/lib/demoMode.ts`、`BookSwitchTooltip.tsx`、`src/App.tsx` |
 | **2** | **P0** | Web 端在线真人发音兜底（兼容微信 / B 站 / 小红书 WebView） | 待实现 | `src/lib/speech.ts`、`src/types/vocab.ts` |
 | **3** | **P0** | `/api/ai-proxy` 公网防滥用加固（同源校验与防护） | 待实现 | `worker/ai-proxy.mjs`、`cloudflare.config.ts` |
 | **4** | **P0** | 社交分享 OG 元信息与 PWA PNG 图标补齐 | 待实现 | `index.html`、`vite.config.ts`、`public/` |

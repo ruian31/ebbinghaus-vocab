@@ -44,7 +44,7 @@
 - 数据库名 `EbbinghausVocabDB`（当前 **version 2**）：
   - `words`: `'id, word, status, nextReviewAt, updatedAt'`
   - `reviewLogs`: `'id, wordId, reviewedAt, dateKey'`
-  - `meta`: `'key'`（存放 `user_settings`、`db_seeded_v1`、`remote_dict_catalog_v1`、`materialized_books_v1` 等）
+  - `meta`: `'key'`（存放 `user_settings`、`db_seeded_v1`、`onboarding_status_v1`、`demo_mode_v1`、`remote_dict_catalog_v1`、`materialized_books_v1` 等）
   - `dictCache`: `'bookId, updatedAt'`（缓存静态/远端词书的紧凑词条）
 - **升级约束**：新增表或索引时必须递增 Dexie `this.version(N)`，**不要修改**既有 `version(1)` / `version(2)` 定义。
 - **变更通知**：写入用户数据后调用 `notifyLocalDataChanged({ immediate })`，驱动 `useSync` 防抖或即时上传。

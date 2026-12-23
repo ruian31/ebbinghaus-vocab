@@ -32,9 +32,13 @@ interface SettingsPageProps {
   syncStatus: SyncStatus;
   syncError: string | null;
   pendingLiquidGlass?: boolean | null;
+  demoModeActive: boolean;
   onUpdateSettings: (partial: Partial<UserSettings>) => Promise<UserSettings>;
   onTriggerSync: () => Promise<boolean>;
   onRefreshQueue: () => void;
+  onRequestLoadDemoData: () => Promise<void>;
+  onExitDemoMode: () => Promise<void>;
+  onReplayOnboarding: () => void;
 }
 
 const ALL_SECTION_TABS: Array<{
@@ -59,9 +63,13 @@ export function SettingsPage({
   syncStatus,
   syncError,
   pendingLiquidGlass,
+  demoModeActive,
   onUpdateSettings,
   onTriggerSync,
   onRefreshQueue,
+  onRequestLoadDemoData,
+  onExitDemoMode,
+  onReplayOnboarding,
 }: SettingsPageProps) {
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
@@ -419,7 +427,11 @@ export function SettingsPage({
             {settings.developerMode ? (
               <DeveloperSyncCard
                 settings={settings}
+                demoModeActive={demoModeActive}
                 onUpdate={onUpdateSettings}
+                onLoadDemoData={onRequestLoadDemoData}
+                onExitDemoMode={onExitDemoMode}
+                onReplayOnboarding={onReplayOnboarding}
                 onNotice={flashNotice}
               />
             ) : (

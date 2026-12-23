@@ -12,6 +12,7 @@ import { speakWord } from '../lib/speech';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import type { useStudySession } from '../hooks/useStudySession';
+import { BookSwitchTooltip } from '../components/study/BookSwitchTooltip';
 import { FlashcardDeck } from '../components/study/FlashcardDeck';
 import { RatingBar } from '../components/study/RatingBar';
 import { SessionComplete } from '../components/study/SessionComplete';
@@ -48,6 +49,9 @@ interface StudyPageProps {
   onUpdateSettings: (partial: Partial<UserSettings>) => Promise<UserSettings>;
   session: ReturnType<typeof useStudySession>;
   activeBookName: string;
+  bookCount?: number;
+  showBookHint?: boolean;
+  onDismissBookHint?: () => void;
   onOpenBookSelector: () => void;
   onOpenDailyReview: () => void;
   onOpenAiSettings?: () => void;
@@ -59,6 +63,9 @@ export const StudyPage = memo(function StudyPage({
   onUpdateSettings,
   session,
   activeBookName,
+  bookCount = 0,
+  showBookHint = false,
+  onDismissBookHint,
   onOpenBookSelector,
   onOpenDailyReview,
   onOpenAiSettings,
@@ -137,13 +144,27 @@ export const StudyPage = memo(function StudyPage({
     }
   };
 
+  const handleOpenBookSelectorWithHintDismiss = () => {
+    if (showBookHint) {
+      onDismissBookHint?.();
+    }
+    onOpenBookSelector();
+  };
+
+  const handleRevealWithHintDismiss = () => {
+    if (showBookHint) {
+      onDismissBookHint?.();
+    }
+    handleReveal();
+  };
+
   useKeyboardShortcuts({
     enabled: isActive,
     hasCurrentWord: Boolean(currentWord),
     revealed,
     canUndo,
     shortcuts: settings.shortcuts,
-    onReveal: handleReveal,
+    onReveal: handleRevealWithHintDismiss,
     onSpeak: handleSpeak,
     onUndo: () => {
       void handleUndoWithToast();
@@ -178,25 +199,35 @@ export const StudyPage = memo(function StudyPage({
     <div className="flex h-full flex-col overflow-hidden">
       {/* Desktop Top Status Header */}
       {glass ? (
-        <header className="hidden md:flex h-[58px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-white/45 dark:bg-[#10131a]/45 backdrop-blur-xl px-7">
+        <header className="relative z-40 hidden md:flex h-[58px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-white/45 dark:bg-[#10131a]/45 backdrop-blur-xl px-7">
           <div className="flex items-center gap-3 min-w-0">
             <span className="truncate text-[14.5px] font-semibold text-[var(--text-primary)]">
               {headerStageTitle}
             </span>
-            <GlassButton
-              size="sm"
-              material="clear"
-              icon={<ChevronDown />}
-              iconPosition="end"
-              onClick={onOpenBookSelector}
-              title="点击切换学习词书"
-              className="max-w-[220px]"
-            >
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <BookMarked className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate max-w-[140px]">{activeBookName}</span>
-              </span>
-            </GlassButton>
+            <div className="relative shrink-0">
+              <GlassButton
+                size="sm"
+                material="clear"
+                icon={<ChevronDown />}
+                iconPosition="end"
+                onClick={handleOpenBookSelectorWithHintDismiss}
+                title="点击切换学习词书"
+                className="max-w-[220px]"
+              >
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <BookMarked className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate max-w-[140px]">{activeBookName}</span>
+                </span>
+              </GlassButton>
+              <AnimatePresence>
+                {showBookHint && onDismissBookHint && (
+                  <BookSwitchTooltip
+                    bookCount={bookCount}
+                    onDismiss={onDismissBookHint}
+                  />
+                )}
+              </AnimatePresence>
+            </div>
           </div>
           <div className="flex shrink-0 items-center gap-3 text-[12.5px]">
             <GlassButton
@@ -231,21 +262,31 @@ export const StudyPage = memo(function StudyPage({
           </div>
         </header>
       ) : (
-        <header className="hidden md:flex h-[58px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-md px-7">
+        <header className="relative z-40 hidden md:flex h-[58px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-md px-7">
           <div className="flex items-center gap-3 min-w-0">
             <span className="truncate text-[14.5px] font-semibold text-[var(--text-primary)]">
               {headerStageTitle}
             </span>
-            <button
-              type="button"
-              onClick={onOpenBookSelector}
-              title="点击切换学习词书"
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-medium leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
-            >
-              <BookMarked className="h-3.5 w-3.5 shrink-0" />
-              <span className="text-trim max-w-[150px] truncate py-[3px]">{activeBookName}</span>
-              <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
-            </button>
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={handleOpenBookSelectorWithHintDismiss}
+                title="点击切换学习词书"
+                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-medium leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+              >
+                <BookMarked className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-trim max-w-[150px] truncate py-[3px]">{activeBookName}</span>
+                <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
+              </button>
+              <AnimatePresence>
+                {showBookHint && onDismissBookHint && (
+                  <BookSwitchTooltip
+                    bookCount={bookCount}
+                    onDismiss={onDismissBookHint}
+                  />
+                )}
+              </AnimatePresence>
+            </div>
           </div>
           <div className="flex shrink-0 items-center gap-2.5 text-[12.5px]">
             <button
@@ -298,21 +339,32 @@ export const StudyPage = memo(function StudyPage({
         {/* Mobile Active Book Quick Switch + Undo Pills */}
         {glass ? (
           <div
-            className={`md:hidden mb-5 flex flex-wrap items-center justify-center gap-2 max-w-full transition-[opacity,transform] duration-150 ${
+            className={`relative z-40 md:hidden mb-5 flex flex-wrap items-center justify-center gap-2 max-w-full transition-[opacity,transform] duration-150 ${
               dragPillVisible ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100 scale-100'
             }`}
           >
             {/* 移动端使用轻量 CSS 玻璃胶囊替代 WebGL2 GlassButton，避免点击瞬间触发 WebGL 果冻回弹与弹窗/抽屉抢 GPU */}
-            <button
-              type="button"
-              onClick={onOpenBookSelector}
-              title="点击切换学习词书"
-              className="inline-flex h-8 max-w-full shrink-0 items-center gap-1.5 rounded-full border border-black/10 bg-white/75 px-3 text-[13px] font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(15,23,42,0.06)] active:scale-95 transition-transform dark:border-white/15 dark:bg-white/12 dark:text-white cursor-pointer"
-            >
-              <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-              <span className="max-w-[130px] truncate">{activeBookName}</span>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-65" />
-            </button>
+            <div className="relative max-w-full shrink-0">
+              <button
+                type="button"
+                onClick={handleOpenBookSelectorWithHintDismiss}
+                title="点击切换学习词书"
+                className="inline-flex h-8 max-w-full shrink-0 items-center gap-1.5 rounded-full border border-black/10 bg-white/75 px-3 text-[13px] font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(15,23,42,0.06)] active:scale-95 transition-transform dark:border-white/15 dark:bg-white/12 dark:text-white cursor-pointer"
+              >
+                <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                <span className="max-w-[130px] truncate">{activeBookName}</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-65" />
+              </button>
+              <AnimatePresence>
+                {showBookHint && onDismissBookHint && (
+                  <BookSwitchTooltip
+                    bookCount={bookCount}
+                    placement="top"
+                    onDismiss={onDismissBookHint}
+                  />
+                )}
+              </AnimatePresence>
+            </div>
 
             <button
               type="button"
@@ -357,19 +409,30 @@ export const StudyPage = memo(function StudyPage({
           </div>
         ) : (
           <div
-            className={`md:hidden mb-5 flex flex-wrap items-center justify-center gap-2 max-w-full transition-[opacity,transform] duration-150 ${
+            className={`relative z-40 md:hidden mb-5 flex flex-wrap items-center justify-center gap-2 max-w-full transition-[opacity,transform] duration-150 ${
               dragPillVisible ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100 scale-100'
             }`}
           >
-            <button
-              type="button"
-              onClick={onOpenBookSelector}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[12px] font-medium text-[var(--text-secondary)] shadow-xs"
-            >
-              <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-              <span className="max-w-[135px] truncate">{activeBookName}</span>
-              <ChevronDown className="h-3 w-3 shrink-0 opacity-65" />
-            </button>
+            <div className="relative max-w-full shrink-0">
+              <button
+                type="button"
+                onClick={handleOpenBookSelectorWithHintDismiss}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[12px] font-medium text-[var(--text-secondary)] shadow-xs"
+              >
+                <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                <span className="max-w-[135px] truncate">{activeBookName}</span>
+                <ChevronDown className="h-3 w-3 shrink-0 opacity-65" />
+              </button>
+              <AnimatePresence>
+                {showBookHint && onDismissBookHint && (
+                  <BookSwitchTooltip
+                    bookCount={bookCount}
+                    placement="top"
+                    onDismiss={onDismissBookHint}
+                  />
+                )}
+              </AnimatePresence>
+            </div>
 
             <motion.button
               type="button"
@@ -431,7 +494,7 @@ export const StudyPage = memo(function StudyPage({
                 lastUndoEventId={lastUndoEventId}
                 onExitTransitionComplete={consumeExitTransition}
                 onUndoAnimationComplete={consumeUndoEvent}
-                onReveal={handleReveal}
+                onReveal={handleRevealWithHintDismiss}
                 onRate={handleRate}
                 onDragPillVisibleChange={setDragPillVisible}
                 onSpeak={handleSpeak}
@@ -451,7 +514,7 @@ export const StudyPage = memo(function StudyPage({
                   shortcuts={settings.shortcuts}
                   mobileLayout={mobileLayout}
                   mobileSticky={false}
-                  onReveal={handleReveal}
+                  onReveal={handleRevealWithHintDismiss}
                   onRate={handleRate}
                   onHoverRating={setHoveredRating}
                 />
@@ -493,7 +556,7 @@ export const StudyPage = memo(function StudyPage({
               shortcuts={settings.shortcuts}
               mobileLayout={mobileLayout}
               mobileSticky={true}
-              onReveal={handleReveal}
+              onReveal={handleRevealWithHintDismiss}
               onRate={handleRate}
               onHoverRating={setHoveredRating}
             />

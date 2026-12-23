@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Check, Code2, Copy, RotateCcw, Save, X } from 'lucide-react';
+import { Check, Code2, Copy, Film, RotateCcw, Save, Sparkles, Trash2, X } from 'lucide-react';
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { SyncProvider, UserSettings } from '../../types/vocab';
@@ -11,7 +11,11 @@ import { SecretInput } from '../ui/Controls';
 
 interface DeveloperSyncCardProps {
   settings: UserSettings;
+  demoModeActive: boolean;
   onUpdate: (partial: Partial<UserSettings>) => Promise<UserSettings>;
+  onLoadDemoData: () => Promise<void>;
+  onExitDemoMode: () => Promise<void>;
+  onReplayOnboarding: () => void;
   onNotice: (message: string) => void;
 }
 
@@ -23,13 +27,18 @@ const CARD_INPUT_OPTICS = {
 
 export function DeveloperSyncCard({
   settings,
+  demoModeActive,
   onUpdate,
+  onLoadDemoData,
+  onExitDemoMode,
+  onReplayOnboarding,
   onNotice,
 }: DeveloperSyncCardProps) {
   const glass = useLiquidGlassEnabled();
   const [draftUrl, setDraftUrl] = useState(settings.supabaseUrl);
   const [draftKey, setDraftKey] = useState(settings.supabaseAnonKey);
   const [copiedSql, setCopiedSql] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
 
   // 外部变更（如恢复默认）时同步刷新草稿
   useEffect(() => {
@@ -303,6 +312,116 @@ export function DeveloperSyncCard({
           )}
         </div>
       )}
+      {/* Demo & Onboarding Debug Tools */}
+      <div
+        className={`space-y-3 border-t pt-4 ${
+          glass ? 'border-black/8 dark:border-white/10' : 'border-[var(--border-subtle)]'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Film className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+            <span className="text-[13.5px] font-medium text-[var(--text-primary)]">
+              演示模式与首屏引导
+            </span>
+            {demoModeActive && (
+              <span className="rounded-full bg-blue-500/12 px-2 py-0.5 text-[11px] font-medium text-blue-600 dark:text-blue-400">
+                演示中 · 已暂停云同步
+              </span>
+            )}
+          </div>
+        </div>
+        <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
+          用于视频录制或功能展示：灌入近 18 天打卡热力图、遗忘曲线与四档易忘词演示数据；也可在无痕窗口直接访问{' '}
+          <code className="rounded bg-black/[0.06] dark:bg-white/[0.09] px-1 py-0.5 font-mono text-[11px]">
+            ?demo=1
+          </code>{' '}
+          自动进入。
+        </p>
+        {glass ? (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <GlassButton
+              size="sm"
+              material="clear"
+              disabled={demoBusy}
+              icon={<Film />}
+              iconPosition="start"
+              onClick={() => {
+                setDemoBusy(true);
+                void onLoadDemoData().finally(() => setDemoBusy(false));
+              }}
+            >
+              {demoModeActive ? '重新灌入演示数据' : '灌入演示数据'}
+            </GlassButton>
+            {demoModeActive && (
+              <GlassButton
+                size="sm"
+                material="clear"
+                disabled={demoBusy}
+                icon={<Trash2 />}
+                iconPosition="start"
+                onClick={() => {
+                  setDemoBusy(true);
+                  void onExitDemoMode().finally(() => setDemoBusy(false));
+                }}
+              >
+                还原干净初始词库
+              </GlassButton>
+            )}
+            <GlassButton
+              size="sm"
+              material="clear"
+              icon={<Sparkles />}
+              iconPosition="start"
+              onClick={onReplayOnboarding}
+            >
+              预览选书轻提示
+            </GlassButton>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              disabled={demoBusy}
+              onClick={() => {
+                setDemoBusy(true);
+                void onLoadDemoData().finally(() => setDemoBusy(false));
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-50 cursor-pointer"
+            >
+              <Film className="h-3.5 w-3.5 shrink-0" />
+              <span className="text-trim">
+                {demoModeActive ? '重新灌入演示数据' : '灌入演示数据'}
+              </span>
+            </motion.button>
+            {demoModeActive && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                disabled={demoBusy}
+                onClick={() => {
+                  setDemoBusy(true);
+                  void onExitDemoMode().finally(() => setDemoBusy(false));
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[12px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/16 disabled:opacity-50 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-trim">还原干净初始词库</span>
+              </motion.button>
+            )}
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={onReplayOnboarding}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span className="text-trim">预览选书轻提示</span>
+            </motion.button>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

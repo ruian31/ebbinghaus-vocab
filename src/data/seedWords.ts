@@ -353,6 +353,30 @@ const RAW_SEED_WORDS: RawSeedWord[] = [
   },
 ];
 
+const STARTER_BOOK_ID = 'starter-core';
+
+function normalizeSeedMnemonics(raw: RawSeedWord): {
+  mnemonic: string;
+  mnemonics: string[];
+  activeMnemonicIndex: number;
+} {
+  const candidates =
+    Array.isArray(raw.mnemonics) && raw.mnemonics.length > 0
+      ? raw.mnemonics
+      : raw.mnemonic
+      ? [raw.mnemonic]
+      : [];
+  return {
+    mnemonic: raw.mnemonic || candidates[0] || '',
+    mnemonics: [...candidates],
+    activeMnemonicIndex: 0,
+  };
+}
+
+/**
+ * 新用户干净初始词库：内置 36 个高频核心词，全部保持未学习状态、零复习日志，
+ * 避免真实新用户首次打开看到虚假打卡天数或已掌握进度。
+ */
 export function createSeedData(now: number = Date.now()): {
   words: WordItem[];
   logs: ReviewLog[];
@@ -360,89 +384,13 @@ export function createSeedData(now: number = Date.now()): {
   const words: WordItem[] = RAW_SEED_WORDS.map((raw, idx) => {
     const id = `seed-${raw.word.toLowerCase()}`;
     const createdAt = now - (RAW_SEED_WORDS.length - idx) * HOUR_MS;
+    const mnemonicFields = normalizeSeedMnemonics(raw);
 
-    // 前 5 个词预置为到期的“复习中”状态（首词 persistent 对齐参考图的第 5 阶段 & ~82% 保持率）
-    if (idx === 0) {
-      return {
-        id,
-        ...raw,
-        stage: 5,
-        ease: 1.0,
-        stabilityHours: 48,
-        lastReviewedAt: now - 23 * HOUR_MS,
-        nextReviewAt: now - 10 * 60 * 1000,
-        reviewCount: 4,
-        lapseCount: 0,
-        inSessionRetry: false,
-        status: 'learning',
-        createdAt,
-        updatedAt: now - 23 * HOUR_MS,
-      };
-    }
-
-    if (idx >= 1 && idx <= 4) {
-      const stage = idx + 1;
-      const stability = [24, 48, 72, 96][idx - 1];
-      return {
-        id,
-        ...raw,
-        stage,
-        ease: 1.0,
-        stabilityHours: stability,
-        lastReviewedAt: now - Math.round(stability * 0.35) * HOUR_MS,
-        nextReviewAt: now - (5 - idx) * 60 * 1000,
-        reviewCount: stage,
-        lapseCount: 0,
-        inSessionRetry: false,
-        status: 'learning',
-        createdAt,
-        updatedAt: now - Math.round(stability * 0.35) * HOUR_MS,
-      };
-    }
-
-    // 第 6~10 个词预置为未来几天到期，让“未来 7 天预测”与统计页首次打开就有直观数据
-    if (idx >= 5 && idx <= 9) {
-      const daysAhead = idx - 4; // 1..5 天后
-      return {
-        id,
-        ...raw,
-        stage: 3,
-        ease: 1.05,
-        stabilityHours: daysAhead * 24,
-        lastReviewedAt: now - 12 * HOUR_MS,
-        nextReviewAt: now + daysAhead * DAY_MS,
-        reviewCount: 3,
-        lapseCount: 0,
-        inSessionRetry: false,
-        status: 'learning',
-        createdAt,
-        updatedAt: now - 12 * HOUR_MS,
-      };
-    }
-
-    // 第 11~13 个词预置为已掌握，展示掌握进度
-    if (idx >= 10 && idx <= 12) {
-      return {
-        id,
-        ...raw,
-        stage: 7,
-        ease: 1.2,
-        stabilityHours: 720,
-        lastReviewedAt: now - 2 * DAY_MS,
-        nextReviewAt: now + 28 * DAY_MS,
-        reviewCount: 7,
-        lapseCount: 0,
-        inSessionRetry: false,
-        status: 'mastered',
-        createdAt,
-        updatedAt: now - 2 * DAY_MS,
-      };
-    }
-
-    // 其余全部为未学新词
     return {
       id,
       ...raw,
+      ...mnemonicFields,
+      bookIds: [STARTER_BOOK_ID],
       stage: 0,
       ease: 1.0,
       stabilityHours: 12,
@@ -457,23 +405,228 @@ export function createSeedData(now: number = Date.now()): {
     };
   });
 
-  // 预置近 5 天少量打卡日志，让热力图与连续天数有温和的初始反馈
+  return { words, logs: [] };
+}
+
+/**
+ * 视频录制 / 功能展示专用演示数据：
+ * 包含今日待复习到期词、未来 7 天预测队列、已掌握词、四档易忘词（顽固/反复易忘/久学未熟/偶发卡壳）
+ * 与近 18 天连续打卡热力图日志，便于直观展示遗忘曲线、统计图表与专项巩固流程。
+ */
+export function createDemoData(now: number = Date.now()): {
+  words: WordItem[];
+  logs: ReviewLog[];
+} {
+  const words: WordItem[] = RAW_SEED_WORDS.map((raw, idx) => {
+    const id = `seed-${raw.word.toLowerCase()}`;
+    const createdAt = now - (18 - Math.min(idx, 12)) * DAY_MS;
+    const mnemonicFields = normalizeSeedMnemonics(raw);
+    const base = {
+      id,
+      ...raw,
+      ...mnemonicFields,
+      bookIds: [STARTER_BOOK_ID],
+      createdAt,
+    };
+
+    // 0: 首词 persistent 设为第 5 阶段到期，展示高阶段复习与保持率
+    if (idx === 0) {
+      return {
+        ...base,
+        stage: 5,
+        ease: 1.05,
+        stabilityHours: 96,
+        lastReviewedAt: now - 23 * HOUR_MS,
+        nextReviewAt: now - 10 * 60 * 1000,
+        reviewCount: 5,
+        lapseCount: 0,
+        inSessionRetry: false,
+        status: 'learning',
+        updatedAt: now - 23 * HOUR_MS,
+      };
+    }
+
+    // 1..4: 到期复习词（含 1 个偶发卡壳、1 个反复易忘），打开学习页立刻可滑卡演示
+    if (idx >= 1 && idx <= 4) {
+      const stage = [2, 3, 2, 4][idx - 1];
+      const stability = [24, 48, 36, 96][idx - 1];
+      const lapseCount = [1, 0, 2, 0][idx - 1];
+      const ease = lapseCount >= 2 ? 0.7 : lapseCount === 1 ? 0.85 : 1.05;
+      const lastReviewedAt = now - Math.round(stability * 0.4) * HOUR_MS;
+      return {
+        ...base,
+        stage,
+        ease,
+        stabilityHours: stability,
+        lastReviewedAt,
+        nextReviewAt: now - (5 - idx) * 60 * 1000,
+        reviewCount: stage + lapseCount + 1,
+        lapseCount,
+        inSessionRetry: false,
+        status: 'learning',
+        updatedAt: lastReviewedAt,
+      };
+    }
+
+    // 5..11: 未来 1~6 天到期复习词（驱动「未来 7 天预测」柱状图），含 2 个顽固词与 2 个久学未熟/反复易忘词
+    if (idx >= 5 && idx <= 11) {
+      const daysAhead = [1, 1, 2, 3, 4, 5, 6][idx - 5];
+      const isStubborn = idx === 5 || idx === 6;
+      const isStalled = idx === 7 || idx === 8;
+      const isFrequent = idx === 9;
+      const stage = isStubborn ? 1 : isStalled ? 2 : isFrequent ? 2 : 3;
+      const lapseCount = isStubborn ? (idx === 5 ? 6 : 5) : isFrequent ? 3 : isStalled ? 2 : 0;
+      const ease = lapseCount >= 2 ? 0.7 : 1.05;
+      const lastReviewedAt = now - (idx <= 7 ? 3 * HOUR_MS : 10 * HOUR_MS);
+      return {
+        ...base,
+        stage,
+        ease,
+        stabilityHours: Math.max(18, daysAhead * 24),
+        lastReviewedAt,
+        nextReviewAt: now + daysAhead * DAY_MS,
+        reviewCount: stage + lapseCount + 2,
+        lapseCount,
+        inSessionRetry: false,
+        status: 'learning',
+        updatedAt: lastReviewedAt,
+      };
+    }
+
+    // 12..17: 已掌握词（6 词，其中 idx=12 为「曾忘过但已克服」，让易忘词面板「含已克服」有数据）
+    if (idx >= 12 && idx <= 17) {
+      const lastReviewedAt = now - ((idx - 11) % 3 + 1) * DAY_MS;
+      return {
+        ...base,
+        stage: 7,
+        ease: idx === 12 ? 0.95 : 1.2,
+        stabilityHours: 720,
+        lastReviewedAt,
+        nextReviewAt: now + (22 + idx) * DAY_MS,
+        reviewCount: idx === 12 ? 9 : 7,
+        lapseCount: idx === 12 ? 2 : 0,
+        inSessionRetry: false,
+        status: 'mastered',
+        updatedAt: lastReviewedAt,
+      };
+    }
+
+    // 18..20: 今日刚学过的新词/巩固词（已排到明天），让今日复盘清单有「新学/复习/忘过」多维数据
+    if (idx >= 18 && idx <= 20) {
+      const lastReviewedAt = now - (idx - 17) * 25 * 60 * 1000;
+      return {
+        ...base,
+        stage: idx === 20 ? 1 : 2,
+        ease: idx === 20 ? 0.85 : 1.0,
+        stabilityHours: 24,
+        lastReviewedAt,
+        nextReviewAt: now + DAY_MS,
+        reviewCount: idx === 20 ? 2 : 1,
+        lapseCount: idx === 20 ? 1 : 0,
+        inSessionRetry: false,
+        status: 'learning',
+        updatedAt: lastReviewedAt,
+      };
+    }
+
+    // 其余全部为未学新词
+    return {
+      ...base,
+      stage: 0,
+      ease: 1.0,
+      stabilityHours: 12,
+      lastReviewedAt: null,
+      nextReviewAt: 0,
+      reviewCount: 0,
+      lapseCount: 0,
+      inSessionRetry: false,
+      status: 'new',
+      updatedAt: createdAt,
+    };
+  });
+
   const logs: ReviewLog[] = [];
-  for (let d = 5; d >= 1; d--) {
-    const count = 4 + (d % 3) * 3;
+  let logSeq = 0;
+  const pushLog = (
+    wordIdx: number,
+    rating: ReviewLog['rating'],
+    prevStage: number,
+    nextStage: number,
+    reviewedAt: number
+  ) => {
+    logSeq += 1;
+    logs.push({
+      id: `demo-log-${logSeq}`,
+      wordId: words[wordIdx].id,
+      rating,
+      prevStage,
+      nextStage,
+      reviewedAt,
+      dateKey: getDateKey(reviewedAt),
+    });
+  };
+
+  // 近 18 天学习日志：前 6 天断续、最近 12 天连续打卡，呈现自然的热力图深浅层次
+  const dailyVolumes: Array<{ daysAgo: number; count: number }> = [
+    { daysAgo: 17, count: 6 },
+    { daysAgo: 16, count: 9 },
+    { daysAgo: 14, count: 5 },
+    { daysAgo: 11, count: 8 },
+    { daysAgo: 10, count: 14 },
+    { daysAgo: 9, count: 11 },
+    { daysAgo: 8, count: 18 },
+    { daysAgo: 7, count: 9 },
+    { daysAgo: 6, count: 16 },
+    { daysAgo: 5, count: 12 },
+    { daysAgo: 4, count: 22 },
+    { daysAgo: 3, count: 15 },
+    { daysAgo: 2, count: 19 },
+    { daysAgo: 1, count: 14 },
+  ];
+
+  for (const { daysAgo, count } of dailyVolumes) {
+    const baseTs = now - daysAgo * DAY_MS;
     for (let k = 0; k < count; k++) {
-      const ts = now - d * DAY_MS + k * 60 * 1000;
-      logs.push({
-        id: `seed-log-${d}-${k}`,
-        wordId: words[k % 10].id,
-        rating: 3,
-        prevStage: 1,
-        nextStage: 2,
-        reviewedAt: ts,
-        dateKey: getDateKey(ts),
-      });
+      const wordIdx = (daysAgo * 3 + k) % 18;
+      const rating: ReviewLog['rating'] =
+        k % 9 === 0 ? 1 : k % 6 === 0 ? 2 : k % 5 === 0 ? 4 : 3;
+      const prevStage = Math.max(0, (k + daysAgo) % 5);
+      const nextStage = rating === 1 ? 1 : Math.min(7, prevStage + 1);
+      pushLog(wordIdx, rating, prevStage, nextStage, baseTs - (count - k) * 90 * 1000);
     }
   }
+
+  // 为久学未熟词（idx 7, 8）和顽固词（idx 5, 6）补齐早期学习与遗忘轨迹，确保四档科学分级精准命中
+  for (const stubbornIdx of [5, 6]) {
+    for (let step = 0; step < 5; step++) {
+      pushLog(
+        stubbornIdx,
+        1,
+        1,
+        1,
+        now - (10 - step * 2) * DAY_MS - step * 5 * 60 * 1000
+      );
+    }
+  }
+  for (const stalledIdx of [7, 8]) {
+    pushLog(stalledIdx, 3, 0, 1, now - 11 * DAY_MS);
+    pushLog(stalledIdx, 1, 1, 1, now - 6 * DAY_MS);
+    pushLog(stalledIdx, 2, 1, 2, now - 2 * DAY_MS);
+  }
+  // 曾忘过但已克服词（idx 12）的早期遗忘与最终掌握轨迹
+  pushLog(12, 1, 1, 1, now - 13 * DAY_MS);
+  pushLog(12, 1, 1, 1, now - 9 * DAY_MS);
+  pushLog(12, 4, 6, 7, now - 2 * DAY_MS);
+
+  // 今日已完成数条复习/新学/偶发忘过记录（对齐今日时间，确保在今日复盘清单中可见）
+  const todayBase = now - 30 * 60 * 1000;
+  pushLog(18, 3, 0, 1, todayBase - 12 * 60 * 1000);
+  pushLog(19, 4, 0, 2, todayBase - 10 * 60 * 1000);
+  pushLog(20, 1, 0, 1, todayBase - 8 * 60 * 1000);
+  pushLog(20, 3, 1, 1, todayBase - 6 * 60 * 1000);
+  pushLog(5, 1, 1, 1, todayBase - 4 * 60 * 1000);
+  pushLog(6, 2, 1, 1, todayBase - 2 * 60 * 1000);
+  pushLog(13, 3, 5, 6, todayBase - 60 * 1000);
 
   return { words, logs };
 }
