@@ -12,7 +12,9 @@
 - `src/lib/native.ts`：平台判断、状态栏、启动屏、触觉反馈、Android 物理返回键拦截
 - `src/lib/speech.ts`：原生 TTS（`@capacitor-community/text-to-speech`）与 Web Speech API 降级
 - `src/lib/reminders.ts` & `src/hooks/useReminders.ts`：未来 7 天每日本地通知规划与权限管理
-- `scripts/android-build.mjs`：自动探测 Android SDK / JDK、执行前端构建、`cap sync`、Gradle 打包与 `adb` 安装
+- `scripts/android-env.mjs`：Android SDK / JDK 自动探测、ADB 设备/转发封装、局域网 IP 探测与调试壳状态指纹
+- `scripts/android-dev.mjs`：真机 Live Reload 一键脚本（支持 USB `adb reverse` 与局域网 Wi-Fi 模式，自动复用已安装调试壳）
+- `scripts/android-build.mjs`：离线 APK 构建脚本（自动剥离 `CAP_SERVER_URL`、执行前端构建、`cap sync`、Gradle 打包与 `adb` 安装）
 - `cloudflare.config.ts`、`worker/ai-proxy.mjs`、`scripts/build-cf-worker.mjs`：Cloudflare Workers 静态 SPA + 无状态 `/api/ai-proxy` 跨域转发部署配置
 - `src/lib/__tests__/reminders.test.ts`：提醒排期纯函数测试
 
@@ -39,18 +41,26 @@
 
 ---
 
-## Android 构建与调试（`scripts/android-build.mjs`）
+## Android 构建与调试（`scripts/android-dev.mjs` / `scripts/android-build.mjs`）
 
 - 环境要求：本地 Android SDK（自动检查 `ANDROID_HOME`、`ANDROID_SDK_ROOT`、`~/Android/Sdk` 等）+ **JDK 17+**（脚本优先选 **JDK 21 LTS** 以兼容 Capacitor 9 / AGP）。脚本会自动写入 `android/local.properties`。
-- 常用命令：
+- 真机热重载（Live Reload，改代码保存秒级刷新，免重复装 APK）：
+  ```bash
+  npm run android:dev                          # USB + adb reverse（默认 http://localhost:5173）
+  npm run android:dev:lan                      # 局域网 Wi-Fi 无线热重载（自动探测局域网 IP）
+  node scripts/android-dev.mjs --rebuild       # 强制重装调试壳 APK（通常脚本会自动检测原生变化）
+  node scripts/android-dev.mjs --port 5174     # 指定自定义 Vite 端口
+  ```
+  - 首次运行会自动编译并安装一次调试壳 APK，并记录设备指纹到 `android/.live-reload-state.json`（已忽略入库）；后续只要 `serverUrl` 与 Capacitor 原生配置未变，将自动跳过打包与安装，直接配好端口转发并拉起 Vite 与手机应用。
+  - 若需排查手机端 WebView 控制台日志或网络请求，可在电脑 Chrome 打开 `chrome://inspect`。
+- 离线 APK 打包与安装（自动清除 `CAP_SERVER_URL`，防误将开发地址打入离线包）：
   ```bash
   npm run android:sync                         # 仅构建前端并同步到 android/
   npm run android:apk                          # 完整构建 Debug APK
   node scripts/android-build.mjs --release     # 构建 Release Unsigned APK
-  node scripts/android-build.mjs --skip-sync   # 跳过前端 build 与 cap sync，仅重编 Gradle
-  npm run android:install                      # 构建并 adb install -r + 启动真机应用
+  node scripts/android-build.mjs --skip-sync   # 跳过前端 build 与 cap sync（若残留热重载地址会自动回退完整同步）
+  npm run android:install                      # 构建并 adb install -r + 启动真机离线应用
   ```
-- 局域网真机热重载：设置 `CAP_SERVER_URL=http://<局域网IP>:5173` 后运行 `npx cap sync android`（见 `capacitor.config.ts`），发布 APK 前务必取消该环境变量。
 
 ---
 

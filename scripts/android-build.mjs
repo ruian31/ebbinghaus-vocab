@@ -1,108 +1,62 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import {
+  ANDROID_DIR,
+  DEBUG_APK_PATH,
+  RELEASE_APK_PATH,
+  ROOT_DIR,
+  computeNativeFingerprint,
+  createAndroidEnv,
+  ensureLocalProperties,
+  findAndroidSdk,
+  findJavaHome,
+  installApk,
+  launchAndroidApp,
+  readGeneratedCapacitorServerUrl,
+  recordDeviceInstallState,
+  resolveTargetDevice,
+  runOrFail,
+} from './android-env.mjs';
 
-const ROOT_DIR = process.cwd();
-const ANDROID_DIR = path.join(ROOT_DIR, 'android');
+function parseArgs(argv) {
+  const options = {
+    isRelease: false,
+    shouldInstall: false,
+    skipWebSync: false,
+    device: process.env.ANDROID_SERIAL?.trim() || '',
+  };
 
-function parseJavaMajorVersion(javaBin) {
-  try {
-    const res = spawnSync(javaBin, ['-version'], { encoding: 'utf8' });
-    const combined = `${res.stdout || ''}\n${res.stderr || ''}`;
-    const match = combined.match(/version\s+"(\d+)/);
-    return match ? Number(match[1]) : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function findAndroidSdk() {
-  const home = os.homedir();
-  const candidates = [
-    process.env.ANDROID_HOME,
-    process.env.ANDROID_SDK_ROOT,
-    path.join(home, 'Android', 'Sdk'),
-    path.join(home, 'android-sdk'),
-    '/opt/android-sdk',
-    '/usr/lib/android-sdk',
-  ].filter(Boolean);
-
-  for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, 'platforms'))) {
-      return dir;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--release') {
+      options.isRelease = true;
+    } else if (arg === '--install') {
+      options.shouldInstall = true;
+    } else if (arg === '--skip-sync') {
+      options.skipWebSync = true;
+    } else if (arg === '--device' && argv[i + 1]) {
+      options.device = argv[++i];
+    } else if (arg.startsWith('--device=')) {
+      options.device = arg.slice('--device='.length);
     }
   }
-  return null;
-}
 
-function findJavaHome() {
-  const home = os.homedir();
-  const jdksDir = path.join(home, '.jdks');
-  const discoveredJdks = fs.existsSync(jdksDir)
-    ? fs
-        .readdirSync(jdksDir)
-        .map((name) => path.join(jdksDir, name))
-        .filter((p) => fs.existsSync(path.join(p, 'bin', 'java')))
-    : [];
-
-  const jvmDir = '/usr/lib/jvm';
-  const systemJvms = fs.existsSync(jvmDir)
-    ? fs
-        .readdirSync(jvmDir)
-        .map((name) => path.join(jvmDir, name))
-        .filter((p) => fs.existsSync(path.join(p, 'bin', 'java')))
-    : [];
-
-  const candidates = [
-    process.env.JAVA_HOME,
-    ...discoveredJdks,
-    ...systemJvms,
-    '/opt/android-studio/jbr',
-  ].filter((p) => p && fs.existsSync(path.join(p, 'bin', 'java')));
-
-  const ranked = candidates
-    .map((dir) => ({
-      dir,
-      major: parseJavaMajorVersion(path.join(dir, 'bin', 'java')),
-    }))
-    .filter((item) => item.major >= 17);
-
-  // 优先选择 Java 21 LTS（Capacitor 9 / AGP 8.13~9.x 最佳兼容），其次 22~24，再其次 25+，最后 17
-  const preferred =
-    ranked.find((r) => r.major === 21) ||
-    ranked.find((r) => r.major >= 21 && r.major <= 24) ||
-    ranked.find((r) => r.major > 24) ||
-    ranked[0];
-
-  return preferred || null;
-}
-
-function ensureLocalProperties(sdkDir) {
-  const localPropsPath = path.join(ANDROID_DIR, 'local.properties');
-  const escaped = sdkDir.replace(/\\/g, '\\\\').replace(/:/g, '\\:');
-  fs.writeFileSync(localPropsPath, `sdk.dir=${escaped}\n`, 'utf8');
-}
-
-function runOrFail(cmd, args, options = {}) {
-  const res = spawnSync(cmd, args, {
-    stdio: 'inherit',
-    ...options,
-  });
-  if (res.status !== 0) {
-    process.exit(res.status ?? 1);
-  }
+  return options;
 }
 
 function main() {
-  const args = new Set(process.argv.slice(2));
-  const isRelease = args.has('--release');
-  const shouldInstall = args.has('--install');
-  const skipWebSync = args.has('--skip-sync');
+  const options = parseArgs(process.argv.slice(2));
 
   if (!fs.existsSync(ANDROID_DIR)) {
     console.error('未找到 android/ 工程目录，请先运行 npx cap add android');
     process.exit(1);
+  }
+
+  if (process.env.CAP_SERVER_URL?.trim()) {
+    console.warn(
+      `⚠️  检测到环境变量 CAP_SERVER_URL=${process.env.CAP_SERVER_URL}，离线包构建已自动忽略该变量以防误打进 APK。\n` +
+        '   如需真机热重载请运行：npm run android:dev 或 npm run android:dev:lan'
+    );
   }
 
   const sdkDir = findAndroidSdk();
@@ -121,47 +75,55 @@ function main() {
   console.log(`Android SDK : ${sdkDir}`);
   console.log(`JAVA_HOME   : ${javaInfo.dir} (Java ${javaInfo.major})`);
 
-  if (!skipWebSync) {
-    console.log('\n[1/2] 构建前端并同步 Capacitor Android 资源...');
-    runOrFail('npm', ['run', 'build'], { cwd: ROOT_DIR });
-    runOrFail('npx', ['cap', 'sync', 'android'], { cwd: ROOT_DIR });
+  const env = createAndroidEnv(sdkDir, javaInfo);
+
+  let needWebSync = !options.skipWebSync;
+  if (!needWebSync) {
+    const leftoverServerUrl = readGeneratedCapacitorServerUrl();
+    if (leftoverServerUrl) {
+      console.warn(
+        `\n⚠️  检测到本地 Android 配置仍残留热重载地址（${leftoverServerUrl}），为避免离线 APK 白屏，将自动执行完整前端构建与同步。`
+      );
+      needWebSync = true;
+    }
   }
 
-  const gradleTask = isRelease ? 'assembleRelease' : 'assembleDebug';
-  console.log(`\n[2/2] 编译 Android APK (./gradlew ${gradleTask})...`);
+  if (needWebSync) {
+    console.log('\n[1/2] 构建前端并同步 Capacitor Android 离线资源...');
+    runOrFail('npm', ['run', 'build'], { cwd: ROOT_DIR, env });
+    runOrFail('npx', ['cap', 'sync', 'android'], { cwd: ROOT_DIR, env });
+  }
 
-  const env = {
-    ...process.env,
-    ANDROID_HOME: sdkDir,
-    ANDROID_SDK_ROOT: sdkDir,
-    JAVA_HOME: javaInfo.dir,
-    PATH: `${path.join(javaInfo.dir, 'bin')}:${path.join(sdkDir, 'platform-tools')}:${process.env.PATH || ''}`,
-  };
+  const gradleTask = options.isRelease ? 'assembleRelease' : 'assembleDebug';
+  console.log(`\n[2/2] 编译 Android APK (./gradlew ${gradleTask})...`);
 
   runOrFail(path.join(ANDROID_DIR, 'gradlew'), [gradleTask], {
     cwd: ANDROID_DIR,
     env,
   });
 
-  const apkRelative = isRelease
-    ? 'android/app/build/outputs/apk/release/app-release-unsigned.apk'
-    : 'android/app/build/outputs/apk/debug/app-debug.apk';
-  const apkFullPath = path.join(ROOT_DIR, apkRelative);
-
+  const apkFullPath = options.isRelease ? RELEASE_APK_PATH : DEBUG_APK_PATH;
   if (fs.existsSync(apkFullPath)) {
     const sizeMb = (fs.statSync(apkFullPath).size / (1024 * 1024)).toFixed(2);
     console.log(`\n✅ APK 构建成功：${apkFullPath} (${sizeMb} MB)`);
   }
 
-  if (shouldInstall && fs.existsSync(apkFullPath)) {
-    console.log('\n正在通过 adb 安装到已连接的 Android 设备...');
-    runOrFail('adb', ['install', '-r', apkFullPath], { cwd: ROOT_DIR, env });
+  if (options.shouldInstall && fs.existsSync(apkFullPath)) {
+    const deviceResult = resolveTargetDevice(env, options.device);
+    if (deviceResult.error || !deviceResult.serial) {
+      console.error(deviceResult.error || '未检测到已连接的 Android 设备，请连接 USB 并开启 USB 调试。');
+      process.exit(1);
+    }
+
+    console.log(`\n正在通过 adb 安装离线包到设备 ${deviceResult.serial}...`);
+    installApk(env, deviceResult.serial, apkFullPath);
+    recordDeviceInstallState(deviceResult.serial, {
+      mode: 'static',
+      serverUrl: null,
+      nativeFingerprint: computeNativeFingerprint(),
+    });
     console.log('✅ 已安装到真机，正在启动应用...');
-    runOrFail(
-      'adb',
-      ['shell', 'monkey', '-p', 'app.ebbinghaus.vocab', '-c', 'android.intent.category.LAUNCHER', '1'],
-      { cwd: ROOT_DIR, env }
-    );
+    launchAndroidApp(env, deviceResult.serial, { forceStop: true });
   }
 }
 

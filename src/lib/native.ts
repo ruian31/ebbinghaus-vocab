@@ -7,6 +7,12 @@ import type { ReviewRating } from '../types/vocab';
 
 export type NativePlatform = 'android' | 'ios' | 'web';
 
+export interface NativeLiveReloadInfo {
+  mode: 'usb' | 'lan' | 'custom';
+  origin: string;
+  host: string;
+}
+
 let hapticsEnabledFlag = true;
 
 export function isNativeApp(): boolean {
@@ -19,6 +25,38 @@ export function getNativePlatform(): NativePlatform {
     return platform;
   }
   return 'web';
+}
+
+/**
+ * 判断当前是否处于原生 App 热重载开发模式（正式构建下由 import.meta.env.DEV 静态剔除）
+ */
+export function getNativeLiveReloadInfo(
+  options: { isDev?: boolean; isNative?: boolean; origin?: string } = {}
+): NativeLiveReloadInfo | null {
+  const isDev = options.isDev ?? import.meta.env.DEV;
+  const isNative = options.isNative ?? isNativeApp();
+  if (!isDev || !isNative) {
+    return null;
+  }
+
+  const origin =
+    options.origin ?? (typeof window !== 'undefined' ? window.location.origin : '');
+  let host = origin;
+  let mode: NativeLiveReloadInfo['mode'] = 'custom';
+
+  try {
+    const parsed = new URL(origin);
+    host = parsed.host;
+    if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') {
+      mode = 'usb';
+    } else if (/^(\d{1,3}\.){3}\d{1,3}$/.test(parsed.hostname)) {
+      mode = 'lan';
+    }
+  } catch {
+    // 保留回退 host 与 custom 模式
+  }
+
+  return { mode, origin, host };
 }
 
 export function setNativeHapticsEnabled(enabled: boolean): void {

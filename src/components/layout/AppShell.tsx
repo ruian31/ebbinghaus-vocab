@@ -15,6 +15,7 @@ import type { TabKey, ThemeMode } from '../../types/vocab';
 import type { SyncStatus } from '../../hooks/useSync';
 import { SPRING_SNAPPY } from '../../lib/motion';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { NativeLiveReloadBadge } from '../ui/NativeLiveReloadBadge';
 
 interface AppShellProps {
   activeTab: TabKey;
@@ -188,10 +189,11 @@ export function AppShell({
       <div className="flex h-full w-full flex-col md:flex-row bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden">
         {/* Desktop Left Sidebar (main classic style) */}
         <aside className="hidden md:flex md:w-[228px] md:shrink-0 md:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] select-none">
-          <div className="flex h-[58px] items-center px-5">
-            <span className="text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+          <div className="flex h-[58px] items-center gap-2 px-5">
+            <span className="truncate text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
               艾宾浩斯背单词
             </span>
+            {import.meta.env.DEV && <NativeLiveReloadBadge />}
           </div>
 
           <nav className="flex-1 space-y-1 px-3 py-2" aria-label="主导航">
@@ -319,10 +321,13 @@ export function AppShell({
 
         {/* Mobile Top Header */}
         <header className="md:hidden sticky top-0 z-20 safe-top bg-[var(--bg-surface)]/90 backdrop-blur-md border-b border-[var(--border-subtle)]">
-          <div className="flex h-12 items-center justify-between px-4">
-            <span className="text-[16px] font-semibold tracking-[-0.015em]">
-              艾宾浩斯背单词
-            </span>
+          <div className="flex h-12 items-center justify-between gap-2 px-4">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate text-[16px] font-semibold tracking-[-0.015em]">
+                艾宾浩斯背单词
+              </span>
+              {import.meta.env.DEV && <NativeLiveReloadBadge />}
+            </div>
             <div className="flex items-center gap-1.5">
               <motion.a
                 href={GITHUB_REPO_URL}
@@ -441,10 +446,11 @@ export function AppShell({
     <div className="glass-ambient-canvas flex h-full w-full flex-col md:flex-row text-[var(--text-primary)] overflow-hidden">
       {/* Desktop Left Sidebar (Liquid Glass) */}
       <aside className="hidden md:flex md:w-[228px] md:shrink-0 md:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/78 backdrop-blur-md select-none">
-        <div className="flex h-[58px] items-center px-5">
-          <span className="text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+        <div className="flex h-[58px] items-center gap-2 px-5">
+          <span className="truncate text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
             艾宾浩斯背单词
           </span>
+          {import.meta.env.DEV && <NativeLiveReloadBadge />}
         </div>
 
         <nav className="flex-1 px-3 py-2" aria-label="主导航">
@@ -569,10 +575,13 @@ export function AppShell({
 
       {/* Mobile Top Header */}
       <header className="md:hidden sticky top-0 z-20 safe-top bg-[var(--bg-surface)]/82 backdrop-blur-md border-b border-[var(--border-subtle)]">
-        <div className="flex h-12 items-center justify-between px-4">
-          <span className="text-[16px] font-semibold tracking-[-0.015em]">
-            艾宾浩斯背单词
-          </span>
+        <div className="flex h-12 items-center justify-between gap-2 px-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-[16px] font-semibold tracking-[-0.015em]">
+              艾宾浩斯背单词
+            </span>
+            {import.meta.env.DEV && <NativeLiveReloadBadge />}
+          </div>
           {/* 移动端顶栏采用轻量 CSS 玻璃圆形按钮，避免 WebGL2 阴影画布下溢到 <main> 导致滚动时每帧触发整页 DOM 快照 */}
           <div className="flex items-center gap-2">
             <a

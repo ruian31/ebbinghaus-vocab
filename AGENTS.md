@@ -21,10 +21,12 @@ npm run dicts:sync       # 从开源仓库拉取并生成静态词库 JSON
 npm run dicts:enrich     # 补充多版本助记、同根词与双语例句（自动重算版本签名）
 npm run dicts:stamp      # 为 public/dicts/index.json 重新写入 12 位 SHA-256 version
 
-# Android 原生构建（需本地 Android SDK + JDK 17+，优先 JDK 21）
+# Android 原生构建与真机热重载（需本地 Android SDK + JDK 17+，优先 JDK 21）
+npm run android:dev      # USB + adb reverse 真机热重载（自动复用已装调试壳，改代码即刻刷新）
+npm run android:dev:lan  # 局域网 Wi-Fi 无线热重载
 npm run android:sync     # npm run build && npx cap sync android
 npm run android:apk      # 构建 Debug APK（支持 --release / --skip-sync）
-npm run android:install  # 构建并通过 adb 安装启动到真机
+npm run android:install  # 构建并通过 adb 安装启动离线包到真机
 ```
 
 ---
@@ -59,7 +61,7 @@ android/                     # Capacitor Android 工程
 | 云同步、账号认证、Supabase / Gist、环境变量 | [`docs/agent/sync-auth.md`](docs/agent/sync-auth.md) | `sync.ts`、`supabaseClient.ts`、`useSync.ts`、`useSupabaseAuth.ts` |
 | UI 组件、液态玻璃引擎、路由、主题与快捷键 | [`docs/agent/ui-liquid-glass.md`](docs/agent/ui-liquid-glass.md) | `liquid-glass/`、`liquidGlassMode.ts`、`router.ts`、`shortcuts.ts`、`App.tsx` |
 | 静态词库、词书热更、离线缓存与 `scripts/dicts:*` | [`docs/agent/dicts-pipeline.md`](docs/agent/dicts-pipeline.md) | `dictLoader.ts`、`public/dicts/`、`scripts/*dict*`、`public/_headers` |
-| Capacitor 原生能力、提醒/发音、Android 与 CF 部署 | [`docs/agent/native-deploy.md`](docs/agent/native-deploy.md) | `native.ts`、`speech.ts`、`reminders.ts`、`android-build.mjs`、`cloudflare.config.ts` |
+| Capacitor 原生能力、提醒/发音、Android 与 CF 部署 | [`docs/agent/native-deploy.md`](docs/agent/native-deploy.md) | `native.ts`、`speech.ts`、`reminders.ts`、`android-dev.mjs`、`android-build.mjs`、`cloudflare.config.ts` |
 
 ---
 

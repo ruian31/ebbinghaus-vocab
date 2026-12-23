@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createAndroidEnv,
+  parseAdbDevicesOutput,
+  pickBestLanIpv4,
+  resolveDevServerUrl,
+  shouldRebuildDevShell,
+} from '../android-env.mjs';
+
+describe('android-env helpers', () => {
+  it('parses adb devices output across device states', () => {
+    const sample = [
+      '* daemon not running; starting now at tcp:5037',
+      '* daemon started successfully',
+      'List of devices attached',
+      'R5CW123456\tdevice',
+      'emulator-5554\toffline',
+      'ABCD9999\tunauthorized',
+      '',
+    ].join('\n');
+
+    expect(parseAdbDevicesOutput(sample)).toEqual({
+      online: ['R5CW123456'],
+      offline: ['emulator-5554'],
+      unauthorized: ['ABCD9999'],
+      other: [],
+    });
+  });
+
+  it('prefers physical private LAN IPv4 over virtual interfaces', () => {
+    const picked = pickBestLanIpv4({
+      lo: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
+      docker0: [{ address: '172.17.0.1', family: 'IPv4', internal: false }],
+      tailscale0: [{ address: '100.88.1.2', family: 'IPv4', internal: false }],
+      wlp3s0: [
+        { address: 'fe80::1', family: 'IPv6', internal: false },
+        { address: '192.168.31.88', family: 'IPv4', internal: false },
+      ],
+    });
+
+    expect(picked).toBe('192.168.31.88');
+  });
+
+  it('resolves USB, LAN, and custom dev server URLs', () => {
+    expect(resolveDevServerUrl({})).toEqual({
+      mode: 'usb',
+      serverUrl: 'http://localhost:5173',
+      port: 5173,
+    });
+
+    expect(resolveDevServerUrl({ lan: true, port: 5174, lanIp: '192.168.1.42' })).toEqual({
+      mode: 'lan',
+      serverUrl: 'http://192.168.1.42:5174',
+      port: 5174,
+    });
+
+    expect(resolveDevServerUrl({ url: 'https://dev.example.com/' })).toEqual({
+      mode: 'custom',
+      serverUrl: 'https://dev.example.com',
+      port: 443,
+    });
+
+    expect(() => resolveDevServerUrl({ lan: true, lanIp: null })).toThrow(/局域网 IPv4/);
+    expect(() => resolveDevServerUrl({ url: 'ftp://example.com' })).toThrow(/http:\/\/ 或 https:\/\//);
+  });
+
+  it('decides accurately when to rebuild vs reuse dev shell APK', () => {
+    const baseState = {
+      mode: 'live-reload',
+      serverUrl: 'http://localhost:5173',
+      nativeFingerprint: 'abc123456789',
+    };
+
+    expect(
+      shouldRebuildDevShell({
+        appInstalled: true,
+        deviceState: baseState,
+        serverUrl: 'http://localhost:5173',
+        nativeFingerprint: 'abc123456789',
+      }).rebuild
+    ).toBe(false);
+
+    expect(
+      shouldRebuildDevShell({
+        appInstalled: false,
+        deviceState: baseState,
+        serverUrl: 'http://localhost:5173',
+        nativeFingerprint: 'abc123456789',
+      }).rebuild
+    ).toBe(true);
+
+    expect(
+      shouldRebuildDevShell({
+        appInstalled: true,
+        deviceState: { ...baseState, mode: 'static' },
+        serverUrl: 'http://localhost:5173',
+        nativeFingerprint: 'abc123456789',
+      }).rebuild
+    ).toBe(true);
+
+    expect(
+      shouldRebuildDevShell({
+        appInstalled: true,
+        deviceState: baseState,
+        serverUrl: 'http://192.168.1.10:5173',
+        nativeFingerprint: 'abc123456789',
+      }).rebuild
+    ).toBe(true);
+
+    expect(
+      shouldRebuildDevShell({
+        appInstalled: true,
+        deviceState: baseState,
+        serverUrl: 'http://localhost:5173',
+        nativeFingerprint: 'deadbeef0000',
+      }).rebuild
+    ).toBe(true);
+
+    expect(
+      shouldRebuildDevShell({
+        forceRebuild: true,
+        appInstalled: true,
+        deviceState: baseState,
+        serverUrl: 'http://localhost:5173',
+        nativeFingerprint: 'abc123456789',
+      }).rebuild
+    ).toBe(true);
+  });
+
+  it('strips CAP_SERVER_URL by default unless explicitly passed in extraEnv', () => {
+    const prev = process.env.CAP_SERVER_URL;
+    process.env.CAP_SERVER_URL = 'http://192.168.1.99:5173';
+    try {
+      const cleanEnv = createAndroidEnv('/sdk', { dir: '/jdk', major: 21 });
+      expect(cleanEnv.CAP_SERVER_URL).toBeUndefined();
+
+      const liveEnv = createAndroidEnv('/sdk', { dir: '/jdk', major: 21 }, {
+        CAP_SERVER_URL: 'http://localhost:5173',
+      });
+      expect(liveEnv.CAP_SERVER_URL).toBe('http://localhost:5173');
+    } finally {
+      if (prev === undefined) {
+        delete process.env.CAP_SERVER_URL;
+      } else {
+        process.env.CAP_SERVER_URL = prev;
+      }
+    }
+  });
+});
