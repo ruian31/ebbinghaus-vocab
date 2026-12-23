@@ -1,13 +1,14 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import type { WordItem } from '../../types/vocab';
-import { SPRING_MODAL } from '../../lib/motion';
+import { refreshNestedGlass } from '../../lib/motion';
+import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { ModalBackdrop } from '../ui/ModalBackdrop';
 
 interface WordFormModalProps {
   initial?: WordItem | null;
@@ -39,6 +40,14 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
   const [saving, setSaving] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
+  useAnchoredModal({
+    dialogRef,
+    ready: useWebGLModal ? glassReady : true,
+    fallbackY: useWebGLModal ? 0 : 16,
+    onEntered: () => {
+      if (useWebGLModal) refreshNestedGlass(dialogRef.current);
+    },
+  });
 
   useBackInterceptor(true, onClose);
 
@@ -222,66 +231,42 @@ export function WordFormModal({ initial, onClose, onSubmit }: WordFormModalProps
 
   if (!useWebGLModal) {
     return (
-      <motion.div
+      <div
         data-glass-skip=""
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.14 }}
-        onClick={onClose}
-        className={`fixed inset-0 z-[60] flex items-center justify-center p-4 ${
-          isMobile ? 'bg-black/45' : 'bg-black/35 backdrop-blur-[2px]'
-        }`}
+        className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       >
-        <motion.div
+        <ModalBackdrop onClick={onClose} />
+        <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          initial={{ opacity: 0, scale: 0.98, y: 14 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.98, y: 10 }}
-          transition={isMobile ? { duration: 0.17, ease: [0.22, 1, 0.36, 1] } : SPRING_MODAL}
           onClick={(e) => e.stopPropagation()}
-          className={`max-h-[88dvh] w-full max-w-md overflow-y-auto overscroll-contain p-5 sm:p-6 will-change-transform ${
+          className={`relative z-10 max-h-[88dvh] w-full max-w-md overflow-y-auto overscroll-contain p-5 sm:p-6 will-change-transform ${
             mobileGlass
               ? 'rounded-[24px] border border-black/10 bg-[#fbfcfe] shadow-[0_18px_48px_rgba(15,23,42,0.22)] dark:border-white/14 dark:bg-[#151a24] dark:shadow-[0_18px_52px_rgba(0,0,0,0.58)]'
               : 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl'
           }`}
         >
           {formInner}
-        </motion.div>
-      </motion.div>
+        </div>
+      </div>
     );
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.18 }}
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <ModalBackdrop onClick={onClose} />
       <div
-        aria-hidden
-        data-glass-skip=""
-        className="pointer-events-none fixed inset-0 bg-black/38 backdrop-blur-[2px]"
-      />
-      <motion.div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        initial={{ opacity: 0 }}
-        animate={glassReady ? { opacity: 1 } : { opacity: 0 }}
-        exit={{ opacity: 0, scale: 0.97 }}
-        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 w-full max-w-md"
+        className="relative z-10 w-full max-w-md will-change-transform"
       >
         <GlassCard tint={0.78} blur={12} className="w-full rounded-[28px] p-6">
-          {formInner}
+          <div data-glass-skip="">{formInner}</div>
         </GlassCard>
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   );
 }

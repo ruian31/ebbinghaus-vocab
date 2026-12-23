@@ -15,11 +15,13 @@ import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { AccentType, DictBookMeta } from '../../types/vocab';
 import { STARTER_BOOK_ID } from '../../lib/dictLoader';
-import { SPRING_MODAL, SPRING_SNAPPY } from '../../lib/motion';
+import { SPRING_SNAPPY, refreshNestedGlass } from '../../lib/motion';
+import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { ModalBackdrop } from '../ui/ModalBackdrop';
 import { BookPreviewView } from './BookPreviewView';
 
 interface BookSelectorModalProps {
@@ -64,6 +66,14 @@ export function BookSelectorModal({
   const listRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
+  useAnchoredModal({
+    dialogRef,
+    ready: useWebGLModal ? glassReady : true,
+    fallbackY: useWebGLModal ? 0 : 16,
+    onEntered: () => {
+      if (useWebGLModal) refreshNestedGlass(dialogRef.current);
+    },
+  });
 
   useBackInterceptor(true, onClose);
   useBackInterceptor(Boolean(previewBook), () => setPreviewBook(null));
@@ -98,27 +108,20 @@ export function BookSelectorModal({
     onClose();
   };
 
-  // 移动端：纯 GPU 合成弹窗，禁绝 WebGL2 GlassCard / 十余个 GlassButton 的 DOM 快照与 backdrop-blur 重绘
+  // 移动端：纯 GPU 合成弹窗 + 即时毛玻璃背景模糊 + 按钮锚定非线性展开
   if (isMobile) {
     return (
-      <motion.div
+      <div
         data-glass-skip=""
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.14 }}
-        onClick={onClose}
-        className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-3"
+        className="fixed inset-0 z-[60] flex items-center justify-center p-3"
       >
-        <motion.div
+        <ModalBackdrop onClick={onClose} />
+        <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          initial={{ opacity: 0, y: 16, scale: 0.985 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 12, scale: 0.985 }}
-          transition={{ duration: 0.17, ease: [0.22, 1, 0.36, 1] }}
           onClick={(e) => e.stopPropagation()}
-          className={`grid h-[min(680px,86dvh)] w-full max-w-3xl overflow-hidden will-change-transform ${
+          className={`relative z-10 grid h-[min(680px,86dvh)] w-full max-w-3xl overflow-hidden will-change-transform ${
             glass
               ? 'rounded-[24px] border border-black/10 bg-[#fbfcfe] shadow-[0_18px_48px_rgba(15,23,42,0.22)] dark:border-white/14 dark:bg-[#151a24] dark:shadow-[0_18px_52px_rgba(0,0,0,0.58)]'
               : 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
@@ -269,7 +272,7 @@ export function BookSelectorModal({
                               setPreviewBook(book);
                             }
                           }}
-                          className={`group flex flex-col justify-between border p-3.5 active:scale-[0.99] transition-[background-color,border-color,transform] cursor-pointer ${
+                          className={`group flex flex-col justify-between border p-3.5 active:scale-[0.99] transition-[background-color,border-color,transform] cursor-pointer [content-visibility:auto] [contain-intrinsic-size:0_132px] ${
                             glass ? 'rounded-2xl' : 'rounded-xl'
                           } ${
                             isActive
@@ -396,30 +399,21 @@ export function BookSelectorModal({
               />
             )}
           </AnimatePresence>
-        </motion.div>
-      </motion.div>
+        </div>
+      </div>
     );
   }
 
   if (!glass) {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.15 }}
-        onClick={onClose}
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-3 md:p-5"
-      >
-        <motion.div
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-5">
+        <ModalBackdrop onClick={onClose} />
+        <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          initial={{ opacity: 0, scale: 0.96, y: 10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 6 }}
-          transition={SPRING_MODAL}
           onClick={(e) => e.stopPropagation()}
-          className="grid h-[min(680px,86vh)] w-full max-w-3xl overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl"
+          className="relative z-10 grid h-[min(680px,86vh)] w-full max-w-3xl overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl will-change-transform"
         >
           <motion.div
             animate={{
@@ -641,44 +635,29 @@ export function BookSelectorModal({
               />
             )}
           </AnimatePresence>
-        </motion.div>
-      </motion.div>
+        </div>
+      </div>
     );
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-5"
-    >
-      {/* Dim backdrop skipped by WebGL glass snapshot so the GlassCard refracts the real page */}
-      <div
-        aria-hidden
-        data-glass-skip=""
-        className="pointer-events-none fixed inset-0 bg-black/38 backdrop-blur-[2px]"
-      />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-5">
+      {/* Independent sibling blurred backdrop (skipped by WebGL snapshot so GlassCard refracts real page) */}
+      <ModalBackdrop onClick={onClose} />
 
-      <motion.div
+      <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        initial={{ opacity: 0 }}
-        animate={glassReady ? { opacity: 1 } : { opacity: 0 }}
-        exit={{ opacity: 0, scale: 0.97 }}
-        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 h-[min(680px,86vh)] w-full max-w-3xl"
+        className="relative z-10 h-[min(680px,86vh)] w-full max-w-3xl will-change-transform"
       >
         <GlassCard
           tint={0.76}
           blur={12}
           className="h-full w-full rounded-[28px]"
         >
-          <div className="grid h-full w-full overflow-hidden rounded-[28px]">
+          <div data-glass-skip="" className="grid h-full w-full overflow-hidden rounded-[28px]">
             {/* Unmount catalog while previewing so recessed GlassButtons never trigger COHESION melting with preview header buttons */}
             {!previewBook && (
               <motion.div
@@ -898,7 +877,7 @@ export function BookSelectorModal({
             </AnimatePresence>
           </div>
         </GlassCard>
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   );
 }
