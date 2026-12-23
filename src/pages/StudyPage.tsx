@@ -1,7 +1,7 @@
-import { memo, useEffect, useState } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, ChevronDown, ListChecks, Undo2 } from 'lucide-react';
-import { GlassButton } from '@/components/liquid-glass';
+import { GlassButton, GlassCounter } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
 import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
 import type { AiMnemonicStyle, ReviewRating, UserSettings } from '../types/vocab';
@@ -22,6 +22,26 @@ const RATING_LABELS: Record<ReviewRating, string> = {
   3: '记得',
   4: '简单',
 };
+
+const DailyProgressContext = createContext({ completed: 0, total: 0 });
+
+/**
+ * 通过 Context 读取进度数字，保持传入 GlassButton 的子元素无变动 props，
+ * 避免触发 GlassSwap 对整段「今日学习 35 / 74」的模糊重绘闪烁，让 GlassCounter 只平滑滚动变化的数字位。
+ */
+function DailyProgressGlassLabel() {
+  const { completed, total } = useContext(DailyProgressContext);
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span className="text-trim">今日学习</span>
+      <strong className="inline-flex items-center gap-1 font-semibold tabular-nums text-[var(--text-primary)]">
+        <GlassCounter value={completed} follow />
+        <span className="text-trim opacity-70">/</span>
+        <GlassCounter value={total} follow />
+      </strong>
+    </span>
+  );
+}
 
 interface StudyPageProps {
   settings: UserSettings;
@@ -149,6 +169,10 @@ export const StudyPage = memo(function StudyPage({
   const mobileLayout = settings.mobileRatingLayout ?? 'grid2x2';
   const mobileSticky = settings.mobileRatingSticky ?? true;
   const useStickyMobileDock = isMobile && mobileSticky && !loading && Boolean(currentWord);
+  const dailyProgressValue = useMemo(
+    () => ({ completed: completedCount, total: totalSessionPlanned }),
+    [completedCount, totalSessionPlanned]
+  );
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -192,21 +216,18 @@ export const StudyPage = memo(function StudyPage({
                 </span>
               </span>
             </GlassButton>
-            <GlassButton
-              size="sm"
-              material="clear"
-              icon={<ListChecks />}
-              iconPosition="start"
-              onClick={onOpenDailyReview}
-              title="点击查看今日背词清单"
-            >
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span className="text-trim">今日学习</span>
-                <strong className="text-trim font-semibold tabular-nums text-[var(--text-primary)]">
-                  {completedCount} / {totalSessionPlanned}
-                </strong>
-              </span>
-            </GlassButton>
+            <DailyProgressContext.Provider value={dailyProgressValue}>
+              <GlassButton
+                size="sm"
+                material="clear"
+                icon={<ListChecks />}
+                iconPosition="start"
+                onClick={onOpenDailyReview}
+                title="点击查看今日背词清单"
+              >
+                <DailyProgressGlassLabel />
+              </GlassButton>
+            </DailyProgressContext.Provider>
           </div>
         </header>
       ) : (
@@ -253,8 +274,10 @@ export const StudyPage = memo(function StudyPage({
             >
               <ListChecks className="h-3.5 w-3.5 shrink-0" />
               <span className="text-trim">今日学习</span>
-              <strong className="text-trim font-semibold tabular-nums text-[var(--text-primary)]">
-                {completedCount} / {totalSessionPlanned}
+              <strong className="inline-flex items-center gap-1 font-semibold tabular-nums text-[var(--text-primary)]">
+                <GlassCounter value={completedCount} follow />
+                <span className="text-trim opacity-70">/</span>
+                <GlassCounter value={totalSessionPlanned} follow />
               </strong>
             </button>
           </div>
@@ -298,8 +321,13 @@ export const StudyPage = memo(function StudyPage({
               className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-black/10 bg-white/75 px-3.5 text-[13px] font-semibold tabular-nums text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(15,23,42,0.06)] active:scale-95 transition-transform dark:border-white/15 dark:bg-white/12 dark:text-white cursor-pointer"
             >
               <ListChecks className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-              <span>
-                今日 {completedCount}/{totalSessionPlanned}
+              <span className="inline-flex items-center gap-1">
+                <span>今日</span>
+                <span className="inline-flex items-center gap-0.5 tabular-nums">
+                  <GlassCounter value={completedCount} follow />
+                  <span className="opacity-70">/</span>
+                  <GlassCounter value={totalSessionPlanned} follow />
+                </span>
               </span>
             </button>
 
@@ -351,8 +379,13 @@ export const StudyPage = memo(function StudyPage({
               className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] font-medium tabular-nums text-[var(--text-secondary)] shadow-xs active:border-[var(--accent)] active:text-[var(--accent)] cursor-pointer"
             >
               <ListChecks className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-              <span>
-                今日 {completedCount}/{totalSessionPlanned}
+              <span className="inline-flex items-center gap-1">
+                <span>今日</span>
+                <span className="inline-flex items-center gap-0.5 tabular-nums">
+                  <GlassCounter value={completedCount} follow />
+                  <span className="opacity-70">/</span>
+                  <GlassCounter value={totalSessionPlanned} follow />
+                </span>
               </span>
             </motion.button>
 
