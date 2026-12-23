@@ -19,6 +19,7 @@ import { AppearanceSettingsCard } from '../components/settings/AppearanceSetting
 import { AppExperienceCard } from '../components/settings/AppExperienceCard';
 import { ShortcutSettingsCard } from '../components/settings/ShortcutSettingsCard';
 import { AiSettingsCard } from '../components/settings/AiSettingsCard';
+import { ResetProgressModal } from '../components/settings/ResetProgressModal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 
 export type { SettingsSection };
@@ -78,6 +79,10 @@ export function SettingsPage({
   }, [isMobile, section, onSectionChange]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const resetSlideDeferredRef = useRef<{
+    resolve: () => void;
+    reject: (reason?: unknown) => void;
+  } | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [showDevConfirm, setShowDevConfirm] = useState(false);
@@ -155,14 +160,30 @@ export function SettingsPage({
     }
   };
 
+  const handleSlideToReset = () =>
+    new Promise<void>((resolve, reject) => {
+      resetSlideDeferredRef.current = { resolve, reject };
+      setShowResetConfirm(true);
+    });
+
+  const handleCancelReset = () => {
+    setShowResetConfirm(false);
+    const pending = resetSlideDeferredRef.current;
+    resetSlideDeferredRef.current = null;
+    pending?.reject(new Error('cancelled'));
+  };
+
   const handleConfirmReset = async () => {
     if (resetting) return;
-    setShowResetConfirm(false);
     setResetting(true);
     try {
       const resetAt = await resetLearningProgress();
       await onUpdateSettings({ progressResetAt: resetAt });
       onRefreshQueue();
+      setShowResetConfirm(false);
+      const pending = resetSlideDeferredRef.current;
+      resetSlideDeferredRef.current = null;
+      pending?.resolve();
       flashNotice('已重置全部学习进度');
     } finally {
       setResetting(false);
@@ -354,17 +375,17 @@ export function SettingsPage({
                       重置全部学习进度
                     </h4>
                     <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                      清空复习记录，保留词库（向右滑动玻璃滑块以确认）
+                      清空复习记录，保留词库（滑动后需验证身份）
                     </p>
                   </div>
                   <GlassSlideToConfirm
                     size="sm"
                     icon={<RotateCcw />}
                     fillClassName="bg-rose-500 text-white"
-                    pendingLabel="重置中"
+                    pendingLabel="等待验证"
                     successLabel="已重置"
                     resetAfter={2200}
-                    onConfirm={handleConfirmReset}
+                    onConfirm={handleSlideToReset}
                     className="max-w-sm"
                   >
                     滑动重置全部学习进度
@@ -429,15 +450,15 @@ export function SettingsPage({
         )}
       </div>
 
-      <ConfirmDialog
-        open={showResetConfirm}
-        title="重置全部学习进度？"
-        description="该操作会清空所有打卡与复习记录，并将词库内全部单词恢复为“未学习”状态，不会删除你导入的单词。"
-        confirmLabel="确认重置"
-        danger
-        onCancel={() => setShowResetConfirm(false)}
-        onConfirm={() => void handleConfirmReset()}
-      />
+      {showResetConfirm && (
+        <ResetProgressModal
+          settings={settings}
+          auth={auth}
+          onCancel={handleCancelReset}
+          onExportBackup={handleExportJson}
+          onConfirmReset={handleConfirmReset}
+        />
+      )}
       <ConfirmDialog
         open={showDevConfirm}
         title="开启开发者模式？"

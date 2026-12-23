@@ -127,10 +127,21 @@ interface SecretInputProps {
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
+  autoComplete?: string;
+  autoFocus?: boolean;
+  disabled?: boolean;
 }
 
 /** Password/Token input: Liquid Glass when enabled, main's classic sleek input when disabled */
-export function SecretInput({ value, onChange, placeholder, className }: SecretInputProps) {
+export function SecretInput({
+  value,
+  onChange,
+  placeholder,
+  className,
+  autoComplete,
+  autoFocus,
+  disabled,
+}: SecretInputProps) {
   const [visible, setVisible] = useState(false);
   const liquidGlass = useLiquidGlassEnabled();
 
@@ -142,13 +153,17 @@ export function SecretInput({ value, onChange, placeholder, className }: SecretI
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className={`w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-3 pr-9 text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors ${className ?? ''}`}
+          autoComplete={autoComplete}
+          autoFocus={autoFocus}
+          disabled={disabled}
+          className={`w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-3 pr-9 text-[13.5px] outline-none focus:border-[var(--accent)] disabled:opacity-60 transition-colors ${className ?? ''}`}
         />
         <button
           type="button"
+          disabled={disabled}
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? '隐藏密钥' : '显示密钥'}
-          className="absolute right-2 rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+          className="absolute right-2 rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:opacity-40 transition-colors cursor-pointer"
         >
           {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
         </button>
@@ -163,18 +178,22 @@ export function SecretInput({ value, onChange, placeholder, className }: SecretI
       value={value}
       onValueChange={onChange}
       placeholder={placeholder}
+      autoComplete={autoComplete}
+      autoFocus={autoFocus}
+      disabled={disabled}
       clearable={false}
       optics={CARD_INPUT_OPTICS}
       className={`w-full ${className ?? ''}`}
       end={
         <button
           type="button"
+          disabled={disabled}
           onClick={(e) => {
             e.stopPropagation();
             setVisible((v) => !v);
           }}
           aria-label={visible ? '隐藏密钥' : '显示密钥'}
-          className="inline-flex h-6 w-6 items-center justify-center rounded-full text-current/60 hover:bg-current/10 hover:text-current transition-colors cursor-pointer"
+          className="inline-flex h-6 w-6 items-center justify-center rounded-full text-current/60 hover:bg-current/10 hover:text-current disabled:opacity-40 transition-colors cursor-pointer"
         >
           {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
         </button>

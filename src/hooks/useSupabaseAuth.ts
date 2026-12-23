@@ -6,6 +6,7 @@ import {
   loadAccountVaultSecret,
   saveAccountVaultSecret,
 } from '../lib/aiCrypto';
+import { isNetworkVerificationError, timingSafeEqualString } from '../lib/resetGuard';
 import {
   authEmailToDisplayName,
   getSupabaseClient,
@@ -28,6 +29,8 @@ export interface SupabaseAuthState {
   signOut: () => Promise<void>;
   /** 对已登录的旧会话验证一次登录密码以在本地派生加密同步密钥 */
   activateVaultWithPassword: (password: string) => Promise<boolean>;
+  /** 高危操作（如重置全部学习进度）前的当前账号密码校验；支持在线校验与离线本地凭据校验 */
+  verifyPassword: (password: string) => Promise<void>;
   clearMessages: () => void;
 }
 
@@ -258,6 +261,70 @@ export function useSupabaseAuth(
     [client, session?.user?.id, session?.user?.email]
   );
 
+  const verifyPassword = useCallback(
+    async (password: string): Promise<void> => {
+      if (!session?.user?.id || !session.user.email) {
+        throw new Error('当前未登录云同步账号');
+      }
+      if (!password) {
+        throw new Error('请输入当前账号的登录密码');
+      }
+
+      const verifyOfflineWithVault = async (): Promise<void> => {
+        const cachedSecret = loadAccountVaultSecret(session.user.id);
+        if (!cachedSecret) {
+          throw new Error('当前处于离线状态且本机未缓存密码凭据，请联网后再试');
+        }
+        const derived = await deriveAccountVaultSecret(session.user.id, password);
+        if (!timingSafeEqualString(derived, cachedSecret)) {
+          throw new Error('密码不正确，请检查后重试');
+        }
+      };
+
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      if (isOffline || !client) {
+        await verifyOfflineWithVault();
+        return;
+      }
+
+      try {
+        const { error: verifyErr } = await client.auth.signInWithPassword({
+          email: session.user.email,
+          password,
+        });
+        if (verifyErr) {
+          const lower = verifyErr.message.toLowerCase();
+          if (lower.includes('invalid login credentials')) {
+            throw new Error('密码不正确，请检查后重试');
+          }
+          if (isNetworkVerificationError(new Error(verifyErr.message))) {
+            await verifyOfflineWithVault();
+            return;
+          }
+          throw new Error(translateAuthError(verifyErr.message));
+        }
+
+        // 在线校验通过后，如本机尚未缓存派生密钥则顺便补齐，方便后续离线校验与 AI 同步
+        if (!loadAccountVaultSecret(session.user.id)) {
+          try {
+            const secret = await deriveAccountVaultSecret(session.user.id, password);
+            saveAccountVaultSecret(session.user.id, secret);
+            setVaultVersion((v) => v + 1);
+          } catch {
+            // 不影响主流程
+          }
+        }
+      } catch (err) {
+        if (isNetworkVerificationError(err)) {
+          await verifyOfflineWithVault();
+          return;
+        }
+        throw err;
+      }
+    },
+    [client, session?.user?.id, session?.user?.email]
+  );
+
   const user = session?.user ?? null;
   const displayName = authEmailToDisplayName(user?.email);
   const hasVaultKey = useMemo(
@@ -278,6 +345,7 @@ export function useSupabaseAuth(
     signUp,
     signOut,
     activateVaultWithPassword,
+    verifyPassword,
     clearMessages,
   };
 }
