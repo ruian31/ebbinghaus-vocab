@@ -29,7 +29,7 @@ import { useStudySession } from './hooks/useStudySession';
 import { useDictCatalog } from './hooks/useDictCatalog';
 import { useRouteState } from './hooks/useRouteState';
 import { AppShell } from './components/layout/AppShell';
-import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast';
+import { AppToaster, toast } from './components/ui/Toast';
 import {
   GlassModeTransitionOverlay,
   type GlassModeTransitionState,
@@ -142,9 +142,7 @@ function TabReadyFrame({
 
 export function App() {
   const [ready, setReady] = useState(false);
-  const [exitToastVisible, setExitToastVisible] = useState(false);
   const lastBackPressRef = useRef(0);
-  const exitToastTimerRef = useRef<number | null>(null);
   const handleFirstReady = useCallback(() => {
     dismissBootSplash();
     void hideNativeSplash();
@@ -374,9 +372,7 @@ export function App() {
       const loaded = session.loadLapsedReviews(targetWords, 20);
       if (loaded <= 0) return;
       navigateToTab('study', { contextual: true });
-      if (settingsRef.current.liquidGlass) {
-        toast.success(`已载入 ${loaded} 个易忘词，开始专项巩固`);
-      }
+      toast.success(`已载入 ${loaded} 个易忘词，开始专项巩固`);
     },
     [session.loadLapsedReviews, navigateToTab]
   );
@@ -397,9 +393,31 @@ export function App() {
   const handleSyncClick = () => {
     if (!sync.isConfigured) {
       handleOpenSyncSettings();
+      toast.info('请先登录或配置云端同步');
       return;
     }
-    void sync.triggerSync();
+
+    if (sync.status === 'syncing') {
+      toast.info('正在同步云端数据，请稍候…');
+      return;
+    }
+
+    toast.promise(
+      sync.triggerManualSync().then((outcome) => {
+        if (outcome.alreadySyncing) {
+          return '正在同步云端数据，请稍候…';
+        }
+        if (!outcome.ok) {
+          throw new Error(outcome.error || '云端同步失败，请稍后重试');
+        }
+        return '云端同步完成';
+      }),
+      {
+        loading: '正在同步云端数据…',
+        success: (msg) => msg,
+        error: (err) => (err instanceof Error ? err.message : '云端同步失败，请稍后重试'),
+      }
+    );
   };
 
   const appDataReady = ready && settingsLoaded && !session.loading;
@@ -438,35 +456,15 @@ export function App() {
         return;
       }
       lastBackPressRef.current = now;
-      if (settings.liquidGlass) {
-        toast('再按一次返回退出应用');
-      } else {
-        setExitToastVisible(true);
-        if (exitToastTimerRef.current !== null) {
-          window.clearTimeout(exitToastTimerRef.current);
-        }
-        exitToastTimerRef.current = window.setTimeout(() => {
-          setExitToastVisible(false);
-          exitToastTimerRef.current = null;
-        }, 2000);
-      }
+      toast('再按一次返回退出应用');
     });
   }, [
     activeTab,
     settingsSection,
-    settings.liquidGlass,
     goBackContextual,
     navigateToTab,
     navigateToSettingsSection,
   ]);
-
-  useEffect(() => {
-    return () => {
-      if (exitToastTimerRef.current !== null) {
-        window.clearTimeout(exitToastTimerRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (appDataReady) {
@@ -586,27 +584,7 @@ export function App() {
               />
             )}
           </AnimatePresence>
-          {settings.liquidGlass && (
-            <GlassToaster
-              key={`toaster-${glassModeKey}-${isMobile ? 'mobile' : 'desktop'}`}
-              side={isMobile ? 'top' : 'bottom'}
-              align={isMobile ? 'center' : 'end'}
-              offset={isMobile ? 54 : 16}
-              tint={isMobile ? 0.84 : 0.72}
-              optics={{ borderAlpha: 0.16, borderWidth: 0.9 }}
-              gather={false}
-              labels={{ less: '收起', clear: '清空' }}
-            />
-          )}
-          {!settings.liquidGlass && exitToastVisible && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900/90 px-4 py-2 text-[12.5px] font-medium text-white shadow-lg dark:bg-slate-100/95 dark:text-slate-900"
-            >
-              再按一次返回退出应用
-            </div>
-          )}
+          <AppToaster isMobile={isMobile} />
           <GlassModeTransitionOverlay transition={glassTransition} />
         </>
       )}

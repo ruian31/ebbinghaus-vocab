@@ -187,3 +187,172 @@ input[type="number"] {
     animation: none;
   }
 }
+
+/* Unified Frosted Dynamic Pill Toast (compact capsule + frosted glass material) */
+.app-toast-pill {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: fit-content;
+  max-width: 100%;
+  transform-origin: center top;
+  z-index: calc(100 - var(--toast-index, 0));
+
+  /* Collapsed stack peeks 8px below per layer; expanded fans out cleanly */
+  --pill-y: calc(var(--toast-index, 0) * 8px);
+  translate: calc(-50% + var(--toast-swipe-x, 0px)) calc(var(--pill-y) + var(--toast-swipe-y, 0px));
+  scale: calc(1 - var(--toast-index, 0) * 0.045);
+  opacity: calc(1 - var(--toast-index, 0) * 0.28);
+
+  /* Light frosted glass surface + top specular highlight + subtle outer hairline */
+  background-color: rgba(255, 255, 255, 0.78);
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 60%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  backdrop-filter: blur(22px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow:
+    0 10px 28px -8px rgba(15, 23, 42, 0.17),
+    0 2px 8px -2px rgba(15, 23, 42, 0.07),
+    0 0 0 0.5px rgba(15, 23, 42, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+
+  transition:
+    translate 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease-out,
+    filter 240ms ease-out;
+  will-change: translate, scale, opacity, filter;
+}
+
+/* Soft semantic mist radiating gently from the left icon side */
+.app-toast-pill[data-type='success'] {
+  background-image: linear-gradient(135deg, rgba(16, 185, 129, 0.14) 0%, rgba(255, 255, 255, 0) 56%);
+}
+.app-toast-pill[data-type='error'] {
+  background-image: linear-gradient(135deg, rgba(244, 63, 94, 0.15) 0%, rgba(255, 255, 255, 0) 56%);
+}
+.app-toast-pill[data-type='warning'] {
+  background-image: linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(255, 255, 255, 0) 56%);
+}
+.app-toast-pill[data-type='info'],
+.app-toast-pill[data-type='loading'] {
+  background-image: linear-gradient(135deg, rgba(59, 130, 246, 0.13) 0%, rgba(255, 255, 255, 0) 56%);
+}
+
+/* Dark frosted glass surface */
+.dark .app-toast-pill {
+  background-color: rgba(24, 29, 41, 0.78);
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 58%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow:
+    0 12px 32px -8px rgba(0, 0, 0, 0.6),
+    0 2px 10px -2px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+.dark .app-toast-pill[data-type='success'] {
+  background-image: linear-gradient(135deg, rgba(52, 211, 153, 0.17) 0%, rgba(24, 29, 41, 0) 56%);
+}
+.dark .app-toast-pill[data-type='error'] {
+  background-image: linear-gradient(135deg, rgba(251, 113, 133, 0.18) 0%, rgba(24, 29, 41, 0) 56%);
+}
+.dark .app-toast-pill[data-type='warning'] {
+  background-image: linear-gradient(135deg, rgba(251, 191, 36, 0.16) 0%, rgba(24, 29, 41, 0) 56%);
+}
+.dark .app-toast-pill[data-type='info'],
+.dark .app-toast-pill[data-type='loading'] {
+  background-image: linear-gradient(135deg, rgba(96, 165, 250, 0.17) 0%, rgba(24, 29, 41, 0) 56%);
+}
+
+/* Lightweight mode (.no-liquid-glass): same sleek capsule, zero backdrop blur overhead */
+.no-liquid-glass .app-toast-pill {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: rgba(255, 255, 255, 0.96);
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 10px 26px -8px rgba(15, 23, 42, 0.16),
+    0 2px 6px -1px rgba(15, 23, 42, 0.06);
+}
+.dark.no-liquid-glass .app-toast-pill {
+  background-color: rgba(24, 29, 41, 0.96);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 12px 28px -8px rgba(0, 0, 0, 0.56),
+    0 2px 8px -2px rgba(0, 0, 0, 0.34);
+}
+
+/* Expanded stack on hover / keyboard focus */
+.app-toast-pill[data-expanded] {
+  --pill-y: calc(var(--toast-offset, 0px) + var(--toast-index, 0) * 8px);
+  scale: 1;
+  opacity: 1;
+}
+.app-toast-pill[data-expanded]::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+  pointer-events: auto;
+  z-index: -1;
+}
+
+/* Enter (top drop + material blur-in) */
+.app-toast-pill[data-starting-style] {
+  opacity: 0;
+  scale: 0.92;
+  translate: -50% -14px;
+  filter: blur(4px);
+  transition: none;
+}
+
+/* Exit (soft upward lift or follow swipe gesture) */
+.app-toast-pill[data-ending-style] {
+  opacity: 0;
+  scale: 0.95;
+  translate: calc(-50% + var(--toast-swipe-x, 0px)) calc(var(--pill-y) - 10px + var(--toast-swipe-y, 0px));
+  filter: blur(4px);
+  pointer-events: none;
+  transition:
+    opacity 180ms ease-out,
+    scale 180ms ease-out,
+    translate 210ms ease-out,
+    filter 180ms ease-out;
+}
+.app-toast-pill[data-ending-style][data-swipe-direction='up'] {
+  translate: -50% calc(var(--pill-y) - 135%);
+  filter: blur(2px);
+}
+.app-toast-pill[data-swiping] {
+  transition: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-toast-pill {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--bg-surface);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .app-toast-pill {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--bg-surface);
+    border-color: var(--border-strong);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-toast-pill,
+  .app-toast-pill[data-ending-style] {
+    transition: opacity 150ms ease !important;
+    filter: none !important;
+  }
+  .app-toast-pill[data-starting-style] {
+    translate: -50% var(--pill-y);
+    scale: 1;
+    filter: none;
+  }
+}

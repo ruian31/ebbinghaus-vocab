@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { ChevronDown, Sliders, Volume2 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import { toast } from '@/components/ui/Toast';
 import type { IntervalPresetId, UserSettings } from '../../types/vocab';
 import {
   INTERVAL_PRESETS,
@@ -63,7 +63,7 @@ export function PlanSettingsCard({ settings, onUpdate }: PlanSettingsCardProps) 
     if (parsed.length === 0) return;
     await onUpdate({ intervalPreset: 'custom', intervalsHours: parsed });
     setIntervalSaved(true);
-    if (glass) toast.success('已应用自定义复习间隔');
+    toast.success('已应用自定义复习间隔');
     window.setTimeout(() => setIntervalSaved(false), 1600);
   };
 

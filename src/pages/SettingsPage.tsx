@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Cloud, Code2, Download, HardDrive, Keyboard, Palette, RotateCcw, Sliders, Sparkles, Upload } from 'lucide-react';
 import { GlassButton, GlassSlideToConfirm, GlassTabs } from '@/components/liquid-glass';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import { toast } from '@/components/ui/Toast';
 import type { SettingsSection, SyncPayload, UserSettings } from '../types/vocab';
 import type { NavigateOptions } from '../hooks/useRouteState';
 import type { SyncStatus } from '../hooks/useSync';
@@ -78,7 +78,6 @@ export function SettingsPage({
   }, [isMobile, section, onSectionChange]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [showDevConfirm, setShowDevConfirm] = useState(false);
@@ -108,12 +107,7 @@ export function SettingsPage({
   };
 
   const flashNotice = (msg: string) => {
-    if (glass) {
-      toast.success(msg);
-    } else {
-      setNotice(msg);
-      window.setTimeout(() => setNotice(null), 2600);
-    }
+    toast.success(msg);
   };
 
   const handleExportJson = async () => {
@@ -157,7 +151,7 @@ export function SettingsPage({
       onRefreshQueue();
       flashNotice(`已按时间戳合并导入 ${merged.words.length} 个单词`);
     } catch (err) {
-      flashNotice(err instanceof Error ? err.message : '导入失败');
+      toast.error(err instanceof Error ? err.message : '导入失败');
     }
   };
 
@@ -222,22 +216,6 @@ export function SettingsPage({
           </div>
         )}
       </div>
-
-      {!glass && (
-        <AnimatePresence>
-          {notice && (
-            <motion.div
-              initial={{ opacity: 0, y: -8, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.98 }}
-              transition={SPRING_SNAPPY}
-              className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-4 py-2.5 text-[13px] font-medium text-[var(--accent)]"
-            >
-              {notice}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      )}
 
       {/* Lazy Keep-Alive Tab Panels: avoids tearing down & rebuilding WebGL2 glass views on every tab switch */}
       <div>

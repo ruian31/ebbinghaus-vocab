@@ -10,7 +10,7 @@ import {
   GlassDialogFooter,
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import { toast } from '@/components/ui/Toast';
 import type { UserSettings } from '../../types/vocab';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
@@ -45,7 +45,6 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
     nativeApp ? 'prompt' : 'unsupported'
   );
   const [testing, setTesting] = useState(false);
-  const [inlineNotice, setInlineNotice] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   useBackInterceptor(pickerOpen, () => setPickerOpen(false));
@@ -71,15 +70,10 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
   }, [nativeApp]);
 
   const showFeedback = (message: string, isError = false) => {
-    if (glass) {
-      if (isError) {
-        toast.error(message);
-      } else {
-        toast.success(message);
-      }
+    if (isError) {
+      toast.error(message);
     } else {
-      setInlineNotice(message);
-      window.setTimeout(() => setInlineNotice(null), 3200);
+      toast.success(message);
     }
   };
 
@@ -293,12 +287,6 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
           </div>
         </div>
       </CollapsibleSection>
-
-      {!glass && inlineNotice && (
-        <p className="mt-3.5 rounded-xl bg-[var(--accent-soft)] px-3 py-2 text-[12px] font-medium text-[var(--accent)]">
-          {inlineNotice}
-        </p>
-      )}
 
       {/* 时间选择弹窗 */}
       {glass ? (

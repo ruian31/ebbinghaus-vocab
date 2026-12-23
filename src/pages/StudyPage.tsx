@@ -2,7 +2,7 @@ import { memo, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, ChevronDown, ListChecks, Undo2 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import { toast } from '@/components/ui/Toast';
 import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
 import type { AiMnemonicStyle, ReviewRating, UserSettings } from '../types/vocab';
 import { normalizeAiConfig } from '../lib/aiMnemonic';
@@ -110,7 +110,7 @@ export const StudyPage = memo(function StudyPage({
     if (!canUndo) return;
     const prev = lastUndoAction;
     await handleUndo();
-    if (glass && prev) {
+    if (prev) {
       toast(`已撤销「${prev.word}」的评分`, {
         description: `原评分：${RATING_LABELS[prev.rating]}`,
       });

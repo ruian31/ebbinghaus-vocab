@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
-import { toast } from '@/components/liquid-glass/glass-toast';
+import { toast } from '@/components/ui/Toast';
 import type {
   AiCorsMode,
   AiMnemonicConfig,
@@ -272,7 +272,7 @@ export function AiSettingsCard({
     } catch (err) {
       const message = err instanceof Error ? err.message : '拉取模型列表失败';
       setModelsError(message);
-      if (glass) toast.error(message);
+      toast.error(message);
     } finally {
       setLoadingModels(false);
     }
@@ -308,8 +308,7 @@ export function AiSettingsCard({
     }
     if (current.length >= MAX_SELECTED_STYLES) {
       const msg = `最多同时复选 ${MAX_SELECTED_STYLES} 种风格`;
-      if (glass) toast(msg);
-      else onNotice(msg);
+      toast(msg);
       return;
     }
     void patchAiConfig({ styles: [...current, styleId] });
@@ -350,11 +349,11 @@ export function AiSettingsCard({
       }
       const message = `连接成功 · ${res.latencyMs}ms · ${VIA_LABELS[res.via]}`;
       setTestResult({ ok: true, message });
-      if (glass) toast.success(message);
+      toast.success(message);
     } catch (err) {
       const message = err instanceof Error ? err.message : '连接测试失败';
       setTestResult({ ok: false, message });
-      if (glass) toast.error(message);
+      toast.error(message);
     } finally {
       setTesting(false);
     }
