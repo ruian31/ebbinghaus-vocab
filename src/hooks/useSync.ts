@@ -30,10 +30,36 @@ import {
 } from '../lib/sync';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
+export interface SyncRunOutcome {
+  ok: boolean;
+  alreadySyncing?: boolean;
+  error?: string;
+}
 type SyncMode = 'manual' | 'startup' | 'auto-push' | 'resume';
 
 const AUTO_SYNC_DEBOUNCE_MS = 4000;
 const RESUME_PULL_COOLDOWN_MS = 30_000;
+const AUTH_SESSION_TIMEOUT_MS = 8000;
+
+async function resolveLatestSessionWithTimeout(
+  promise: Promise<{ data: { session: Session | null } }>,
+  fallback: Session | null
+): Promise<Session | null> {
+  let timer: number | null = null;
+  try {
+    const timeout = new Promise<null>((resolve) => {
+      timer = window.setTimeout(() => resolve(null), AUTH_SESSION_TIMEOUT_MS);
+    });
+    const res = await Promise.race([promise, timeout]);
+    return res ? res.data.session ?? fallback : fallback;
+  } catch {
+    return fallback;
+  } finally {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+    }
+  }
+}
 
 function resolveAiSyncSecret(
   settings: UserSettings,
@@ -131,22 +157,36 @@ export function useSync(
   }, [isConfigured, settings.lastSyncedAt, status]);
 
   const runSync = useCallback(
-    async (mode: SyncMode): Promise<boolean> => {
+    async (mode: SyncMode): Promise<SyncRunOutcome> => {
       if (settings.syncProvider === 'none') {
+        const msg = '请先在「设置 → 同步数据」中配置 Supabase 或 GitHub Gist';
         if (mode === 'manual') {
-          setErrorMessage('请先在「设置 → 同步与数据」中配置 Supabase 或 GitHub Gist');
+          setErrorMessage(msg);
           setStatus('error');
         }
-        return false;
+        return { ok: false, error: msg };
       }
 
       if (mode !== 'manual' && !isConfigured) {
-        return false;
+        return { ok: false };
       }
 
       if (inFlightRef.current) {
-        pendingResyncRef.current = true;
-        return false;
+        // 手动重复点击不追加二次排队，避免连续转两倍时间；后台自动同步仍保留补传
+        if (mode !== 'manual') {
+          pendingResyncRef.current = true;
+        }
+        return { ok: false, alreadySyncing: true };
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const msg = '当前设备处于离线状态，无法连接云端';
+        dirtyRef.current = true;
+        if (mode === 'manual') {
+          setErrorMessage(msg);
+          setStatus('error');
+        }
+        return { ok: false, error: msg };
       }
 
       if (debounceTimerRef.current !== null) {
@@ -161,7 +201,7 @@ export function useSync(
         setErrorMessage(null);
       }
 
-      let ok = false;
+      let outcome: SyncRunOutcome = { ok: false };
       try {
         const [words, reviewLogs, freshSettings] = await Promise.all([
           db.words.toArray(),
@@ -188,7 +228,7 @@ export function useSync(
             effectiveSettings.supabaseAnonKey
           );
           latestAccountSession = client
-            ? (await client.auth.getSession()).data.session ?? authSession
+            ? await resolveLatestSessionWithTimeout(client.auth.getSession(), authSession)
             : authSession;
         }
         const activeAccountUserId = latestAccountSession?.user?.id ?? null;
@@ -342,11 +382,13 @@ export function useSync(
 
         setErrorMessage(null);
         setStatus('synced');
-        ok = true;
+        outcome = { ok: true };
       } catch (err) {
+        const message = err instanceof Error ? err.message : '同步失败，请检查网络或配置';
         dirtyRef.current = true;
         setStatus('error');
-        setErrorMessage(err instanceof Error ? err.message : '同步失败，请检查网络或配置');
+        setErrorMessage(message);
+        outcome = { ok: false, error: message };
       } finally {
         inFlightRef.current = false;
       }
@@ -356,7 +398,7 @@ export function useSync(
         void runSync('auto-push');
       }
 
-      return ok;
+      return outcome;
     },
     [settings, authMode, authSession, isConfigured, updateSettings]
   );
@@ -364,7 +406,8 @@ export function useSync(
   const runSyncRef = useRef(runSync);
   runSyncRef.current = runSync;
 
-  const triggerSync = useCallback(() => runSyncRef.current('manual'), []);
+  const triggerManualSync = useCallback(() => runSyncRef.current('manual'), []);
+  const triggerSync = useCallback(async () => (await runSyncRef.current('manual')).ok, []);
 
   // 1. 启动完成或刚完成用户名登录时，自动静默同步一次
   const syncIdentityKey =
@@ -477,5 +520,6 @@ export function useSync(
     isConfigured,
     providerLabel,
     triggerSync,
+    triggerManualSync,
   };
 }

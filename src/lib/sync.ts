@@ -9,6 +9,33 @@ import { isValidEncryptedAiConfigBlob } from './aiCrypto';
 
 const GIST_FILENAME = 'ebbinghaus-vocab-sync.json';
 const STARTER_BOOK_ID = 'starter-core';
+export const SYNC_REQUEST_TIMEOUT_MS = 15_000;
+
+export async function fetchWithTimeout(
+  input: string,
+  init: RequestInit = {},
+  timeoutMs = SYNC_REQUEST_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, {
+      ...init,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+      const secs = Math.max(1, Math.round(timeoutMs / 1000));
+      throw new Error(`云端同步请求超时（${secs} 秒），请检查网络或代理后重试`);
+    }
+    if (err instanceof TypeError) {
+      throw new Error('网络连接失败，无法访问同步服务器，请检查网络或代理设置');
+    }
+    throw err;
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
+}
 
 export interface SyncDataSnapshot {
   words: WordItem[];
@@ -447,7 +474,7 @@ export async function syncWithSupabase(
   const headers = buildSupabaseHeaders(apiKey);
 
   // 1. 拉取远端快照（防枚举 RPC，仅返回精确匹配口令哈希的记录）
-  const pullRes = await fetch(`${baseUrl}/rest/v1/rpc/ebbinghaus_pull_sync`, {
+  const pullRes = await fetchWithTimeout(`${baseUrl}/rest/v1/rpc/ebbinghaus_pull_sync`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ p_sync_key: syncKey }),
@@ -470,7 +497,7 @@ export async function syncWithSupabase(
     p_payload: nextPayload,
   });
 
-  const pushRes = await fetch(`${baseUrl}/rest/v1/rpc/ebbinghaus_push_sync`, {
+  const pushRes = await fetchWithTimeout(`${baseUrl}/rest/v1/rpc/ebbinghaus_push_sync`, {
     method: 'POST',
     headers,
     body: pushBody,
@@ -516,7 +543,7 @@ export async function syncWithSupabaseAccount(
   };
 
   // 1. 拉取当前登录用户专属记录
-  const getRes = await fetch(
+  const getRes = await fetchWithTimeout(
     `${baseUrl}/rest/v1/ebbinghaus_user_sync?user_id=eq.${encodeURIComponent(auth.userId)}&select=payload`,
     { headers }
   );
@@ -540,7 +567,7 @@ export async function syncWithSupabaseAccount(
     updated_at: new Date(now).toISOString(),
   });
 
-  const upsertRes = await fetch(`${baseUrl}/rest/v1/ebbinghaus_user_sync`, {
+  const upsertRes = await fetchWithTimeout(`${baseUrl}/rest/v1/ebbinghaus_user_sync`, {
     method: 'POST',
     headers: {
       ...headers,
@@ -586,7 +613,7 @@ export async function syncWithGist(
 
   // 1. 如果已有 gistId，则拉取远端数据
   if (gistId) {
-    const getRes = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+    const getRes = await fetchWithTimeout(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
       headers,
     });
     if (!getRes.ok) {
@@ -609,7 +636,7 @@ export async function syncWithGist(
 
   // 2. 更新或自动新建私有 Gist
   if (gistId) {
-    const patchRes = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+    const patchRes = await fetchWithTimeout(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
       method: 'PATCH',
       headers,
       body: JSON.stringify({
@@ -622,7 +649,7 @@ export async function syncWithGist(
       throw new Error(`更新 Gist 失败 (${patchRes.status})`);
     }
   } else {
-    const createRes = await fetch('https://api.github.com/gists', {
+    const createRes = await fetchWithTimeout('https://api.github.com/gists', {
       method: 'POST',
       headers,
       body: JSON.stringify({

@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReviewLog, WordItem } from '../../types/vocab';
 import {
   buildSupabaseHeaders,
   extractSyncableWords,
+  fetchWithTimeout,
   generateSyncPassphrase,
   mergeBookState,
   mergeEncryptedAiConfig,
@@ -281,5 +282,41 @@ describe('mergeEncryptedAiConfig (LWW)', () => {
     expect(mergeEncryptedAiConfig(newer, older)).toEqual(newer);
     expect(mergeEncryptedAiConfig(null, newer)).toEqual(newer);
     expect(mergeEncryptedAiConfig(older, null)).toEqual(older);
+  });
+});
+
+describe('fetchWithTimeout', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('aborts hung requests and throws a clear timeout message', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_url: string, init?: RequestInit) => {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            const err = new Error('The operation was aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        });
+      })
+    );
+
+    await expect(fetchWithTimeout('https://example.supabase.co/rest/v1/test', {}, 30)).rejects.toThrow(
+      /云端同步请求超时/
+    );
+  });
+
+  it('translates network TypeError into a friendly Chinese error message', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('Failed to fetch')))
+    );
+
+    await expect(fetchWithTimeout('https://example.supabase.co/rest/v1/test')).rejects.toThrow(
+      /网络连接失败/
+    );
   });
 });
