@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import { Cloud, Code2, Download, HardDrive, Keyboard, Palette, RotateCcw, Sliders, Sparkles, Upload } from 'lucide-react';
 import { GlassButton, GlassSlideToConfirm, GlassTabs } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
@@ -429,31 +429,27 @@ export function SettingsPage({
         )}
       </div>
 
-      <AnimatePresence>
-        {showResetConfirm && (
-          <ConfirmDialog
-            title="重置全部学习进度？"
-            description="该操作会清空所有打卡与复习记录，并将词库内全部单词恢复为“未学习”状态，不会删除你导入的单词。"
-            confirmLabel="确认重置"
-            danger
-            onCancel={() => setShowResetConfirm(false)}
-            onConfirm={() => void handleConfirmReset()}
-          />
-        )}
-        {showDevConfirm && (
-          <ConfirmDialog
-            title="开启开发者模式？"
-            description="用于自建 Supabase、切换 GitHub Gist 或复制建表 SQL。"
-            confirmLabel="确认开启"
-            onCancel={() => setShowDevConfirm(false)}
-            onConfirm={async () => {
-              setShowDevConfirm(false);
-              await onUpdateSettings({ developerMode: true });
-              flashNotice('已开启开发者模式');
-            }}
-          />
-        )}
-      </AnimatePresence>
+      <ConfirmDialog
+        open={showResetConfirm}
+        title="重置全部学习进度？"
+        description="该操作会清空所有打卡与复习记录，并将词库内全部单词恢复为“未学习”状态，不会删除你导入的单词。"
+        confirmLabel="确认重置"
+        danger
+        onCancel={() => setShowResetConfirm(false)}
+        onConfirm={() => void handleConfirmReset()}
+      />
+      <ConfirmDialog
+        open={showDevConfirm}
+        title="开启开发者模式？"
+        description="用于自建 Supabase、切换 GitHub Gist 或复制建表 SQL。"
+        confirmLabel="确认开启"
+        onCancel={() => setShowDevConfirm(false)}
+        onConfirm={async () => {
+          setShowDevConfirm(false);
+          await onUpdateSettings({ developerMode: true });
+          flashNotice('已开启开发者模式');
+        }}
+      />
     </div>
   );
 }

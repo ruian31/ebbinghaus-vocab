@@ -3,11 +3,14 @@ import { motion } from 'motion/react';
 import { Check, Copy, KeyRound, Sparkles, X } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { generateSyncPassphrase, MIN_SYNC_KEY_LENGTH } from '../../lib/sync';
-import { SPRING_SNAPPY } from '../../lib/motion';
+import { refreshNestedGlass } from '../../lib/motion';
+import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useGlassReady } from '../../hooks/useGlassReady';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { SecretInput } from '../ui/Controls';
+import { ModalBackdrop } from '../ui/ModalBackdrop';
 
 interface PassphraseSyncModalProps {
   initialValue: string;
@@ -23,12 +26,23 @@ export function PassphraseSyncModal({
   onSaveAndEnable,
 }: PassphraseSyncModalProps) {
   const glass = useLiquidGlassEnabled();
+  const isMobile = useIsMobile();
+  const useWebGLModal = glass && !isMobile;
+  const mobileGlass = glass && isMobile;
   const [draft, setDraft] = useState(initialValue);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const glassReady = useGlassReady(dialogRef);
+  const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
+  useAnchoredModal({
+    dialogRef,
+    ready: useWebGLModal ? glassReady : true,
+    fallbackY: useWebGLModal ? 0 : 16,
+    onEntered: () => {
+      if (useWebGLModal) refreshNestedGlass(dialogRef.current);
+    },
+  });
 
   useBackInterceptor(true, onClose);
 
@@ -70,25 +84,23 @@ export function PassphraseSyncModal({
     }
   };
 
-  if (!glass) {
+  if (!useWebGLModal) {
     return (
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.16 }}
-        onClick={onClose}
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[3px]"
+      <div
+        data-glass-skip=""
+        className="fixed inset-0 z-50 flex items-center justify-center p-4"
       >
-        <motion.div
+        <ModalBackdrop onClick={onClose} />
+        <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          initial={{ opacity: 0, scale: 0.96, y: 10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 8 }}
-          transition={SPRING_SNAPPY}
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xl space-y-4"
+          className={`relative z-10 w-full max-w-md p-5 space-y-4 will-change-transform ${
+            mobileGlass
+              ? 'rounded-[24px] border border-black/10 bg-[#fbfcfe] shadow-[0_18px_48px_rgba(15,23,42,0.22)] dark:border-white/14 dark:bg-[#151a24] dark:shadow-[0_18px_52px_rgba(0,0,0,0.58)]'
+              : 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-xl'
+          }`}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">
@@ -178,38 +190,24 @@ export function PassphraseSyncModal({
               </span>
             </motion.button>
           </div>
-        </motion.div>
-      </motion.div>
+        </div>
+      </div>
     );
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.16 }}
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <ModalBackdrop onClick={onClose} />
       <div
-        aria-hidden
-        data-glass-skip=""
-        className="pointer-events-none fixed inset-0 bg-black/40 backdrop-blur-[2px]"
-      />
-      <motion.div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        initial={{ opacity: 0 }}
-        animate={glassReady ? { opacity: 1 } : { opacity: 0 }}
-        exit={{ opacity: 0, scale: 0.97 }}
-        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 w-full max-w-md"
+        className="relative z-10 w-full max-w-md will-change-transform"
       >
-        <GlassCard tint={0.78} blur={12} className="w-full rounded-[28px] p-5 space-y-4">
-          <div className="flex items-start justify-between gap-3">
+        <GlassCard tint={0.78} blur={12} className="w-full rounded-[28px] p-5">
+          <div data-glass-skip="" className="space-y-4">
+            <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
                 <KeyRound className="h-4 w-4" />
@@ -287,8 +285,9 @@ export function PassphraseSyncModal({
               {saving ? '保存中...' : isActive ? '保存并同步' : '启用口令同步'}
             </GlassButton>
           </div>
+          </div>
         </GlassCard>
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   );
 }

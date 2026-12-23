@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bell, Clock, Send } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
@@ -14,7 +14,10 @@ import { toast } from '@/components/ui/Toast';
 import type { UserSettings } from '../../types/vocab';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { SPRING_MODAL } from '../../lib/motion';
+import { useAnchoredModal } from '../../hooks/useAnchoredModal';
+import { refreshNestedGlass } from '../../lib/motion';
+import { computeCenteredGlassDialogStyle, getRecentModalOrigin } from '../../lib/modalOrigin';
+import { ModalBackdrop } from '../ui/ModalBackdrop';
 import {
   isNativeApp,
   triggerHapticImpact,
@@ -33,6 +36,65 @@ interface AppExperienceCardProps {
   onUpdate: (partial: Partial<UserSettings>) => Promise<UserSettings>;
 }
 
+function ClassicTimePickerOverlay({
+  draftTime,
+  body,
+  onClose,
+  onConfirm,
+}: {
+  draftTime: string;
+  body: ReactNode;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useAnchoredModal({ dialogRef, fallbackY: 16 });
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <ModalBackdrop onClick={onClose} />
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="选择提醒时间"
+        onClick={(e) => e.stopPropagation()}
+        className="relative z-10 w-full max-w-[320px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-2xl will-change-transform"
+      >
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <h4 className="text-[15.5px] font-semibold text-[var(--text-primary)]">
+            选择提醒时间
+          </h4>
+          <span className="font-mono text-[14.5px] font-semibold tabular-nums text-[var(--accent)]">
+            {draftTime}
+          </span>
+        </div>
+
+        {body}
+
+        <div className="mt-5 flex justify-end gap-2.5">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={onClose}
+            className="rounded-xl border border-[var(--border-strong)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+          >
+            取消
+          </motion.button>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={onConfirm}
+            className="rounded-xl bg-[var(--accent)] px-4 py-2 text-[13px] font-medium text-white hover:opacity-92 cursor-pointer"
+          >
+            确定
+          </motion.button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const QUICK_REMINDER_TIMES = ['08:00', '12:30', '20:30', '22:00'] as const;
 
 /**
@@ -46,6 +108,16 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
   );
   const [testing, setTesting] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const prevPickerOpenRef = useRef(false);
+  const pickerOriginStyleRef = useRef<CSSProperties | undefined>(undefined);
+
+  if (pickerOpen && !prevPickerOpenRef.current) {
+    pickerOriginStyleRef.current = computeCenteredGlassDialogStyle(
+      { width: 336, height: 340 },
+      getRecentModalOrigin()
+    );
+  }
+  prevPickerOpenRef.current = pickerOpen;
 
   useBackInterceptor(pickerOpen, () => setPickerOpen(false));
 
@@ -296,7 +368,15 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
             setPickerOpen(open);
           }}
         >
-          <GlassDialogContent className="!w-[min(21rem,calc(100%-2rem))]">
+          <GlassDialogContent
+            className="glass-dialog-anchored !w-[min(21rem,calc(100%-2rem))]"
+            style={pickerOriginStyleRef.current}
+            onTransitionEnd={(e) => {
+              if (e.target === e.currentTarget && e.propertyName === 'translate' && pickerOpen) {
+                refreshNestedGlass(e.currentTarget);
+              }
+            }}
+          >
             <GlassDialogTitle className="flex items-center justify-between gap-2">
               <span>选择提醒时间</span>
               <span className="font-mono text-[15px] font-semibold tabular-nums text-[#0088ff] dark:text-[#0a84ff]">
@@ -317,56 +397,12 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
       ) : (
         <AnimatePresence>
           {pickerOpen && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              onClick={() => setPickerOpen(false)}
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4"
-            >
-              <motion.div
-                role="dialog"
-                aria-modal="true"
-                aria-label="选择提醒时间"
-                initial={{ opacity: 0, scale: 0.96, y: 10 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96, y: 6 }}
-                transition={SPRING_MODAL}
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-[320px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-2xl"
-              >
-                <div className="mb-4 flex items-center justify-between gap-2">
-                  <h4 className="text-[15.5px] font-semibold text-[var(--text-primary)]">
-                    选择提醒时间
-                  </h4>
-                  <span className="font-mono text-[14.5px] font-semibold tabular-nums text-[var(--accent)]">
-                    {draftTime}
-                  </span>
-                </div>
-
-                {timeWheelBody}
-
-                <div className="mt-5 flex justify-end gap-2.5">
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.96 }}
-                    onClick={() => setPickerOpen(false)}
-                    className="rounded-xl border border-[var(--border-strong)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-                  >
-                    取消
-                  </motion.button>
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.96 }}
-                    onClick={confirmDraftTime}
-                    className="rounded-xl bg-[var(--accent)] px-4 py-2 text-[13px] font-medium text-white hover:opacity-92 cursor-pointer"
-                  >
-                    确定
-                  </motion.button>
-                </div>
-              </motion.div>
-            </motion.div>
+            <ClassicTimePickerOverlay
+              draftTime={draftTime}
+              body={timeWheelBody}
+              onClose={() => setPickerOpen(false)}
+              onConfirm={confirmDraftTime}
+            />
           )}
         </AnimatePresence>
       )}
