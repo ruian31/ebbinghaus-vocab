@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Check,
+  ChevronDown,
   Lightbulb,
   Loader2,
   Pencil,
@@ -13,13 +14,11 @@ import {
 } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
-import { toast } from '@/components/ui/Toast';
 import type { AiMnemonicConfig, AiMnemonicStyle, WordItem } from '../../types/vocab';
 import {
-  AI_MNEMONIC_STYLES,
   DEFAULT_AI_CONFIG,
-  MAX_SELECTED_STYLES,
-  toggleAiMnemonicStyle,
+  formatAiStyleBadge,
+  formatAiStyleSummary,
 } from '../../lib/aiMnemonic';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
 import { SHEET_EXIT_TRANSITION, refreshNestedGlass } from '../../lib/motion';
@@ -31,6 +30,7 @@ import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { useAiMnemonicGenerator } from '../../hooks/useAiMnemonicGenerator';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
+import { AiStylePopover } from './AiStylePopover';
 
 interface MnemonicPickerModalProps {
   word: WordItem;
@@ -65,6 +65,8 @@ export function MnemonicPickerModal({
   const [newText, setNewText] = useState('');
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState('');
+  const [stylePopoverOpen, setStylePopoverOpen] = useState(false);
+  const styleTriggerRef = useRef<HTMLDivElement | null>(null);
   const [selectedStyles, setSelectedStyles] = useState<AiMnemonicStyle[]>(() => [
     ...(aiConfig.styles || []),
   ]);
@@ -129,31 +131,30 @@ export function MnemonicPickerModal({
     setEditDraft('');
   };
 
-  const handleSelectAutoStyles = () => {
-    setSelectedStyles([]);
-    void onUpdateAiStyles?.([]);
-  };
-
-  const handleToggleStyle = (styleId: AiMnemonicStyle) => {
-    const { next, limitReached } = toggleAiMnemonicStyle(selectedStyles, styleId);
-    if (limitReached) {
-      toast(`最多同时复选 ${MAX_SELECTED_STYLES} 种风格`);
-      return;
-    }
-    setSelectedStyles(next);
-    void onUpdateAiStyles?.(next);
+  const handleUpdateStyles = (nextStyles: AiMnemonicStyle[]) => {
+    setSelectedStyles(nextStyles);
+    void onUpdateAiStyles?.(nextStyles);
   };
 
   const handleAiGenerate = () => {
     if (ai.generating) return;
+    setStylePopoverOpen(false);
     void ai.generate(word, selectedStyles);
   };
 
+  const handleToggleStylePopover = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (ai.generating) return;
+    setStylePopoverOpen((prev) => !prev);
+  };
+
+  const styleBadge = formatAiStyleBadge(selectedStyles);
+  const styleSummary = formatAiStyleSummary(selectedStyles);
   const aiButtonLabel = ai.generating
     ? '生成中...'
-    : selectedStyles.length > 1
-    ? `AI 生成 ${selectedStyles.length} 条`
-    : 'AI 一键生成';
+    : selectedStyles.length === 0
+    ? 'AI 一键生成'
+    : styleBadge;
 
   const bottomAppendBar = (
     <div
@@ -300,9 +301,9 @@ export function MnemonicPickerModal({
         </div>
       </div>
 
-      {/* AI Generator Bar */}
+      {/* AI Generator Bar (single-row compact toolbar with Split Button + style popover) */}
       <div
-        className={`shrink-0 border-b px-4 py-3 sm:px-5 space-y-2.5 ${
+        className={`shrink-0 border-b px-4 py-2.5 sm:px-5 space-y-2 ${
           glass
             ? 'border-black/8 dark:border-white/10 bg-blue-500/[0.04] dark:bg-blue-400/[0.05]'
             : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55'
@@ -310,68 +311,37 @@ export function MnemonicPickerModal({
       >
         {ai.ready ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center justify-between gap-2.5">
+              <button
+                type="button"
+                disabled={ai.generating || !onUpdateAiStyles}
+                onClick={handleToggleStylePopover}
+                title={`当前风格偏好：${styleSummary}（点击调整）`}
+                className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:pointer-events-none transition-colors cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                <span className="shrink-0 text-[var(--text-muted)]">偏好：</span>
+                <span className="truncate font-medium text-[var(--text-primary)]">
+                  {styleSummary}
+                </span>
+              </button>
+
+              <div
+                ref={styleTriggerRef}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                className={`inline-flex h-8 shrink-0 items-center overflow-hidden text-[12px] font-medium text-white ${
+                  glass
+                    ? 'rounded-full bg-blue-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.24),0_2px_8px_rgba(37,99,235,0.24)]'
+                    : 'rounded-xl bg-[var(--accent)]'
+                }`}
+              >
                 <button
                   type="button"
-                  onClick={handleSelectAutoStyles}
-                  className={`inline-flex h-7 items-center justify-center rounded-full border px-2.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
-                    selectedStyles.length === 0
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
-                  }`}
-                >
-                  <span className="text-trim">自动</span>
-                </button>
-                {AI_MNEMONIC_STYLES.map((style) => {
-                  const active = selectedStyles.includes(style.id);
-                  return (
-                    <button
-                      key={style.id}
-                      type="button"
-                      title={style.shortDesc}
-                      onClick={() => handleToggleStyle(style.id)}
-                      className={`inline-flex h-7 items-center justify-center rounded-full border px-2.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
-                        active
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
-                      }`}
-                    >
-                      <span className="text-trim">{style.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {useWebGLModal ? (
-                <GlassButton
-                  size="sm"
-                  material="tinted"
-                  disabled={ai.generating}
-                  icon={
-                    ai.generating ? (
-                      <Loader2 className="animate-spin" />
-                    ) : (
-                      <Sparkles />
-                    )
-                  }
-                  iconPosition="start"
-                  onClick={handleAiGenerate}
-                  className="shrink-0 bg-blue-600 text-white"
-                >
-                  {aiButtonLabel}
-                </GlassButton>
-              ) : (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.97 }}
                   disabled={ai.generating}
                   onClick={handleAiGenerate}
-                  className={`inline-flex h-8 shrink-0 items-center justify-center gap-1.5 px-3 text-[12px] font-medium text-white hover:opacity-92 disabled:opacity-55 cursor-pointer ${
-                    mobileGlass
-                      ? 'rounded-full bg-blue-600 shadow-[0_4px_12px_rgba(37,99,235,0.28)]'
-                      : 'rounded-xl bg-[var(--accent)]'
-                  }`}
+                  title={`按当前偏好（${styleSummary}）生成助记`}
+                  className="inline-flex h-full items-center gap-1.5 pl-3 pr-2.5 hover:bg-white/10 disabled:opacity-60 transition-colors cursor-pointer"
                 >
                   {ai.generating ? (
                     <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
@@ -379,8 +349,31 @@ export function MnemonicPickerModal({
                     <Sparkles className="h-3.5 w-3.5 shrink-0" />
                   )}
                   <span className="text-trim">{aiButtonLabel}</span>
-                </motion.button>
-              )}
+                </button>
+                {onUpdateAiStyles && (
+                  <>
+                    <span aria-hidden="true" className="w-[1px] self-stretch bg-white/28" />
+                    <button
+                      type="button"
+                      disabled={ai.generating}
+                      aria-haspopup="dialog"
+                      aria-expanded={stylePopoverOpen}
+                      aria-label={`切换 AI 助记偏好（当前：${styleSummary}）`}
+                      title={`切换 AI 助记偏好（当前：${styleSummary}）`}
+                      onClick={handleToggleStylePopover}
+                      className={`inline-flex h-full items-center justify-center pl-2 pr-2.5 transition-colors disabled:opacity-50 cursor-pointer ${
+                        stylePopoverOpen ? 'bg-black/22' : 'bg-black/10 hover:bg-black/18'
+                      }`}
+                    >
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 shrink-0 transition-transform duration-150 ${
+                          stylePopoverOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
 
             {ai.error && (
@@ -390,19 +383,23 @@ export function MnemonicPickerModal({
             )}
           </>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--text-secondary)]">
-            <span className="inline-flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" />
-              <span>配置 API Key 即可一键生成助记</span>
+          <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--text-secondary)]">
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span className="truncate">配置 API Key 即可一键生成助记</span>
             </span>
             {onOpenAiSettings && (
               <button
                 type="button"
                 onClick={onOpenAiSettings}
-                className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                className={`inline-flex h-7 shrink-0 items-center gap-1 px-2.5 text-[12px] font-medium text-[var(--accent)] transition-colors cursor-pointer ${
+                  glass
+                    ? 'rounded-full border border-blue-500/35 bg-blue-500/10 hover:bg-blue-500/18'
+                    : 'rounded-lg border border-[var(--accent)]/35 bg-[var(--accent-soft)] hover:bg-[var(--accent)]/15'
+                }`}
               >
-                <Settings className="h-3 w-3" />
-                <span>去配置</span>
+                <Settings className="h-3 w-3 shrink-0" />
+                <span className="text-trim">去配置</span>
               </button>
             )}
           </div>
@@ -574,6 +571,18 @@ export function MnemonicPickerModal({
 
       {/* Bottom Append Custom Mnemonic Bar (desktop inline; mobile uses viewport-pinned dock below) */}
       {!isMobile && bottomAppendBar}
+
+      {ai.ready && onUpdateAiStyles && (
+        <AiStylePopover
+          open={stylePopoverOpen}
+          anchorRef={styleTriggerRef}
+          selectedStyles={selectedStyles}
+          generating={ai.generating}
+          onChangeStyles={handleUpdateStyles}
+          onGenerateNow={handleAiGenerate}
+          onClose={() => setStylePopoverOpen(false)}
+        />
+      )}
     </div>
   );
 
@@ -581,6 +590,10 @@ export function MnemonicPickerModal({
     return (
       <div
         data-glass-skip=""
+        data-no-drag="true"
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerMove={(e) => e.stopPropagation()}
+        onPointerUp={(e) => e.stopPropagation()}
         className="fixed inset-0 z-50 flex items-end sm:items-center justify-center overflow-clip sm:p-4"
       >
         <ModalBackdrop
@@ -636,7 +649,13 @@ export function MnemonicPickerModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div
+      data-no-drag="true"
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerMove={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    >
       <ModalBackdrop onClick={onClose} />
       <div
         ref={dialogRef}

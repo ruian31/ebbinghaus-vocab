@@ -168,7 +168,7 @@ export function AiStylePopover({
     <AnimatePresence>
       {open && pos && (
         <div
-          className="fixed inset-0 z-50"
+          className="fixed inset-0 z-[60]"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >

@@ -591,6 +591,8 @@ export function FlashcardDeck({
   }, []);
 
   const handleFrontClickCapture = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as Node | null;
+    if (!target || !e.currentTarget.contains(target)) return;
     if (!suppressClickRef.current) return;
     suppressClickRef.current = false;
     if (suppressClickTimerRef.current !== null) {
@@ -607,11 +609,15 @@ export function FlashcardDeck({
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (!e.isPrimary) return;
 
-      // Never hijack clicks on inner interactive controls (accent/speak buttons, inputs),
+      // Never hijack pointer events bubbling from React Portals (e.g. ConfirmDialog, MnemonicPickerModal, Popover)
+      // or clicks on inner interactive controls (accent/speak buttons, inputs),
       // while allowing swipes that start on drag-passthrough surfaces such as MnemonicBox.
       const target = e.target as HTMLElement | null;
+      if (!target || !e.currentTarget.contains(target)) {
+        return;
+      }
       if (
-        target?.closest(
+        target.closest(
           'button:not([data-drag-passthrough="true"]), a, input, textarea, [data-no-drag="true"]'
         )
       ) {

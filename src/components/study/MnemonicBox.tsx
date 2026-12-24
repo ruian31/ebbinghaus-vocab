@@ -12,6 +12,7 @@ import {
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { useAiMnemonicGenerator } from '../../hooks/useAiMnemonicGenerator';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { AiStylePopover } from './AiStylePopover';
 import { MnemonicPickerModal } from './MnemonicPickerModal';
 
@@ -43,6 +44,7 @@ export function MnemonicBox({
 
   const [open, setOpen] = useState(false);
   const [stylePopoverOpen, setStylePopoverOpen] = useState(false);
+  const [setupPromptOpen, setSetupPromptOpen] = useState(false);
   const styleTriggerRef = useRef<HTMLDivElement | null>(null);
 
   const [activeStyles, setActiveStyles] = useState<AiMnemonicStyle[]>(() => [
@@ -76,6 +78,7 @@ export function MnemonicBox({
   useEffect(() => {
     setOpen(false);
     setStylePopoverOpen(false);
+    setSetupPromptOpen(false);
   }, [word.id]);
 
   const handleQuickGenerate = (e?: React.MouseEvent) => {
@@ -83,6 +86,11 @@ export function MnemonicBox({
     if (ai.generating) return;
     setStylePopoverOpen(false);
     void ai.generate(word, activeStyles);
+  };
+
+  const handleUnconfiguredAiClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSetupPromptOpen(true);
   };
 
   const handleToggleStylePopover = (e: React.MouseEvent) => {
@@ -123,7 +131,7 @@ export function MnemonicBox({
             </span>
 
             <div className="flex items-center gap-1.5">
-              {ai.ready && (
+              {ai.ready ? (
                 <div
                   ref={styleTriggerRef}
                   data-no-drag="true"
@@ -196,6 +204,25 @@ export function MnemonicBox({
                     </>
                   )}
                 </div>
+              ) : (
+                onOpenAiSettings && (
+                  <button
+                    type="button"
+                    data-no-drag="true"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={handleUnconfiguredAiClick}
+                    title="AI 助记尚未配置，点击查看配置引导"
+                    aria-label="配置 AI 助记"
+                    className={
+                      glass
+                        ? 'inline-flex h-6 items-center gap-1 rounded-full border border-dashed border-blue-500/40 bg-blue-500/[0.06] px-2 text-[11px] font-medium text-blue-700/85 hover:bg-blue-500/14 dark:border-blue-400/40 dark:bg-blue-400/[0.08] dark:text-blue-300/90 transition-colors cursor-pointer'
+                        : 'inline-flex h-6 items-center gap-1 rounded-md border border-dashed border-[var(--accent)]/40 bg-[var(--accent-soft)]/55 px-2 text-[11px] font-medium text-[var(--accent)]/90 hover:bg-[var(--accent-soft)] transition-colors cursor-pointer'
+                    }
+                  >
+                    <Sparkles className="h-3 w-3 shrink-0" />
+                    <span className="text-trim">AI 生成</span>
+                  </button>
+                )
               )}
 
               <span
@@ -230,7 +257,7 @@ export function MnemonicBox({
               >
                 添加我的助记
               </GlassButton>
-              {ai.ready && (
+              {ai.ready ? (
                 <div
                   ref={styleTriggerRef}
                   data-no-drag="true"
@@ -278,6 +305,23 @@ export function MnemonicBox({
                     </>
                   )}
                 </div>
+              ) : (
+                onOpenAiSettings && (
+                  <button
+                    type="button"
+                    data-no-drag="true"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={handleUnconfiguredAiClick}
+                    title="AI 助记尚未配置，点击查看配置引导"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-dashed border-blue-500/45 bg-blue-500/[0.07] px-3 text-[12px] font-medium text-blue-700 hover:bg-blue-500/14 dark:border-blue-400/45 dark:bg-blue-400/[0.09] dark:text-blue-300 transition-colors cursor-pointer"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                    <span className="text-trim">AI 生成助记</span>
+                    <span className="rounded-full bg-blue-500/15 px-1.5 py-0.5 text-[10px] leading-none dark:bg-blue-400/20">
+                      待配置
+                    </span>
+                  </button>
+                )
               )}
             </>
           ) : (
@@ -292,7 +336,7 @@ export function MnemonicBox({
                 <Lightbulb className="h-3.5 w-3.5 shrink-0" />
                 <span className="text-trim">添加我的助记</span>
               </motion.button>
-              {ai.ready && (
+              {ai.ready ? (
                 <div
                   ref={styleTriggerRef}
                   data-no-drag="true"
@@ -345,6 +389,24 @@ export function MnemonicBox({
                     </>
                   )}
                 </div>
+              ) : (
+                onOpenAiSettings && (
+                  <motion.button
+                    type="button"
+                    data-no-drag="true"
+                    whileTap={{ scale: 0.97 }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={handleUnconfiguredAiClick}
+                    title="AI 助记尚未配置，点击查看配置引导"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed border-[var(--accent)]/45 bg-[var(--accent-soft)]/55 px-3 text-[12px] font-medium leading-none text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors cursor-pointer"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                    <span className="text-trim">AI 生成助记</span>
+                    <span className="rounded-full bg-[var(--accent)]/14 px-1.5 py-0.5 text-[10px] leading-none">
+                      待配置
+                    </span>
+                  </motion.button>
+                )
               )}
             </>
           )}
@@ -373,6 +435,22 @@ export function MnemonicBox({
           onChangeStyles={handleUpdateStyles}
           onGenerateNow={() => handleQuickGenerate()}
           onClose={() => setStylePopoverOpen(false)}
+        />
+      )}
+
+      {onOpenAiSettings && (
+        <ConfirmDialog
+          open={setupPromptOpen}
+          icon={<Sparkles />}
+          title="尚未配置 AI 助记"
+          description="填写任意兼容平台（如 DeepSeek、Gemini、OpenAI 等）的 API Key 后，即可按偏好一键生成个性化单词助记。是否前往配置？"
+          cancelLabel="稍后再说"
+          confirmLabel="去配置"
+          onCancel={() => setSetupPromptOpen(false)}
+          onConfirm={() => {
+            setSetupPromptOpen(false);
+            onOpenAiSettings();
+          }}
         />
       )}
 
