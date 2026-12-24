@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   createAndroidEnv,
   parseAdbDevicesOutput,
+  parseKeystoreProperties,
   pickBestLanIpv4,
+  resolveBuiltReleaseApkPath,
   resolveDevServerUrl,
+  resolveReleaseSigningConfig,
   shouldRebuildDevShell,
 } from '../android-env.mjs';
 
@@ -145,5 +148,77 @@ describe('android-env helpers', () => {
         process.env.CAP_SERVER_URL = prev;
       }
     }
+  });
+
+  it('parses android/keystore.properties ignoring comments and whitespace', () => {
+    const parsed = parseKeystoreProperties(`
+      # release keystore
+      storeFile = release.keystore
+      storePassword=secret-store
+      keyAlias: ebbinghaus
+      keyPassword = secret-key
+    `);
+    expect(parsed).toEqual({
+      storeFile: 'release.keystore',
+      storePassword: 'secret-store',
+      keyAlias: 'ebbinghaus',
+      keyPassword: 'secret-key',
+    });
+  });
+
+  it('resolves release signing status from env vars or keystore.properties', () => {
+    const unconfigured = resolveReleaseSigningConfig({
+      androidDir: '/repo/android',
+      env: {},
+      existsSync: () => false,
+    });
+    expect(unconfigured.configured).toBe(false);
+    expect(unconfigured.partiallyConfigured).toBe(false);
+
+    const fromProps = resolveReleaseSigningConfig({
+      androidDir: '/repo/android',
+      env: {},
+      existsSync: (p) =>
+        p === '/repo/android/keystore.properties' || p === '/repo/android/release.keystore',
+      readFileSync: () =>
+        'storeFile=release.keystore\nstorePassword=pw1\nkeyAlias=release\nkeyPassword=pw2\n',
+    });
+    expect(fromProps.configured).toBe(true);
+    expect(fromProps.partiallyConfigured).toBe(false);
+    expect(fromProps.source).toBe('android/keystore.properties');
+    expect(fromProps.keystorePath).toBe('/repo/android/release.keystore');
+
+    const missingKeystoreFile = resolveReleaseSigningConfig({
+      androidDir: '/repo/android',
+      env: {
+        ANDROID_KEYSTORE_FILE: '/secure/app.jks',
+        ANDROID_KEYSTORE_PASSWORD: 'pw1',
+        ANDROID_KEY_ALIAS: 'app',
+        ANDROID_KEY_PASSWORD: 'pw2',
+      },
+      existsSync: () => false,
+    });
+    expect(missingKeystoreFile.configured).toBe(false);
+    expect(missingKeystoreFile.partiallyConfigured).toBe(true);
+    expect(missingKeystoreFile.keystoreExists).toBe(false);
+    expect(missingKeystoreFile.missingFields).toEqual([]);
+  });
+
+  it('prefers signed app-release.apk over unsigned fallback when resolving built APK', () => {
+    expect(
+      resolveBuiltReleaseApkPath({
+        signedPath: '/out/app-release.apk',
+        unsignedPath: '/out/app-release-unsigned.apk',
+        existsSync: (p) => p === '/out/app-release.apk' || p === '/out/app-release-unsigned.apk',
+      })
+    ).toEqual({ apkPath: '/out/app-release.apk', signed: true });
+
+    expect(
+      resolveBuiltReleaseApkPath({
+        signedPath: '/out/app-release.apk',
+        unsignedPath: '/out/app-release-unsigned.apk',
+        existsSync: (p) => p === '/out/app-release-unsigned.apk',
+      })
+    ).toEqual({ apkPath: '/out/app-release-unsigned.apk', signed: false });
   });
 });

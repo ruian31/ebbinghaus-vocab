@@ -4,8 +4,10 @@ import { Capacitor } from '@capacitor/core';
 import './index.css';
 import App from './App';
 import { installModalOriginTracker } from './lib/modalOrigin';
+import { initPwaInstallCapture } from './lib/appInstall';
 
 installModalOriginTracker();
+initPwaInstallCapture();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (Capacitor.isNativePlatform()) {

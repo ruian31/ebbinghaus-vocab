@@ -3,7 +3,8 @@ import path from 'node:path';
 import {
   ANDROID_DIR,
   DEBUG_APK_PATH,
-  RELEASE_APK_PATH,
+  RELEASE_SIGNED_APK_PATH,
+  RELEASE_UNSIGNED_APK_PATH,
   ROOT_DIR,
   computeNativeFingerprint,
   createAndroidEnv,
@@ -14,6 +15,8 @@ import {
   launchAndroidApp,
   readGeneratedCapacitorServerUrl,
   recordDeviceInstallState,
+  resolveBuiltReleaseApkPath,
+  resolveReleaseSigningConfig,
   resolveTargetDevice,
   runOrFail,
 } from './android-env.mjs';
@@ -77,6 +80,42 @@ function main() {
 
   const env = createAndroidEnv(sdkDir, javaInfo);
 
+  let releaseSigning = null;
+  if (options.isRelease) {
+    releaseSigning = resolveReleaseSigningConfig({ androidDir: ANDROID_DIR, env });
+    if (releaseSigning.partiallyConfigured) {
+      if (releaseSigning.missingFields.length > 0) {
+        console.error(
+          `❌ Release 签名配置不完整（来源：${releaseSigning.source}），缺少字段：${releaseSigning.missingFields.join(', ')}`
+        );
+      }
+      if (releaseSigning.keystorePath && !releaseSigning.keystoreExists) {
+        console.error(`❌ 找不到签名证书文件：${releaseSigning.keystorePath}`);
+      }
+      console.error('   请检查 android/keystore.properties 或 ANDROID_KEYSTORE_* 环境变量后重试。');
+      process.exit(1);
+    }
+
+    if (releaseSigning.configured) {
+      console.log(`签名配置    : 已启用（${releaseSigning.source}）`);
+    } else {
+      console.warn(
+        '\n⚠️  未检测到 Release 签名配置，本次将产出未签名 APK（app-release-unsigned.apk，无法直接安装到手机）。\n' +
+          '   如需打出可公开分发的正式签名包，请先生成证书并创建 android/keystore.properties（已被 .gitignore 忽略）：\n' +
+          '   1) keytool -genkeypair -v -keystore android/release.keystore -alias ebbinghaus -keyalg RSA -keysize 2048 -validity 10000\n' +
+          '   2) 在 android/keystore.properties 写入：\n' +
+          '      storeFile=release.keystore\n' +
+          '      storePassword=<你的密钥库密码>\n' +
+          '      keyAlias=ebbinghaus\n' +
+          '      keyPassword=<你的密钥密码>\n'
+      );
+      if (options.shouldInstall) {
+        console.error('❌ 未签名的 Release APK 无法通过 adb 直接安装，请先配置签名或改用 npm run android:install。');
+        process.exit(1);
+      }
+    }
+  }
+
   let needWebSync = !options.skipWebSync;
   if (!needWebSync) {
     const leftoverServerUrl = readGeneratedCapacitorServerUrl();
@@ -102,10 +141,21 @@ function main() {
     env,
   });
 
-  const apkFullPath = options.isRelease ? RELEASE_APK_PATH : DEBUG_APK_PATH;
-  if (fs.existsSync(apkFullPath)) {
+  const releaseResult = options.isRelease
+    ? resolveBuiltReleaseApkPath({
+        signedPath: RELEASE_SIGNED_APK_PATH,
+        unsignedPath: RELEASE_UNSIGNED_APK_PATH,
+      })
+    : null;
+  const apkFullPath = options.isRelease ? releaseResult?.apkPath : DEBUG_APK_PATH;
+  if (apkFullPath && fs.existsSync(apkFullPath)) {
     const sizeMb = (fs.statSync(apkFullPath).size / (1024 * 1024)).toFixed(2);
-    console.log(`\n✅ APK 构建成功：${apkFullPath} (${sizeMb} MB)`);
+    const kindLabel = options.isRelease
+      ? releaseResult?.signed
+        ? '正式签名 Release APK'
+        : '未签名 Release APK'
+      : 'Debug APK';
+    console.log(`\n✅ ${kindLabel} 构建成功：${apkFullPath} (${sizeMb} MB)`);
   }
 
   if (options.shouldInstall && fs.existsSync(apkFullPath)) {

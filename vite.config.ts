@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
@@ -68,6 +69,16 @@ function aiProxyDevPlugin(): Plugin {
 }
 
 const DEFAULT_PUBLIC_SITE_URL = 'https://app.ebbinghaus-vocab.workers.dev';
+const APP_VERSION = (() => {
+  try {
+    const pkg = JSON.parse(
+      fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')
+    ) as { version?: string };
+    return pkg.version || '1.0.0';
+  } catch {
+    return '1.0.0';
+  }
+})();
 
 function siteMetaUrlPlugin(siteUrl: string): Plugin {
   const normalizedUrl = siteUrl.replace(/\/+$/, '') || DEFAULT_PUBLIC_SITE_URL;
@@ -88,6 +99,9 @@ export default defineConfig(({ mode }) => {
   ).trim();
 
   return {
+    define: {
+      __APP_VERSION__: JSON.stringify(APP_VERSION),
+    },
     server: {
       // 监听 0.0.0.0，便于局域网手机调试
       host: true,

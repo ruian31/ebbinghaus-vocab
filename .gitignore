@@ -11,3 +11,6 @@ android/app/build/
 android/capacitor-cordova-android-plugins/build/
 android/local.properties
 android/.live-reload-state.json
+android/keystore.properties
+*.keystore
+*.jks

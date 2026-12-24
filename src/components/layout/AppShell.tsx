@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, type MutableRefObject, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import {
   BookOpen,
+  Download,
   Moon,
   PieChart,
   RefreshCw,
@@ -11,11 +12,15 @@ import {
   User,
 } from 'lucide-react';
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
+import { toast } from '@/components/ui/Toast';
 import type { TabKey, ThemeMode } from '../../types/vocab';
 import type { SyncStatus } from '../../hooks/useSync';
+import { usePwaInstall } from '../../hooks/usePwaInstall';
+import { GITHUB_REPO_URL } from '../../lib/appInstall';
 import { SPRING_SNAPPY } from '../../lib/motion';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { NativeLiveReloadBadge } from '../ui/NativeLiveReloadBadge';
+import { InstallAppGuideModal } from '../settings/InstallAppGuideModal';
 
 interface AppShellProps {
   activeTab: TabKey;
@@ -34,8 +39,6 @@ interface AppShellProps {
   scrollRestoreKey?: string;
   children: ReactNode;
 }
-
-const GITHUB_REPO_URL = 'https://github.com/ruian31/ebbinghaus-vocab';
 
 function GitHubIcon({ className }: { className?: string }) {
   return (
@@ -82,6 +85,35 @@ export function AppShell({
   const glass = useLiquidGlassEnabled();
   const isDark = theme === 'dark';
   const internalMainRef = useRef<HTMLElement | null>(null);
+  const pwaInstall = usePwaInstall();
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+
+  const handleOneClickInstallFromShell = async () => {
+    const outcome = await pwaInstall.triggerPrompt();
+    if (outcome === 'accepted') {
+      setInstallModalOpen(false);
+      toast.success('已发起安装，稍后即可从桌面打开使用');
+    } else if (outcome === 'unavailable') {
+      setInstallModalOpen(true);
+    }
+  };
+
+  const installEntryTitle = pwaInstall.canOneClickInstall
+    ? '安装到桌面 / 下载客户端'
+    : '获取桌面与手机客户端';
+
+  const installModal = pwaInstall.showWebInstallEntry ? (
+    <InstallAppGuideModal
+      open={installModalOpen}
+      onClose={() => setInstallModalOpen(false)}
+      strategy={pwaInstall.strategy}
+      isIos={pwaInstall.env.isIos}
+      isMobileBrowser={pwaInstall.env.isMobileBrowser}
+      prompting={pwaInstall.prompting}
+      apkDownload={pwaInstall.apkDownload}
+      onOneClickInstall={handleOneClickInstallFromShell}
+    />
+  ) : null;
 
   const assignMainRef = (el: HTMLElement | null) => {
     internalMainRef.current = el;
@@ -224,6 +256,22 @@ export function AppShell({
             })}
           </nav>
 
+          {pwaInstall.showWebInstallEntry && (
+            <div className="px-3 pb-2">
+              <button
+                type="button"
+                onClick={() => setInstallModalOpen(true)}
+                title={installEntryTitle}
+                className="flex w-full items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)]/40 hover:text-[var(--accent)] transition-colors cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                <span className="truncate text-trim">
+                  {pwaInstall.canOneClickInstall ? '安装应用' : '获取客户端'}
+                </span>
+              </button>
+            </div>
+          )}
+
           <div className="border-t border-[var(--border-subtle)] px-3 py-3 space-y-1">
             {cloudSyncEnabled ? (
               <>
@@ -329,6 +377,18 @@ export function AppShell({
               {import.meta.env.DEV && <NativeLiveReloadBadge />}
             </div>
             <div className="flex items-center gap-1.5">
+              {pwaInstall.showWebInstallEntry && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.9 }}
+                  onClick={() => setInstallModalOpen(true)}
+                  aria-label="安装应用或下载客户端"
+                  title={installEntryTitle}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--accent)] active:bg-[var(--bg-subtle)] cursor-pointer"
+                >
+                  <Download className="h-[17px] w-[17px]" />
+                </motion.button>
+              )}
               <motion.a
                 href={GITHUB_REPO_URL}
                 target="_blank"
@@ -426,6 +486,7 @@ export function AppShell({
             );
           })}
         </nav>
+        {installModal}
       </div>
     );
   }
@@ -464,6 +525,22 @@ export function AppShell({
             className="w-full"
           />
         </nav>
+
+        {pwaInstall.showWebInstallEntry && (
+          <div className="px-3 pb-2.5">
+            <GlassButton
+              size="sm"
+              material="clear"
+              icon={<Download />}
+              iconPosition="start"
+              onClick={() => setInstallModalOpen(true)}
+              title={installEntryTitle}
+              className="w-full justify-start !px-3 text-[12.5px] font-medium"
+            >
+              {pwaInstall.canOneClickInstall ? '安装应用' : '获取客户端'}
+            </GlassButton>
+          </div>
+        )}
 
         <div className="border-t border-[var(--border-subtle)] px-3 py-3 space-y-2.5">
           {cloudSyncEnabled ? (
@@ -584,6 +661,17 @@ export function AppShell({
           </div>
           {/* 移动端顶栏采用轻量 CSS 玻璃圆形按钮，避免 WebGL2 阴影画布下溢到 <main> 导致滚动时每帧触发整页 DOM 快照 */}
           <div className="flex items-center gap-2">
+            {pwaInstall.showWebInstallEntry && (
+              <button
+                type="button"
+                onClick={() => setInstallModalOpen(true)}
+                aria-label="安装应用或下载客户端"
+                title={installEntryTitle}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-black/8 bg-white/75 text-[var(--accent)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_1px_4px_rgba(15,23,42,0.06)] active:scale-90 transition-transform dark:border-white/14 dark:bg-white/10 cursor-pointer"
+              >
+                <Download className="h-[15px] w-[15px]" />
+              </button>
+            )}
             <a
               href={GITHUB_REPO_URL}
               target="_blank"
@@ -663,6 +751,7 @@ export function AppShell({
           className="w-full justify-between"
         />
       </nav>
+      {installModal}
     </div>
   );
 }

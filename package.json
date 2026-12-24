@@ -17,6 +17,7 @@
     "android:dev": "node scripts/android-dev.mjs",
     "android:dev:lan": "node scripts/android-dev.mjs --lan",
     "android:apk": "node scripts/android-build.mjs",
+    "android:release": "node scripts/android-build.mjs --release",
     "android:install": "node scripts/android-build.mjs --install"
   },
   "dependencies": {

@@ -26,7 +26,16 @@ export const DEBUG_APK_PATH = path.join(
   'debug',
   'app-debug.apk'
 );
-export const RELEASE_APK_PATH = path.join(
+export const RELEASE_SIGNED_APK_PATH = path.join(
+  ANDROID_DIR,
+  'app',
+  'build',
+  'outputs',
+  'apk',
+  'release',
+  'app-release.apk'
+);
+export const RELEASE_UNSIGNED_APK_PATH = path.join(
   ANDROID_DIR,
   'app',
   'build',
@@ -35,6 +44,8 @@ export const RELEASE_APK_PATH = path.join(
   'release',
   'app-release-unsigned.apk'
 );
+export const RELEASE_APK_PATH = RELEASE_UNSIGNED_APK_PATH;
+export const KEYSTORE_PROPERTIES_PATH = path.join(ANDROID_DIR, 'keystore.properties');
 
 const VIRTUAL_INTERFACE_PATTERNS = [
   /^lo$/i,
@@ -573,4 +584,100 @@ export function readGeneratedCapacitorServerUrl(configPath = CAPACITOR_GENERATED
   } catch {
     return null;
   }
+}
+
+export function parseKeystoreProperties(content) {
+  const result = {};
+  for (const rawLine of String(content || '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#') || line.startsWith('!')) {
+      continue;
+    }
+    const separatorIdx = line.search(/[=:]/);
+    if (separatorIdx <= 0) continue;
+    const key = line.slice(0, separatorIdx).trim();
+    const value = line.slice(separatorIdx + 1).trim();
+    if (key) {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+const RELEASE_SIGNING_FIELDS = [
+  { env: 'ANDROID_KEYSTORE_FILE', prop: 'storeFile' },
+  { env: 'ANDROID_KEYSTORE_PASSWORD', prop: 'storePassword' },
+  { env: 'ANDROID_KEY_ALIAS', prop: 'keyAlias' },
+  { env: 'ANDROID_KEY_PASSWORD', prop: 'keyPassword' },
+];
+
+export function resolveReleaseSigningConfig({
+  androidDir = ANDROID_DIR,
+  env = process.env,
+  existsSync = fs.existsSync,
+  readFileSync = fs.readFileSync,
+} = {}) {
+  const propsPath = path.join(androidDir, 'keystore.properties');
+  const hasPropsFile = existsSync(propsPath);
+  const props = hasPropsFile ? parseKeystoreProperties(readFileSync(propsPath, 'utf8')) : {};
+
+  let usedEnv = false;
+  let usedFile = false;
+  const resolved = {};
+  const missingFields = [];
+
+  for (const field of RELEASE_SIGNING_FIELDS) {
+    const envVal = typeof env[field.env] === 'string' ? env[field.env].trim() : '';
+    const propVal = typeof props[field.prop] === 'string' ? props[field.prop].trim() : '';
+    if (envVal) {
+      resolved[field.prop] = envVal;
+      usedEnv = true;
+    } else if (propVal) {
+      resolved[field.prop] = propVal;
+      usedFile = true;
+    } else {
+      resolved[field.prop] = '';
+      missingFields.push(field.prop);
+    }
+  }
+
+  const anyProvided = usedEnv || usedFile;
+  const source = usedEnv && usedFile
+    ? '环境变量 + android/keystore.properties'
+    : usedEnv
+    ? '环境变量'
+    : usedFile
+    ? 'android/keystore.properties'
+    : 'none';
+
+  const keystorePath = resolved.storeFile
+    ? path.isAbsolute(resolved.storeFile)
+      ? resolved.storeFile
+      : path.resolve(androidDir, resolved.storeFile)
+    : null;
+  const keystoreExists = Boolean(keystorePath && existsSync(keystorePath));
+
+  return {
+    configured: anyProvided && missingFields.length === 0 && keystoreExists,
+    partiallyConfigured: anyProvided && (missingFields.length > 0 || !keystoreExists),
+    source,
+    propsPath,
+    keystorePath,
+    keystoreExists,
+    missingFields,
+  };
+}
+
+export function resolveBuiltReleaseApkPath({
+  signedPath = RELEASE_SIGNED_APK_PATH,
+  unsignedPath = RELEASE_UNSIGNED_APK_PATH,
+  existsSync = fs.existsSync,
+} = {}) {
+  if (existsSync(signedPath)) {
+    return { apkPath: signedPath, signed: true };
+  }
+  if (existsSync(unsignedPath)) {
+    return { apkPath: unsignedPath, signed: false };
+  }
+  return { apkPath: null, signed: false };
 }

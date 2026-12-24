@@ -1,5 +1,35 @@
 apply plugin: 'com.android.application'
 
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { stream ->
+        keystoreProps.load(stream)
+    }
+}
+
+def resolveSigningProp = { String envName, String propName ->
+    def envVal = System.getenv(envName)
+    if (envVal != null && envVal.trim()) {
+        return envVal.trim()
+    }
+    def propVal = keystoreProps.getProperty(propName)
+    return propVal != null ? propVal.trim() : ''
+}
+
+def releaseStoreFilePath = resolveSigningProp('ANDROID_KEYSTORE_FILE', 'storeFile')
+def releaseStorePassword = resolveSigningProp('ANDROID_KEYSTORE_PASSWORD', 'storePassword')
+def releaseKeyAlias = resolveSigningProp('ANDROID_KEY_ALIAS', 'keyAlias')
+def releaseKeyPassword = resolveSigningProp('ANDROID_KEY_PASSWORD', 'keyPassword')
+def releaseStoreFile = releaseStoreFilePath ? rootProject.file(releaseStoreFilePath) : null
+def hasReleaseSigning = (
+    releaseStoreFile != null &&
+    releaseStoreFile.exists() &&
+    releaseStorePassword &&
+    releaseKeyAlias &&
+    releaseKeyPassword
+) as boolean
+
 android {
     namespace = "app.ebbinghaus.vocab"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -20,8 +50,23 @@ android {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
     }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile releaseStoreFile
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+                enableV1Signing true
+                enableV2Signing true
+            }
+        }
+    }
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

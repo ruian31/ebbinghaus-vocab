@@ -17,6 +17,7 @@ import { SyncSettingsCard } from '../components/settings/SyncSettingsCard';
 import { PlanSettingsCard } from '../components/settings/PlanSettingsCard';
 import { AppearanceSettingsCard } from '../components/settings/AppearanceSettingsCard';
 import { AppExperienceCard } from '../components/settings/AppExperienceCard';
+import { AppInstallAboutCard } from '../components/settings/AppInstallAboutCard';
 import { ShortcutSettingsCard } from '../components/settings/ShortcutSettingsCard';
 import { AiSettingsCard } from '../components/settings/AiSettingsCard';
 import { ResetProgressModal } from '../components/settings/ResetProgressModal';
@@ -244,6 +245,7 @@ export function SettingsPage({
           <div className={activeSection === 'plan' ? 'settings-tab-panel space-y-4' : 'hidden'}>
             <PlanSettingsCard settings={settings} onUpdate={onUpdateSettings} />
             <AppExperienceCard settings={settings} onUpdate={onUpdateSettings} />
+            <AppInstallAboutCard />
           </div>
         )}
 
