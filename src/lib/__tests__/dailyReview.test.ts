@@ -198,6 +198,42 @@ describe('buildDailyReviewSummary', () => {
     expect(summary.totalWords).toBe(1);
     expect(summary.items[0].stillInRetry).toBe(false);
   });
+
+  it('marks masteredToday when a word has an active master action log and remains mastered', () => {
+    const now = new Date(2026, 11, 21, 16, 0, 0).getTime();
+    const words: WordItem[] = [
+      makeWord({ id: 'w-slashed', word: 'apple', status: 'mastered', nextReviewAt: 0 }),
+      makeWord({ id: 'w-normal', word: 'banana', status: 'learning' }),
+    ];
+    const logs: ReviewLog[] = [
+      {
+        id: 'l-master',
+        wordId: 'w-slashed',
+        rating: 4,
+        action: 'master',
+        prevStage: 0,
+        nextStage: 7,
+        reviewedAt: now - 1000,
+        dateKey: '2026-12-21',
+      },
+      {
+        id: 'l-normal',
+        wordId: 'w-normal',
+        rating: 3,
+        action: 'rate',
+        prevStage: 1,
+        nextStage: 2,
+        reviewedAt: now - 2000,
+        dateKey: '2026-12-21',
+      },
+    ];
+
+    const summary = buildDailyReviewSummary(words, logs, { now });
+    const slashed = summary.items.find((i) => i.word.id === 'w-slashed');
+    const normal = summary.items.find((i) => i.word.id === 'w-normal');
+    expect(slashed?.masteredToday).toBe(true);
+    expect(normal?.masteredToday).toBe(false);
+  });
 });
 
 describe('filterDailyReviewItems & formatDailyReviewDateLabel', () => {

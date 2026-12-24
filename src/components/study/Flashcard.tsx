@@ -1,6 +1,6 @@
 import { forwardRef, useRef, type CSSProperties, type HTMLAttributes } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Volume2 } from 'lucide-react';
+import { CheckCheck, Volume2 } from 'lucide-react';
 import {
   GlassButtonGroup,
   GlassButtonGroupItem,
@@ -180,6 +180,8 @@ export interface FlashcardProps
   className?: string;
   style?: CSSProperties;
   onReveal?: () => void;
+  onMaster?: () => void;
+  onHoverMaster?: (hovering: boolean) => void;
   onSpeak?: () => void;
   onToggleAccent?: () => void;
   onSelectMnemonicIndex?: (wordId: string, nextIndex: number) => Promise<void>;
@@ -213,6 +215,8 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     className = '',
     style,
     onReveal,
+    onMaster,
+    onHoverMaster,
     onSpeak,
     onToggleAccent,
     onSelectMnemonicIndex,
@@ -251,6 +255,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
   const safeShortcuts = shortcuts ?? DEFAULT_SHORTCUTS;
   const revealKey = formatKeyCode(safeShortcuts.reveal);
   const speakKey = formatKeyCode(safeShortcuts.speak);
+  const masterKey = safeShortcuts.master ? formatKeyCode(safeShortcuts.master) : '';
 
   const retryProgress = getRetryProgress(word);
   const stageBadge = word.inSessionRetry
@@ -264,35 +269,68 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
   const cardInner = (
     <>
       {/* Card Top Meta */}
-      <div className="mb-2 md:mb-3 flex items-center justify-between text-[12px] md:text-[12.5px] text-[var(--text-muted)]">
-        <span>
+      <div className="mb-2 md:mb-3 flex items-center justify-between gap-2 text-[12px] md:text-[12.5px] text-[var(--text-muted)]">
+        <span className="truncate">
           {stageBadge} · {displayProgress}
         </span>
-        {word.inSessionRetry && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-amber-600 dark:text-amber-400">
-            {retryProgress.target > 1 ? (
-              <>
-                <span className="inline-flex items-center gap-1">
-                  {Array.from({ length: retryProgress.target }, (_, idx) => (
-                    <span
-                      key={idx}
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        idx < retryProgress.done
-                          ? 'bg-emerald-500 dark:bg-emerald-400'
-                          : 'bg-amber-500/35 dark:bg-amber-400/35'
-                      }`}
-                    />
-                  ))}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {word.inSessionRetry && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-amber-600 dark:text-amber-400">
+              {retryProgress.target > 1 ? (
+                <>
+                  <span className="inline-flex items-center gap-1">
+                    {Array.from({ length: retryProgress.target }, (_, idx) => (
+                      <span
+                        key={idx}
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          idx < retryProgress.done
+                            ? 'bg-emerald-500 dark:bg-emerald-400'
+                            : 'bg-amber-500/35 dark:bg-amber-400/35'
+                        }`}
+                      />
+                    ))}
+                  </span>
+                  <span>
+                    巩固 {retryProgress.done}/{retryProgress.target}
+                  </span>
+                </>
+              ) : (
+                '短期重现'
+              )}
+            </span>
+          )}
+          {interactive && onMaster && (
+            <motion.button
+              type="button"
+              data-no-drag="true"
+              whileTap={{ scale: 0.94 }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseEnter={() => onHoverMaster?.(true)}
+              onMouseLeave={() => onHoverMaster?.(false)}
+              onBlur={() => onHoverMaster?.(false)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onHoverMaster?.(false);
+                onMaster();
+              }}
+              title={`一键标熟 / 斩词：直接标记已掌握，后续不再复习${masterKey ? ` (${masterKey})` : ''}`}
+              aria-label={`一键标熟「${word.word}」`}
+              className={`inline-flex h-6.5 md:h-7 items-center gap-1 px-2 md:px-2.5 text-[11.5px] md:text-[12px] font-medium leading-none transition-colors cursor-pointer select-none ${
+                glass
+                  ? 'rounded-full border border-black/8 bg-white/65 text-[var(--text-secondary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] hover:border-emerald-500/45 hover:bg-emerald-500/12 hover:text-emerald-600 active:bg-emerald-500/18 dark:border-white/14 dark:bg-white/[0.08] dark:hover:border-emerald-400/45 dark:hover:bg-emerald-500/18 dark:hover:text-emerald-300'
+                  : 'rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/75 text-[var(--text-secondary)] hover:border-emerald-500/45 hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:border-emerald-400/45 dark:hover:text-emerald-400'
+              }`}
+            >
+              <CheckCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span className="text-trim">标熟</span>
+              {masterKey && (
+                <span className="hidden md:inline-flex h-[16px] min-w-[16px] items-center justify-center rounded bg-black/7 dark:bg-white/12 px-1 font-mono text-[10px] leading-none text-[var(--text-muted)]">
+                  <span className="text-trim">{masterKey}</span>
                 </span>
-                <span>
-                  巩固 {retryProgress.done}/{retryProgress.target}
-                </span>
-              </>
-            ) : (
-              '短期重现'
-            )}
-          </span>
-        )}
+              )}
+            </motion.button>
+          )}
+        </div>
       </div>
 
       {/* Main Word */}

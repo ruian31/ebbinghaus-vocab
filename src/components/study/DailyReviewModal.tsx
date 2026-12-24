@@ -673,7 +673,11 @@ export function DailyReviewModal({
                                   新
                                 </span>
                               )}
-                              {item.stillInRetry ? (
+                              {item.masteredToday ? (
+                                <span className="shrink-0 rounded bg-emerald-500/14 px-1.5 py-0.5 text-[10.5px] font-medium leading-none text-emerald-600 dark:text-emerald-400">
+                                  已标熟
+                                </span>
+                              ) : item.stillInRetry ? (
                                 <span className="shrink-0 rounded bg-amber-500/14 px-1.5 py-0.5 text-[10.5px] font-medium leading-none text-amber-700 dark:text-amber-300">
                                   待巩固
                                 </span>

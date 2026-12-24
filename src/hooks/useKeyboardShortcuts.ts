@@ -11,6 +11,7 @@ interface StudyShortcutHandlers {
   onReveal: () => void;
   onSpeak: () => void;
   onUndo: () => void;
+  onMaster: () => void;
   onRate: (rating: ReviewRating) => void;
 }
 
@@ -23,6 +24,7 @@ export function useKeyboardShortcuts({
   onReveal,
   onSpeak,
   onUndo,
+  onMaster,
   onRate,
 }: StudyShortcutHandlers) {
   useEffect(() => {
@@ -83,6 +85,12 @@ export function useKeyboardShortcuts({
         return;
       }
 
+      if (activeShortcuts.master && matchesShortcut(e.code, activeShortcuts.master)) {
+        e.preventDefault();
+        onMaster();
+        return;
+      }
+
       const rateChecks: Array<[string, ReviewRating]> = [
         [activeShortcuts.rate1, 1],
         [activeShortcuts.rate2, 2],
@@ -103,5 +111,5 @@ export function useKeyboardShortcuts({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [enabled, hasCurrentWord, revealed, canUndo, shortcuts, onReveal, onSpeak, onUndo, onRate]);
+  }, [enabled, hasCurrentWord, revealed, canUndo, shortcuts, onReveal, onSpeak, onUndo, onMaster, onRate]);
 }

@@ -186,10 +186,20 @@ export function getDateKey(timestamp: number = Date.now()): string {
 }
 
 /**
+ * 判断单词是否通过「标熟 / 斩词」直接标记为已掌握（不安排后续复习计划）
+ */
+export function isWordDirectlyMastered(word: WordItem): boolean {
+  return word.status === 'mastered' && word.nextReviewAt <= 0 && !word.inSessionRetry;
+}
+
+/**
  * 估算当前记忆保持率 R = e^(-t / S)
  * 返回 0 ~ 100 的整数百分比
  */
 export function estimateRetention(word: WordItem, now: number = Date.now()): number {
+  if (isWordDirectlyMastered(word)) {
+    return 99;
+  }
   if (word.status === 'new' || !word.lastReviewedAt) {
     return 0;
   }
@@ -385,6 +395,59 @@ export function scheduleNextReview(
     nextIntervalLabel: crossedToTomorrow
       ? '明天上线可复习'
       : `${formatIntervalHours(scheduledHours)}后复习`,
+  };
+}
+
+/**
+ * 一键「标熟 / 斩词」：直接标记单词为已掌握，清除短期巩固并将 nextReviewAt 置 0（后续不再安排复习）
+ */
+export function markWordAsMastered(
+  word: WordItem,
+  intervalsHours: number[],
+  now: number = Date.now()
+): WordItem {
+  const intervals = intervalsHours.length > 0 ? intervalsHours : INTERVAL_PRESETS.standard.hours;
+  const maxStage = intervals.length;
+  const maxInterval = intervals[maxStage - 1] ?? 720;
+  const nextUpdatedAt = Math.max(now, word.updatedAt + 1);
+
+  return {
+    ...word,
+    stage: Math.max(maxStage, word.stage),
+    ease: clamp(Math.max(word.ease || 1.0, 1.3), 0.7, 1.5),
+    stabilityHours: Math.max(word.stabilityHours || 0, Math.round(maxInterval * 2)),
+    nextReviewAt: 0,
+    lastReviewedAt: now,
+    reviewCount: word.reviewCount + 1,
+    inSessionRetry: false,
+    retryRemaining: 0,
+    retryTarget: 0,
+    status: 'mastered',
+    updatedAt: nextUpdatedAt,
+  };
+}
+
+/**
+ * 取消已掌握状态：将单词重新放回「未学习」状态，供用户在词库管理中重新加入学习计划
+ */
+export function unmarkWordMastered(
+  word: WordItem,
+  now: number = Date.now()
+): WordItem {
+  const nextUpdatedAt = Math.max(now, word.updatedAt + 1);
+
+  return {
+    ...word,
+    stage: 0,
+    ease: 1.0,
+    stabilityHours: 12,
+    nextReviewAt: 0,
+    lastReviewedAt: null,
+    inSessionRetry: false,
+    retryRemaining: 0,
+    retryTarget: 0,
+    status: 'new',
+    updatedAt: nextUpdatedAt,
   };
 }
 
@@ -635,7 +698,10 @@ export function reconcileActiveExtraQueue(
       continue;
     }
 
-    // ahead / lapsed：仅当该词未被其他设备更近一次复习推进时继续保留在本轮专项队列中
+    // ahead / lapsed：仅当该词未被标熟斩词且未被其他设备更近一次复习推进时继续保留在本轮专项队列中
+    if (isWordDirectlyMastered(fresh)) {
+      continue;
+    }
     if (
       fresh.inSessionRetry ||
       fresh.lastReviewedAt === item.lastReviewedAt ||

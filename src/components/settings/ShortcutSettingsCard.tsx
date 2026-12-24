@@ -24,6 +24,7 @@ function isSameMap(a: ShortcutMap, b: ShortcutMap): boolean {
     a.reveal === b.reveal &&
     a.speak === b.speak &&
     a.undo === b.undo &&
+    a.master === b.master &&
     a.rate1 === b.rate1 &&
     a.rate2 === b.rate2 &&
     a.rate3 === b.rate3 &&

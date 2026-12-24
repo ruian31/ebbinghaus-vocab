@@ -13,9 +13,16 @@ import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, Plus, Search, Upload, X } from 'lucide-react';
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
+import { toast } from '@/components/ui/Toast';
 import type { AccentType, WordItem } from '../types/vocab';
 import { db, notifyLocalDataChanged } from '../lib/db';
 import { isWordInBook, parseActiveBookIds } from '../lib/dictLoader';
+import {
+  markWordAsMastered,
+  restoreWordProgressFromSnapshot,
+  unmarkWordMastered,
+} from '../lib/ebbinghaus';
+import { triggerHapticImpact, triggerHapticNotification } from '../lib/native';
 import {
   buildLapsedWordsSummary,
   toggleLapsedTier,
@@ -45,6 +52,7 @@ export interface VocabRestorePreset extends VocabViewSnapshot {
 
 interface VocabPageProps {
   accent: AccentType;
+  intervalsHours: number[];
   activeBookId: string;
   activeBookName: string;
   lapsedPreset?: VocabLapsedPreset | null;
@@ -69,6 +77,7 @@ const STATUS_TABS: Array<{ id: VocabFilter; label: string }> = [
 
 export const VocabPage = memo(function VocabPage({
   accent,
+  intervalsHours,
   activeBookId,
   activeBookName,
   lapsedPreset,
@@ -346,6 +355,65 @@ export const VocabPage = memo(function VocabPage({
       notifyLocalDataChanged();
     },
     [editingWord, activeBookId]
+  );
+
+  const handleToggleMasterWord = useCallback(
+    async (w: WordItem) => {
+      const now = Date.now();
+      const wasMastered = w.status === 'mastered';
+      const updated = wasMastered
+        ? unmarkWordMastered(w, now)
+        : markWordAsMastered(w, intervalsHours, now);
+
+      await db.words.put(updated);
+      notifyLocalDataChanged();
+      if (wasMastered) {
+        triggerHapticImpact('light');
+      } else {
+        triggerHapticNotification('success');
+      }
+
+      const undoRestore = async () => {
+        const latestOnDisk = await db.words.get(w.id);
+        const restored = restoreWordProgressFromSnapshot(
+          w,
+          latestOnDisk,
+          updated.updatedAt,
+          Date.now()
+        );
+        await db.words.put(restored);
+        notifyLocalDataChanged();
+        triggerHapticImpact('light');
+        toast(wasMastered ? `已恢复「${w.word}」为已掌握` : `已撤销「${w.word}」的标熟`);
+      };
+
+      if (wasMastered) {
+        toast(`已取消「${w.word}」的已掌握状态`, {
+          id: 'vocab-master-toggle-undo',
+          description: '该词已重新回到未学习队列',
+          duration: 4200,
+          action: {
+            label: '撤销',
+            onAction: () => {
+              void undoRestore();
+            },
+          },
+        });
+      } else {
+        toast.success(`已标熟「${w.word}」`, {
+          id: 'vocab-master-toggle-undo',
+          description: '已标记为已掌握，后续不再安排复习',
+          duration: 4200,
+          action: {
+            label: '撤销',
+            onAction: () => {
+              void undoRestore();
+            },
+          },
+        });
+      }
+    },
+    [intervalsHours]
   );
 
   const handleDelete = useCallback(async (w: WordItem) => {
@@ -663,6 +731,7 @@ export const VocabPage = memo(function VocabPage({
         maskLapsedMeaning={maskLapsedMeaning}
         revealedLapsedIds={revealedLapsedIds}
         onToggleRevealWord={handleToggleRevealWord}
+        onToggleMasterWord={handleToggleMasterWord}
         onEditWord={handleEditWord}
         onDeleteWord={handleDelete}
         onLoadMore={handleLoadMore}

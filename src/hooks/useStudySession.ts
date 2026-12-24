@@ -21,7 +21,9 @@ import {
   getMsUntilNextStudyDay,
   getStudyDayStart,
   insertBackIntoQueue,
+  isWordDirectlyMastered,
   isWordDueForStudy,
+  markWordAsMastered,
   reconcileActiveExtraQueue,
   restorePersistedExtraQueue,
   restoreWordProgressFromSnapshot,
@@ -41,12 +43,16 @@ export interface CardDragContext {
   velocityX: number;
 }
 
+export type StudyActionKind = 'rate' | 'master';
+
 export interface CardExitTransition {
   id: string;
   word: WordItem;
   completedCount: number;
   totalCount: number;
   rating: ReviewRating;
+  action?: StudyActionKind;
+  wasRevealed?: boolean;
   outcome: 'tuck' | 'toss';
   soloCard: boolean;
   nextDeckLength: number;
@@ -56,6 +62,12 @@ export interface CardExitTransition {
 export interface UndoPreview {
   word: string;
   rating: ReviewRating;
+  action: StudyActionKind;
+}
+
+export interface MasterWordResult {
+  word: string;
+  logId: string;
 }
 
 interface StudyUndoEntry {
@@ -64,7 +76,9 @@ interface StudyUndoEntry {
   log: ReviewLog;
   prevQueue: WordItem[];
   prevExtraMode: ExtraQueueMode | null;
+  prevRevealed: boolean;
   rating: ReviewRating;
+  action: StudyActionKind;
 }
 
 const EMPTY_WORDS: WordItem[] = [];
@@ -164,6 +178,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const queueRef = useRef<WordItem[]>([]);
   const wordsRef = useRef<WordItem[]>(EMPTY_WORDS);
   const undoStackRef = useRef<StudyUndoEntry[]>([]);
+  const revealedRef = useRef(false);
   const extraNewCountRef = useRef(0);
   const extraQueueModeRef = useRef<ExtraQueueMode | null>(null);
   const prevBookIdRef = useRef<string>(settings.activeBookId);
@@ -173,6 +188,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
 
   wordsRef.current = words;
   undoStackRef.current = undoStack;
+  revealedRef.current = revealed;
   extraNewCountRef.current = extraNewCount;
 
   const clearUndoHistory = useCallback(() => {
@@ -408,14 +424,14 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     }
   }, [initialized, queue, settings.activeBookId, studyDayStart]);
 
-  // 同步外部词库编辑与静默回填结果到当前队列
+  // 同步外部词库编辑、标熟斩词与静默回填结果到当前队列
   useEffect(() => {
     if (!initialized) return;
     const map = new Map(words.map((w) => [w.id, w]));
     setQueue((prev) => {
       const next = prev
         .map((item) => map.get(item.id))
-        .filter((w): w is WordItem => Boolean(w && !w.deleted));
+        .filter((w): w is WordItem => Boolean(w && !w.deleted && !isWordDirectlyMastered(w)));
       queueRef.current = next;
       if (next.length === 0) {
         extraQueueModeRef.current = null;
@@ -463,6 +479,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           id: `log-${now}-${Math.random().toString(36).slice(2, 7)}`,
           wordId: currentWord.id,
           rating,
+          action: 'rate',
           prevStage: currentWord.stage,
           nextStage: result.updatedWord.stage,
           reviewedAt: now,
@@ -529,7 +546,9 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           log,
           prevQueue,
           prevExtraMode,
+          prevRevealed: true,
           rating,
+          action: 'rate',
         };
         const nextUndoStack = [...undoStackRef.current.slice(-(MAX_UNDO_HISTORY - 1)), nextUndoEntry];
         undoStackRef.current = nextUndoStack;
@@ -543,16 +562,120 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     [currentWord, settings.intervalsHours, completedCount, totalSessionPlanned]
   );
 
-  const handleUndo = useCallback(async () => {
-    if (ratingInFlightRef.current) return;
+  const handleMasterWord = useCallback(async (): Promise<MasterWordResult | null> => {
+    if (!currentWord || ratingInFlightRef.current) return null;
+    ratingInFlightRef.current = true;
+    try {
+      const now = Date.now();
+      const prevQueue = queueRef.current;
+      const prevRevealed = revealedRef.current;
+      const completedBefore = completedCount;
+      const totalBefore = totalSessionPlanned;
+
+      const masteredWord = markWordAsMastered(
+        currentWord,
+        settings.intervalsHours,
+        now
+      );
+
+      setExitDirection(1);
+
+      const log: ReviewLog = {
+        id: `log-${now}-${Math.random().toString(36).slice(2, 7)}`,
+        wordId: currentWord.id,
+        rating: 4,
+        action: 'master',
+        prevStage: currentWord.stage,
+        nextStage: masteredWord.stage,
+        reviewedAt: now,
+        dateKey: getDateKey(now),
+      };
+
+      const nextQueue = prevQueue.filter((w) => w.id !== currentWord.id);
+      const isRoundComplete = nextQueue.length === 0;
+      triggerHapticNotification('success');
+      const prevExtraMode = extraQueueModeRef.current;
+
+      // 乐观先行推进牌堆与动画，保证 0ms 响应
+      queueRef.current = nextQueue;
+      if (nextQueue.length === 0) {
+        extraQueueModeRef.current = null;
+        setLastExitTransition(null);
+      } else {
+        setLastExitTransition({
+          id: `${currentWord.id}-${now}-${Math.random().toString(36).slice(2, 6)}`,
+          word: currentWord,
+          completedCount: completedBefore,
+          totalCount: totalBefore,
+          rating: 4,
+          action: 'master',
+          wasRevealed: prevRevealed,
+          outcome: 'toss',
+          soloCard: false,
+          nextDeckLength: nextQueue.length,
+        });
+      }
+      setLastUndoEventId(0);
+      setOptimisticLogDelta((prev) => ({
+        added: [...prev.added, log],
+        deletedIds: prev.deletedIds.filter((id) => id !== log.id),
+      }));
+      setQueue(nextQueue);
+      setRevealed(false);
+
+      try {
+        await db.transaction('rw', db.words, db.reviewLogs, async () => {
+          await db.words.put(masteredWord);
+          await db.reviewLogs.put(log);
+        });
+      } catch (err) {
+        queueRef.current = prevQueue;
+        extraQueueModeRef.current = prevExtraMode;
+        setOptimisticLogDelta((prev) => ({
+          ...prev,
+          added: prev.added.filter((l) => l.id !== log.id),
+        }));
+        setQueue(prevQueue);
+        setRevealed(prevRevealed);
+        throw err;
+      }
+
+      const nextUndoEntry: StudyUndoEntry = {
+        prevWord: currentWord,
+        ratedUpdatedAt: masteredWord.updatedAt,
+        log,
+        prevQueue,
+        prevExtraMode,
+        prevRevealed,
+        rating: 4,
+        action: 'master',
+      };
+      const nextUndoStack = [...undoStackRef.current.slice(-(MAX_UNDO_HISTORY - 1)), nextUndoEntry];
+      undoStackRef.current = nextUndoStack;
+      setUndoStack(nextUndoStack);
+
+      notifyLocalDataChanged({ immediate: isRoundComplete });
+      return { word: currentWord.word, logId: log.id };
+    } finally {
+      ratingInFlightRef.current = false;
+    }
+  }, [currentWord, settings.intervalsHours, completedCount, totalSessionPlanned]);
+
+  const handleUndo = useCallback(async (expectedLogId?: string): Promise<UndoPreview | null> => {
+    if (ratingInFlightRef.current) return null;
     const currentStack = undoStackRef.current;
-    if (currentStack.length === 0) return;
+    if (currentStack.length === 0) return null;
+
+    const entry = currentStack[currentStack.length - 1];
+    if (expectedLogId && entry.log.id !== expectedLogId) {
+      return null;
+    }
 
     ratingInFlightRef.current = true;
-    const entry = currentStack[currentStack.length - 1];
     const nextStack = currentStack.slice(0, -1);
     const prevQueueBeforeUndo = queueRef.current;
     const prevExtraModeBeforeUndo = extraQueueModeRef.current;
+    const prevRevealedBeforeUndo = revealedRef.current;
 
     try {
       const now = Date.now();
@@ -578,7 +701,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           ? restoredQueue
           : [restoredWord, ...restoredQueue.filter((w) => w.id !== restoredWord.id)];
 
-      // 乐观回滚队列、取消未结束的退出动画，并直接展开释义便于立即重新评分
+      // 乐观回滚队列、取消未结束的退出动画；普通评分展开释义便于改评，标熟则恢复标熟前的翻卡态
       queueRef.current = finalQueue;
       triggerHapticImpact('light');
       extraQueueModeRef.current = entry.prevExtraMode;
@@ -592,7 +715,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           : [...prev.deletedIds, entry.log.id],
       }));
       setQueue(finalQueue);
-      setRevealed(true);
+      setRevealed(entry.action === 'master' ? entry.prevRevealed : true);
       undoEventSeqRef.current += 1;
       setLastUndoEventId(undoEventSeqRef.current);
 
@@ -621,10 +744,16 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           deletedIds: prev.deletedIds.filter((id) => id !== entry.log.id),
         }));
         setQueue(prevQueueBeforeUndo);
+        setRevealed(prevRevealedBeforeUndo);
         throw err;
       }
 
       notifyLocalDataChanged();
+      return {
+        word: entry.prevWord.word,
+        rating: entry.rating,
+        action: entry.action,
+      };
     } finally {
       ratingInFlightRef.current = false;
     }
@@ -908,7 +1037,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const upcomingDeck = useMemo(() => queue.slice(0, 4), [queue]);
   const lastUndoAction: UndoPreview | null = useMemo(() => {
     const top = undoStack[undoStack.length - 1];
-    return top ? { word: top.prevWord.word, rating: top.rating } : null;
+    return top ? { word: top.prevWord.word, rating: top.rating, action: top.action } : null;
   }, [undoStack]);
 
   return useMemo(
@@ -934,6 +1063,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       upcomingReviewCount,
       handleReveal,
       handleRate,
+      handleMasterWord,
       handleUndo,
       consumeExitTransition,
       consumeUndoEvent,
@@ -970,6 +1100,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       upcomingReviewCount,
       handleReveal,
       handleRate,
+      handleMasterWord,
       handleUndo,
       consumeExitTransition,
       consumeUndoEvent,

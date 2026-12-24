@@ -18,11 +18,14 @@ import {
   getRetryProgress,
   getStudyDayStart,
   insertBackIntoQueue,
+  isWordDirectlyMastered,
   isWordDueForStudy,
+  markWordAsMastered,
   reconcileActiveExtraQueue,
   restorePersistedExtraQueue,
   restoreWordProgressFromSnapshot,
   scheduleNextReview,
+  unmarkWordMastered,
   willRatingRequeue,
 } from '../ebbinghaus';
 
@@ -645,5 +648,74 @@ describe('Ebbinghaus adaptive scheduler', () => {
     // 全部完成 -> 5 / 5 (100%)
     const done = computeSessionProgress(new Set(['w1', 'w2', 'w3', 'w4', 'w5']), []);
     expect(done).toEqual({ completedCount: 5, totalSessionPlanned: 5, progressPercent: 100 });
+  });
+
+  it('markWordAsMastered directly masters a word, excludes it from future queues, and supports exact undo & unmark', () => {
+    const before = makeWord({
+      id: 'w-easy',
+      word: 'apple',
+      stage: 2,
+      ease: 0.9,
+      stabilityHours: 48,
+      nextReviewAt: now - 1000,
+      lastReviewedAt: now - 24 * HOUR_MS,
+      reviewCount: 3,
+      lapseCount: 1,
+      inSessionRetry: true,
+      retryRemaining: 2,
+      retryTarget: 3,
+      status: 'learning',
+      updatedAt: now - 5000,
+    });
+
+    const mastered = markWordAsMastered(before, standard, now);
+    expect(mastered.status).toBe('mastered');
+    expect(mastered.stage).toBe(standard.length);
+    expect(mastered.nextReviewAt).toBe(0);
+    expect(mastered.inSessionRetry).toBe(false);
+    expect(mastered.retryRemaining).toBe(0);
+    expect(mastered.retryTarget).toBe(0);
+    expect(mastered.reviewCount).toBe(before.reviewCount + 1);
+    expect(mastered.lastReviewedAt).toBe(now);
+    expect(mastered.updatedAt).toBeGreaterThan(before.updatedAt);
+    expect(isWordDirectlyMastered(mastered)).toBe(true);
+
+    // 直接标熟的词不会再进入今日队列、到期判断、提前复习或专项加练恢复队列
+    expect(isWordDueForStudy(mastered, now + 365 * 24 * HOUR_MS)).toBe(false);
+    expect(estimateRetention(mastered, now + 365 * 24 * HOUR_MS)).toBe(99);
+    expect(
+      buildTodayQueue([mastered], { ...DEFAULT_SETTINGS, activeBookId: 'all' }, 0, 0, now).queue
+    ).toHaveLength(0);
+    expect(
+      buildAheadReviewQueue([mastered], { ...DEFAULT_SETTINGS, activeBookId: 'all' }, 10, now)
+    ).toHaveLength(0);
+    expect(
+      reconcileActiveExtraQueue(
+        [{ id: mastered.id, lastReviewedAt: mastered.lastReviewedAt }],
+        [mastered],
+        'all',
+        'lapsed',
+        now
+      )
+    ).toHaveLength(0);
+
+    // 撤销标熟应 100% 还原原进度快照且 updatedAt 胜过标熟写入
+    const undone = restoreWordProgressFromSnapshot(before, mastered, mastered.updatedAt, now + 100);
+    expect(undone.status).toBe('learning');
+    expect(undone.stage).toBe(2);
+    expect(undone.inSessionRetry).toBe(true);
+    expect(undone.retryRemaining).toBe(2);
+    expect(undone.nextReviewAt).toBe(before.nextReviewAt);
+    expect(undone.reviewCount).toBe(before.reviewCount);
+    expect(undone.updatedAt).toBeGreaterThan(mastered.updatedAt);
+    expect(isWordDirectlyMastered(undone)).toBe(false);
+
+    // 在词库管理中取消已掌握，应重新回到未学习状态
+    const unmarked = unmarkWordMastered(mastered, now + 500);
+    expect(unmarked.status).toBe('new');
+    expect(unmarked.stage).toBe(0);
+    expect(unmarked.nextReviewAt).toBe(0);
+    expect(unmarked.lastReviewedAt).toBeNull();
+    expect(unmarked.updatedAt).toBeGreaterThan(mastered.updatedAt);
   });
 });

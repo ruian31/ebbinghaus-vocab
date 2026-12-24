@@ -20,12 +20,15 @@ interface FlashcardDeckProps {
   accent: AccentType;
   shortcuts: ShortcutMap;
   hoveredRating: ReviewRating | null;
+  hoveredMaster?: boolean;
   lastExitTransition: CardExitTransition | null;
   lastUndoEventId?: number;
   onExitTransitionComplete?: (id: string) => void;
   onUndoAnimationComplete?: (eventId: number) => void;
   onReveal: () => void;
   onRate: (rating: ReviewRating, dragContext?: CardDragContext) => Promise<void>;
+  onMaster?: () => void;
+  onHoverMaster?: (hovering: boolean) => void;
   onDragPillVisibleChange?: (visible: boolean) => void;
   onSpeak: () => void;
   onToggleAccent: () => void;
@@ -294,7 +297,7 @@ function OutgoingCardLayer({
         word={item.word}
         completedCount={item.completedCount}
         totalCount={item.totalCount}
-        revealed={true}
+        revealed={item.wasRevealed ?? true}
         accent={accent}
         shortcuts={shortcuts}
         interactive={false}
@@ -339,12 +342,15 @@ export function FlashcardDeck({
   accent,
   shortcuts,
   hoveredRating,
+  hoveredMaster = false,
   lastExitTransition,
   lastUndoEventId = 0,
   onExitTransitionComplete,
   onUndoAnimationComplete,
   onReveal,
   onRate,
+  onMaster,
+  onHoverMaster,
   onDragPillVisibleChange,
   onSpeak,
   onToggleAccent,
@@ -869,6 +875,10 @@ export function FlashcardDeck({
           ? Math.min(1, 0.24 + gestureRef.current.progress * 0.76)
           : 1;
       }
+    } else if (hoveredMaster) {
+      frontBorderTone = 'success';
+      frontBorderEmphasis = 'hover';
+      frontBorderIntensity = 0.65;
     } else if (revealed && hoveredRating !== null) {
       frontBorderTone = RATING_TONE[hoveredRating];
       frontBorderEmphasis = 'hover';
@@ -972,6 +982,8 @@ export function FlashcardDeck({
                 onPointerUp={(e) => finishPointer(e, false)}
                 onPointerCancel={(e) => finishPointer(e, true)}
                 onReveal={onReveal}
+                onMaster={onMaster}
+                onHoverMaster={onHoverMaster}
                 onSpeak={onSpeak}
                 onToggleAccent={onToggleAccent}
                 onSelectMnemonicIndex={onSelectMnemonicIndex}

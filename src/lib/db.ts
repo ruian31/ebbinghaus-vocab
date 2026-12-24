@@ -363,14 +363,28 @@ export async function loadSettings(): Promise<UserSettings> {
   const rawAiConfig = normalizeAiConfig(saved.aiConfig);
   const unsealedApiKey = await unsealAiKeyFromStorage(rawAiConfig.apiKey);
 
+  const rawShortcuts = {
+    ...DEFAULT_SHORTCUTS,
+    ...(saved.shortcuts || {}),
+  };
+  // 存量用户若此前把 KeyM 自定义绑定给了其他动作，新增 master 时自动避让防冲突
+  if (!saved.shortcuts?.master) {
+    const usedByOthers = new Set(
+      Object.entries(rawShortcuts)
+        .filter(([k]) => k !== 'master')
+        .map(([, v]) => v)
+    );
+    if (usedByOthers.has(rawShortcuts.master)) {
+      const fallback = ['KeyK', 'KeyX', 'KeyD', 'KeyV'].find((c) => !usedByOthers.has(c)) ?? '';
+      rawShortcuts.master = fallback;
+    }
+  }
+
   const merged: UserSettings = {
     ...DEFAULT_SETTINGS,
     ...restSaved,
     dailyLimit: resolveDailyLimit(saved),
-    shortcuts: {
-      ...DEFAULT_SHORTCUTS,
-      ...(saved.shortcuts || {}),
-    },
+    shortcuts: rawShortcuts,
     aiConfig: {
       ...rawAiConfig,
       apiKey: unsealedApiKey,

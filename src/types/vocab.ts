@@ -70,12 +70,21 @@ export interface EncryptedAiConfigBlob {
   keySource: 'passphrase' | 'account' | 'gist' | 'custom';
 }
 
-export type ShortcutAction = 'reveal' | 'speak' | 'undo' | 'rate1' | 'rate2' | 'rate3' | 'rate4';
+export type ShortcutAction =
+  | 'reveal'
+  | 'speak'
+  | 'undo'
+  | 'master'
+  | 'rate1'
+  | 'rate2'
+  | 'rate3'
+  | 'rate4';
 
 export interface ShortcutMap {
   reveal: string;
   speak: string;
   undo: string;
+  master: string;
   rate1: string;
   rate2: string;
   rate3: string;
@@ -142,6 +151,8 @@ export interface ReviewLog {
   id: string;
   wordId: string;
   rating: ReviewRating;
+  /** 记录触发动作：普通评分 ('rate' 或缺省) / 一键标熟斩词 ('master') */
+  action?: 'rate' | 'master';
   prevStage: number;
   nextStage: number;
   reviewedAt: number;

@@ -24,6 +24,8 @@ const RATING_LABELS: Record<ReviewRating, string> = {
   4: '简单',
 };
 
+const MASTER_TOAST_ID = 'study-master-word-undo';
+
 const DailyProgressContext = createContext({ completed: 0, total: 0 });
 
 /**
@@ -89,6 +91,7 @@ export const StudyPage = memo(function StudyPage({
     upcomingReviewCount,
     handleReveal,
     handleRate,
+    handleMasterWord,
     handleUndo,
     consumeExitTransition,
     consumeUndoEvent,
@@ -104,10 +107,12 @@ export const StudyPage = memo(function StudyPage({
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
   const [hoveredRating, setHoveredRating] = useState<ReviewRating | null>(null);
+  const [hoveredMaster, setHoveredMaster] = useState(false);
   const [dragPillVisible, setDragPillVisible] = useState(false);
 
   useEffect(() => {
     setHoveredRating(null);
+    setHoveredMaster(false);
   }, [currentWord?.id, currentWord?.reviewCount, revealed]);
 
   const handleSpeak = () => {
@@ -134,15 +139,47 @@ export const StudyPage = memo(function StudyPage({
     await onUpdateSettings({ aiConfig: nextAiConfig });
   };
 
-  const handleUndoWithToast = async () => {
-    if (!canUndo) return;
-    const prev = lastUndoAction;
-    await handleUndo();
-    if (prev) {
-      toast(`已撤销「${prev.word}」的评分`, {
-        description: `原评分：${RATING_LABELS[prev.rating]}`,
-      });
+  const handleUndoWithToast = async (expectedLogId?: string) => {
+    if (!canUndo && !expectedLogId) return;
+    toast.dismiss(MASTER_TOAST_ID);
+    const undone = await handleUndo(expectedLogId);
+    if (undone) {
+      if (undone.action === 'master') {
+        toast(`已撤销「${undone.word}」的标熟`, {
+          description: '已恢复至标熟前的学习状态',
+        });
+      } else {
+        toast(`已撤销「${undone.word}」的评分`, {
+          description: `原评分：${RATING_LABELS[undone.rating]}`,
+        });
+      }
     }
+  };
+
+  const handleRateAndDismissMasterToast: typeof handleRate = async (rating, dragContext) => {
+    toast.dismiss(MASTER_TOAST_ID);
+    await handleRate(rating, dragContext);
+  };
+
+  const handleMasterWithToast = async () => {
+    if (!currentWord) return;
+    if (showBookHint) {
+      onDismissBookHint?.();
+    }
+    setHoveredMaster(false);
+    const result = await handleMasterWord();
+    if (!result) return;
+    toast.success(`已标熟「${result.word}」`, {
+      id: MASTER_TOAST_ID,
+      description: '已标记为已掌握，后续不再安排复习',
+      duration: 4200,
+      action: {
+        label: '撤销',
+        onAction: () => {
+          void handleUndoWithToast(result.logId);
+        },
+      },
+    });
   };
 
   const handleOpenBookSelectorWithHintDismiss = () => {
@@ -170,13 +207,18 @@ export const StudyPage = memo(function StudyPage({
     onUndo: () => {
       void handleUndoWithToast();
     },
-    onRate: handleRate,
+    onMaster: () => {
+      void handleMasterWithToast();
+    },
+    onRate: handleRateAndDismissMasterToast,
   });
 
   const undoKeyLabel = formatKeyCode((settings.shortcuts ?? DEFAULT_SHORTCUTS).undo);
   const undoTitle = lastUndoAction
-    ? `撤销上次评分：「${lastUndoAction.word}」（原评分：${RATING_LABELS[lastUndoAction.rating]}）· ${undoKeyLabel} / Ctrl+Z`
-    : `暂无可撤销的评分（${undoKeyLabel} / Ctrl+Z）`;
+    ? lastUndoAction.action === 'master'
+      ? `撤销上次标熟：「${lastUndoAction.word}」（恢复标熟前状态）· ${undoKeyLabel} / Ctrl+Z`
+      : `撤销上次评分：「${lastUndoAction.word}」（原评分：${RATING_LABELS[lastUndoAction.rating]}）· ${undoKeyLabel} / Ctrl+Z`
+    : `暂无可撤销的操作（${undoKeyLabel} / Ctrl+Z）`;
 
   const headerStageTitle = loading
     ? '正在加载...'
@@ -491,12 +533,17 @@ export const StudyPage = memo(function StudyPage({
                 accent={settings.accent}
                 shortcuts={settings.shortcuts}
                 hoveredRating={hoveredRating}
+                hoveredMaster={hoveredMaster}
                 lastExitTransition={lastExitTransition}
                 lastUndoEventId={lastUndoEventId}
                 onExitTransitionComplete={consumeExitTransition}
                 onUndoAnimationComplete={consumeUndoEvent}
                 onReveal={handleRevealWithHintDismiss}
-                onRate={handleRate}
+                onRate={handleRateAndDismissMasterToast}
+                onMaster={() => {
+                  void handleMasterWithToast();
+                }}
+                onHoverMaster={setHoveredMaster}
                 onDragPillVisibleChange={setDragPillVisible}
                 onSpeak={handleSpeak}
                 onToggleAccent={handleToggleAccent}
@@ -516,7 +563,7 @@ export const StudyPage = memo(function StudyPage({
                   mobileLayout={mobileLayout}
                   mobileSticky={false}
                   onReveal={handleRevealWithHintDismiss}
-                  onRate={handleRate}
+                  onRate={handleRateAndDismissMasterToast}
                   onHoverRating={setHoveredRating}
                 />
               )}
@@ -558,7 +605,7 @@ export const StudyPage = memo(function StudyPage({
               mobileLayout={mobileLayout}
               mobileSticky={true}
               onReveal={handleRevealWithHintDismiss}
-              onRate={handleRate}
+              onRate={handleRateAndDismissMasterToast}
               onHoverRating={setHoveredRating}
             />
           </div>

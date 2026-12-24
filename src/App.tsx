@@ -636,6 +636,7 @@ export function App() {
                 {activeTab === 'vocab' && (
                   <VocabPage
                     accent={settings.accent}
+                    intervalsHours={settings.intervalsHours}
                     activeBookId={settings.activeBookId}
                     activeBookName={dict.activeBook.name}
                     lapsedPreset={vocabLapsedPreset}

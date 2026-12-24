@@ -27,6 +27,8 @@ export interface DailyStudiedWordItem {
   lastReviewedAt: number;
   /** 当前是否仍在会话内短期巩固中（仅查看今天时为 true） */
   stillInRetry: boolean;
+  /** 当日是否通过一键「标熟 / 斩词」直接标记为已掌握 */
+  masteredToday: boolean;
 }
 
 export interface DailyReviewSummary {
@@ -106,12 +108,16 @@ export function buildDailyReviewSummary(
     let forgotCountToday = 0;
     let fuzzyCountToday = 0;
     let lowestRating: ReviewRating = 4;
+    let masteredToday = false;
 
     for (const l of wordLogs) {
       if (l.rating === 1) forgotCountToday++;
       else if (l.rating === 2) fuzzyCountToday++;
       if (l.rating < lowestRating) {
         lowestRating = l.rating;
+      }
+      if (l.action === 'master') {
+        masteredToday = true;
       }
     }
 
@@ -134,6 +140,7 @@ export function buildDailyReviewSummary(
       firstReviewedAt: first.reviewedAt,
       lastReviewedAt: last.reviewedAt,
       stillInRetry: isToday && Boolean(word.inSessionRetry),
+      masteredToday: masteredToday && word.status === 'mastered',
     });
   }
 
