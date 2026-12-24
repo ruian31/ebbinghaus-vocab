@@ -389,7 +389,8 @@ input[type="number"] {
   opacity: 0 !important;
 }
 
-.glass-dialog-anchored[data-ending-style] {
+.glass-dialog-anchored[data-ending-style],
+.glass-dialog-anchored[data-closed] {
   scale: var(--modal-exit-scale, 0.96) !important;
   translate: var(--modal-exit-x, 0px) var(--modal-exit-y, 0px) !important;
   opacity: 0 !important;
@@ -406,8 +407,15 @@ input[type="number"] {
   transition: opacity 85ms cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
-[data-glass-skip]:has(+ .glass-dialog-anchored[data-ending-style]) {
-  transition: opacity 190ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+/* Lock opacity: 0 on [data-closed] as well as [data-ending-style]: @ui-sdk strips
+   data-ending-style 2 frames after each element's own transition ends while waiting
+   for sibling exit animations, which otherwise flashes the full-screen backdrop back in. */
+[data-glass-skip][data-ending-style]:has(+ .glass-dialog-anchored),
+[data-glass-skip][data-closed]:has(+ .glass-dialog-anchored),
+[data-glass-skip]:has(+ .glass-dialog-anchored[data-ending-style]),
+[data-glass-skip]:has(+ .glass-dialog-anchored[data-closed]) {
+  opacity: 0 !important;
+  transition: opacity 220ms cubic-bezier(0.32, 0.72, 0, 1) !important;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -420,11 +428,13 @@ input[type="number"] {
 
 @media (prefers-reduced-motion: reduce) {
   .glass-dialog-anchored,
-  .glass-dialog-anchored[data-ending-style] {
+  .glass-dialog-anchored[data-ending-style],
+  .glass-dialog-anchored[data-closed] {
     transition: opacity 0.15s ease !important;
   }
   .glass-dialog-anchored[data-starting-style],
-  .glass-dialog-anchored[data-ending-style] {
+  .glass-dialog-anchored[data-ending-style],
+  .glass-dialog-anchored[data-closed] {
     scale: 1 !important;
     translate: 0 0 !important;
   }

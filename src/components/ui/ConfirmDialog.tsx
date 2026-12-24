@@ -1,4 +1,5 @@
-import { useRef, type CSSProperties } from 'react';
+import { useRef, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle } from 'lucide-react';
 import {
@@ -22,8 +23,10 @@ interface ConfirmDialogProps {
   open?: boolean;
   title: string;
   description: string;
+  cancelLabel?: string;
   confirmLabel?: string;
   danger?: boolean;
+  icon?: ReactNode;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -31,16 +34,35 @@ interface ConfirmDialogProps {
 function ClassicConfirmOverlay({
   title,
   description,
+  cancelLabel,
   confirmLabel,
   danger,
+  icon,
   onCancel,
   onConfirm,
-}: Required<Omit<ConfirmDialogProps, 'open'>>) {
+}: Omit<Required<Omit<ConfirmDialogProps, 'open' | 'icon'>>, never> & { icon?: ReactNode }) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useAnchoredModal({ dialogRef, fallbackY: 16 });
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  const resolvedIcon = danger ? (
+    <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/12 text-rose-500">
+      <AlertTriangle className="h-4.5 w-4.5" />
+    </span>
+  ) : icon ? (
+    <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] [&_svg]:h-4.5 [&_svg]:w-4.5">
+      {icon}
+    </span>
+  ) : null;
+
+  const overlay = (
+    <div
+      data-no-drag="true"
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerMove={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+    >
       <ModalBackdrop onClick={onCancel} />
       <div
         ref={dialogRef}
@@ -50,11 +72,7 @@ function ClassicConfirmOverlay({
         className="relative z-10 w-full max-w-sm rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-2xl will-change-transform"
       >
         <div className="flex items-start gap-3">
-          {danger && (
-            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/12 text-rose-500">
-              <AlertTriangle className="h-4.5 w-4.5" />
-            </span>
-          )}
+          {resolvedIcon}
           <div>
             <h4 className="text-[15.5px] font-semibold text-[var(--text-primary)]">{title}</h4>
             <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
@@ -70,7 +88,7 @@ function ClassicConfirmOverlay({
             onClick={onCancel}
             className="rounded-xl border border-[var(--border-strong)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
           >
-            取消
+            {cancelLabel}
           </motion.button>
           <motion.button
             type="button"
@@ -86,6 +104,11 @@ function ClassicConfirmOverlay({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(overlay, document.body);
+  }
+  return overlay;
 }
 
 /** Confirmation modal: GlassDialog in Liquid Glass mode, main's minimalist modal when disabled */
@@ -93,8 +116,10 @@ export function ConfirmDialog({
   open = true,
   title,
   description,
+  cancelLabel = '取消',
   confirmLabel = '确定',
   danger = false,
+  icon,
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -104,7 +129,7 @@ export function ConfirmDialog({
 
   if (open && !prevOpenRef.current) {
     glassOriginStyleRef.current = computeCenteredGlassDialogStyle(
-      { width: 320, height: danger ? 236 : 196 },
+      { width: 320, height: danger || icon ? 236 : 196 },
       getRecentModalOrigin()
     );
   }
@@ -119,8 +144,10 @@ export function ConfirmDialog({
           <ClassicConfirmOverlay
             title={title}
             description={description}
+            cancelLabel={cancelLabel}
             confirmLabel={confirmLabel}
             danger={danger}
+            icon={icon}
             onCancel={onCancel}
             onConfirm={onConfirm}
           />
@@ -130,41 +157,54 @@ export function ConfirmDialog({
   }
 
   return (
-    <GlassDialog
-      alert
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) onCancel();
-      }}
+    <div
+      className="contents"
+      data-no-drag="true"
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerMove={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
     >
-      <GlassDialogContent
-        className="glass-dialog-anchored"
-        style={glassOriginStyleRef.current}
-        onTransitionEnd={(e) => {
-          if (e.target === e.currentTarget && e.propertyName === 'translate' && open) {
-            refreshNestedGlass(e.currentTarget);
-          }
+      <GlassDialog
+        alert
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) onCancel();
         }}
       >
-        {danger && (
-          <GlassDialogIcon className="text-rose-500">
-            <AlertTriangle />
-          </GlassDialogIcon>
-        )}
-        <GlassDialogTitle>{title}</GlassDialogTitle>
-        <GlassDialogDescription>{description}</GlassDialogDescription>
-        <GlassDialogFooter>
-          <GlassDialogClose variant="quiet" onClick={onCancel}>
-            取消
-          </GlassDialogClose>
-          <GlassDialogClose
-            variant={danger ? 'destructive' : 'solid'}
-            onClick={onConfirm}
-          >
-            {confirmLabel}
-          </GlassDialogClose>
-        </GlassDialogFooter>
-      </GlassDialogContent>
-    </GlassDialog>
+        <GlassDialogContent
+          className="glass-dialog-anchored"
+          style={glassOriginStyleRef.current}
+          onTransitionEnd={(e) => {
+            if (e.target === e.currentTarget && e.propertyName === 'translate' && open) {
+              refreshNestedGlass(e.currentTarget);
+            }
+          }}
+        >
+          {danger ? (
+            <GlassDialogIcon className="text-rose-500">
+              <AlertTriangle />
+            </GlassDialogIcon>
+          ) : icon ? (
+            <GlassDialogIcon className="text-[var(--accent)]">
+              {icon}
+            </GlassDialogIcon>
+          ) : null}
+          <GlassDialogTitle>{title}</GlassDialogTitle>
+          <GlassDialogDescription>{description}</GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose variant="quiet" onClick={onCancel}>
+              {cancelLabel}
+            </GlassDialogClose>
+            <GlassDialogClose
+              variant={danger ? 'destructive' : 'solid'}
+              onClick={onConfirm}
+            >
+              {confirmLabel}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+    </div>
   );
 }
