@@ -389,7 +389,6 @@ export const VocabPage = memo(function VocabPage({
 
       if (wasMastered) {
         toast(`已取消「${w.word}」的已掌握状态`, {
-          id: 'vocab-master-toggle-undo',
           description: '该词已重新回到未学习队列',
           duration: 4200,
           action: {
@@ -401,7 +400,6 @@ export const VocabPage = memo(function VocabPage({
         });
       } else {
         toast.success(`已标熟「${w.word}」`, {
-          id: 'vocab-master-toggle-undo',
           description: '已标记为已掌握，后续不再安排复习',
           duration: 4200,
           action: {

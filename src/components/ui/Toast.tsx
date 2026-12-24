@@ -1,4 +1,11 @@
-import type { CSSProperties, ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import {
   Toast,
   ToastAction,
@@ -6,8 +13,10 @@ import {
   ToastDescription,
   ToastRegion,
   ToastTitle,
+  toast,
   type ToastData,
 } from '@ui-sdk/react/toast';
+import { triggerHapticImpact } from '@/lib/native';
 
 export { createToaster, toast } from '@ui-sdk/react/toast';
 export type { ToastData as AppToastData } from '@ui-sdk/react/toast';
@@ -143,6 +152,101 @@ function PillTypeIcon({ type }: { type: ToastData<ReactNode>['type'] }) {
  * frosted-glass materiality, specular top highlight, and subtle semantic tint glow.
  */
 export function AppToaster({ isMobile = false, maxVisible = 3 }: AppToasterProps) {
+  const regionRef = useRef<HTMLElement | null>(null);
+  const pullCleanupRef = useRef<(() => void) | null>(null);
+  const [toastCount, setToastCount] = useState(() => toast.toasts().length);
+  const [touchExpanded, setTouchExpanded] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      const count = toast.toasts().length;
+      setToastCount(count);
+      if (count <= 1) {
+        setTouchExpanded(false);
+      }
+    };
+    sync();
+    return toast.subscribe(sync);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      pullCleanupRef.current?.();
+      pullCleanupRef.current = null;
+    };
+  }, []);
+
+  // 点击页面空白处时收起展开的卡片堆叠，并释放焦点以恢复自动消失倒计时
+  useEffect(() => {
+    if (toastCount === 0) return;
+
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const region = regionRef.current;
+      if (!region) return;
+      if (event.target instanceof Node && region.contains(event.target)) {
+        return;
+      }
+      setTouchExpanded(false);
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && region.contains(active)) {
+        active.blur();
+      }
+    };
+
+    document.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+    };
+  }, [toastCount]);
+
+  // 在堆叠态向下轻滑即可展开查看刚堆叠的 toast 卡片
+  const handleRegionPointerDownCapture = (event: ReactPointerEvent<HTMLElement>) => {
+    if (toastCount <= 1 || touchExpanded) return;
+
+    pullCleanupRef.current?.();
+    const pointerId = event.pointerId;
+    const startX = event.clientX;
+    const startY = event.clientY;
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onEnd, true);
+      window.removeEventListener('pointercancel', onEnd, true);
+      if (pullCleanupRef.current === cleanup) {
+        pullCleanupRef.current = null;
+      }
+    };
+
+    const onMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
+
+      if (dy <= -20) {
+        cleanup();
+        return;
+      }
+
+      if (dy >= 22 && dy > Math.abs(dx) * 1.2) {
+        cleanup();
+        setTouchExpanded(true);
+        triggerHapticImpact('light');
+        const frontToast = regionRef.current?.querySelector<HTMLElement>('[data-front]');
+        frontToast?.focus({ preventScroll: true });
+      }
+    };
+
+    const onEnd = (endEvent: PointerEvent) => {
+      if (endEvent.pointerId !== pointerId) return;
+      cleanup();
+    };
+
+    pullCleanupRef.current = cleanup;
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onEnd, true);
+    window.addEventListener('pointercancel', onEnd, true);
+  };
+
   const regionStyle = {
     top: isMobile
       ? 'calc(env(safe-area-inset-top, 0px) + 56px)'
@@ -151,33 +255,41 @@ export function AppToaster({ isMobile = false, maxVisible = 3 }: AppToasterProps
 
   return (
     <ToastRegion
+      ref={regionRef}
       side="top"
       align="center"
       maxVisible={maxVisible}
+      expanded={touchExpanded || undefined}
+      onPointerDownCapture={handleRegionPointerDownCapture}
       aria-label="通知提示"
       style={regionStyle}
-      className="pointer-events-none w-[calc(100vw-2rem)] max-w-[26rem] select-none outline-none [&>[data-slot=toast-list]]:pointer-events-none [&>[data-slot=toast-list]]:relative [&>[data-slot=toast-list]]:w-full"
+      className="pointer-events-none w-[calc(100vw-1.5rem)] max-w-[30rem] select-none outline-none [&>[data-slot=toast-list]]:pointer-events-none [&>[data-slot=toast-list]]:relative [&>[data-slot=toast-list]]:w-full"
     >
       {(item) => {
         const hasDescription = item.description != null && item.description !== '';
         const hasAction = Boolean(item.action);
         const hasCancel = Boolean(item.cancel);
+        const hasTrailingControl = hasAction || hasCancel;
 
         return (
           <Toast
             data-has-desc={hasDescription ? '' : undefined}
-            className={`app-toast-pill pointer-events-auto cursor-grab active:cursor-grabbing outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+            className={`app-toast-pill pointer-events-auto cursor-grab active:cursor-grabbing outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] rounded-[20px] ${
               hasDescription
-                ? 'rounded-[22px] py-2 pl-2.5 pr-4'
-                : 'rounded-full py-[7px] pl-2 pr-3.5'
+                ? hasTrailingControl
+                  ? 'py-2 pl-2.5 pr-2.5'
+                  : 'py-2 pl-2.5 pr-4'
+                : hasTrailingControl
+                  ? 'py-[7px] pl-2 pr-2'
+                  : 'py-[7px] pl-2 pr-3.5'
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <PillTypeIcon type={item.type} />
               <div className="flex min-w-0 flex-1 flex-col">
-                <ToastTitle className="text-[13px] font-semibold leading-snug tracking-[-0.006em] text-[var(--text-primary)] break-words" />
+                <ToastTitle className="text-[13px] font-semibold leading-snug tracking-[-0.006em] text-[var(--text-primary)] break-words line-clamp-2" />
                 {hasDescription && (
-                  <ToastDescription className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)] break-words" />
+                  <ToastDescription className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)] break-words line-clamp-2" />
                 )}
               </div>
               {hasAction && (

@@ -192,17 +192,19 @@ input[type="number"] {
 .app-toast-pill {
   position: absolute;
   top: 0;
-  left: 50%;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
   width: fit-content;
   max-width: 100%;
   transform-origin: center top;
   z-index: calc(100 - var(--toast-index, 0));
 
-  /* Collapsed stack peeks 8px below per layer; expanded fans out cleanly */
-  --pill-y: calc(var(--toast-index, 0) * 8px);
-  translate: calc(-50% + var(--toast-swipe-x, 0px)) calc(var(--pill-y) + var(--toast-swipe-y, 0px));
+  /* Collapsed stack peeks 10px below front card per layer; expanded fans out cleanly */
+  --pill-y: calc(max(0px, var(--toast-front-height, 0px) - var(--toast-height, 0px)) + var(--toast-index, 0) * 10px);
+  translate: var(--toast-swipe-x, 0px) calc(var(--pill-y) + var(--toast-swipe-y, 0px));
   scale: calc(1 - var(--toast-index, 0) * 0.045);
-  opacity: calc(1 - var(--toast-index, 0) * 0.28);
+  opacity: calc(1 - var(--toast-index, 0) * 0.18);
 
   /* Light frosted glass surface + top specular highlight + subtle outer hairline */
   background-color: rgba(255, 255, 255, 0.78);
@@ -283,9 +285,9 @@ input[type="number"] {
     0 2px 8px -2px rgba(0, 0, 0, 0.34);
 }
 
-/* Expanded stack on hover / keyboard focus */
+/* Expanded stack on hover / keyboard focus / pull-down gesture */
 .app-toast-pill[data-expanded] {
-  --pill-y: calc(var(--toast-offset, 0px) + var(--toast-index, 0) * 8px);
+  --pill-y: calc(var(--toast-offset, 0px) + var(--toast-index, 0) * 10px);
   scale: 1;
   opacity: 1;
 }
@@ -301,7 +303,7 @@ input[type="number"] {
 .app-toast-pill[data-starting-style] {
   opacity: 0;
   scale: 0.92;
-  translate: -50% -14px;
+  translate: 0 -14px;
   filter: blur(4px);
   transition: none;
 }
@@ -310,7 +312,7 @@ input[type="number"] {
 .app-toast-pill[data-ending-style] {
   opacity: 0;
   scale: 0.95;
-  translate: calc(-50% + var(--toast-swipe-x, 0px)) calc(var(--pill-y) - 10px + var(--toast-swipe-y, 0px));
+  translate: var(--toast-swipe-x, 0px) calc(var(--pill-y) - 10px + var(--toast-swipe-y, 0px));
   filter: blur(4px);
   pointer-events: none;
   transition:
@@ -320,7 +322,7 @@ input[type="number"] {
     filter 180ms ease-out;
 }
 .app-toast-pill[data-ending-style][data-swipe-direction='up'] {
-  translate: -50% calc(var(--pill-y) - 135%);
+  translate: 0 calc(var(--pill-y) - 135%);
   filter: blur(2px);
 }
 .app-toast-pill[data-swiping] {
@@ -351,7 +353,7 @@ input[type="number"] {
     filter: none !important;
   }
   .app-toast-pill[data-starting-style] {
-    translate: -50% var(--pill-y);
+    translate: 0 var(--pill-y);
     scale: 1;
     filter: none;
   }

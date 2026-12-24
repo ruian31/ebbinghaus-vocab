@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, ChevronDown, ListChecks, Undo2 } from 'lucide-react';
 import { GlassButton, GlassCounter } from '@/components/liquid-glass';
@@ -23,8 +23,6 @@ const RATING_LABELS: Record<ReviewRating, string> = {
   3: '记得',
   4: '简单',
 };
-
-const MASTER_TOAST_ID = 'study-master-word-undo';
 
 const DailyProgressContext = createContext({ completed: 0, total: 0 });
 
@@ -139,11 +137,22 @@ export const StudyPage = memo(function StudyPage({
     await onUpdateSettings({ aiConfig: nextAiConfig });
   };
 
+  const masterToastIdsByLogRef = useRef<Map<string, string>>(new Map());
+
+  const dismissMasterToastByLogId = (logId?: string) => {
+    if (!logId) return;
+    const toastId = masterToastIdsByLogRef.current.get(logId);
+    if (toastId) {
+      masterToastIdsByLogRef.current.delete(logId);
+      toast.dismiss(toastId);
+    }
+  };
+
   const handleUndoWithToast = async (expectedLogId?: string) => {
     if (!canUndo && !expectedLogId) return;
-    toast.dismiss(MASTER_TOAST_ID);
     const undone = await handleUndo(expectedLogId);
     if (undone) {
+      dismissMasterToastByLogId(undone.logId);
       if (undone.action === 'master') {
         toast(`已撤销「${undone.word}」的标熟`, {
           description: '已恢复至标熟前的学习状态',
@@ -156,11 +165,6 @@ export const StudyPage = memo(function StudyPage({
     }
   };
 
-  const handleRateAndDismissMasterToast: typeof handleRate = async (rating, dragContext) => {
-    toast.dismiss(MASTER_TOAST_ID);
-    await handleRate(rating, dragContext);
-  };
-
   const handleMasterWithToast = async () => {
     if (!currentWord) return;
     if (showBookHint) {
@@ -169,10 +173,12 @@ export const StudyPage = memo(function StudyPage({
     setHoveredMaster(false);
     const result = await handleMasterWord();
     if (!result) return;
-    toast.success(`已标熟「${result.word}」`, {
-      id: MASTER_TOAST_ID,
+    const toastId = toast.success(`已标熟「${result.word}」`, {
       description: '已标记为已掌握，后续不再安排复习',
       duration: 4200,
+      onDismiss: () => {
+        masterToastIdsByLogRef.current.delete(result.logId);
+      },
       action: {
         label: '撤销',
         onAction: () => {
@@ -180,6 +186,7 @@ export const StudyPage = memo(function StudyPage({
         },
       },
     });
+    masterToastIdsByLogRef.current.set(result.logId, toastId);
   };
 
   const handleOpenBookSelectorWithHintDismiss = () => {
@@ -210,7 +217,7 @@ export const StudyPage = memo(function StudyPage({
     onMaster: () => {
       void handleMasterWithToast();
     },
-    onRate: handleRateAndDismissMasterToast,
+    onRate: handleRate,
   });
 
   const undoKeyLabel = formatKeyCode((settings.shortcuts ?? DEFAULT_SHORTCUTS).undo);
@@ -539,7 +546,7 @@ export const StudyPage = memo(function StudyPage({
                 onExitTransitionComplete={consumeExitTransition}
                 onUndoAnimationComplete={consumeUndoEvent}
                 onReveal={handleRevealWithHintDismiss}
-                onRate={handleRateAndDismissMasterToast}
+                onRate={handleRate}
                 onMaster={() => {
                   void handleMasterWithToast();
                 }}
@@ -563,7 +570,7 @@ export const StudyPage = memo(function StudyPage({
                   mobileLayout={mobileLayout}
                   mobileSticky={false}
                   onReveal={handleRevealWithHintDismiss}
-                  onRate={handleRateAndDismissMasterToast}
+                  onRate={handleRate}
                   onHoverRating={setHoveredRating}
                 />
               )}
@@ -605,7 +612,7 @@ export const StudyPage = memo(function StudyPage({
               mobileLayout={mobileLayout}
               mobileSticky={true}
               onReveal={handleRevealWithHintDismiss}
-              onRate={handleRateAndDismissMasterToast}
+              onRate={handleRate}
               onHoverRating={setHoveredRating}
             />
           </div>

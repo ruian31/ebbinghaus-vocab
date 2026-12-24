@@ -63,6 +63,7 @@ export interface UndoPreview {
   word: string;
   rating: ReviewRating;
   action: StudyActionKind;
+  logId?: string;
 }
 
 export interface MasterWordResult {
@@ -666,13 +667,21 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     const currentStack = undoStackRef.current;
     if (currentStack.length === 0) return null;
 
-    const entry = currentStack[currentStack.length - 1];
-    if (expectedLogId && entry.log.id !== expectedLogId) {
+    const targetIndex = expectedLogId
+      ? currentStack.findIndex((item) => item.log.id === expectedLogId)
+      : currentStack.length - 1;
+    if (targetIndex < 0) {
       return null;
     }
 
+    const entry = currentStack[targetIndex];
+    const isTopEntry = targetIndex === currentStack.length - 1;
+
     ratingInFlightRef.current = true;
-    const nextStack = currentStack.slice(0, -1);
+    const rawNextStack = [
+      ...currentStack.slice(0, targetIndex),
+      ...currentStack.slice(targetIndex + 1),
+    ];
     const prevQueueBeforeUndo = queueRef.current;
     const prevExtraModeBeforeUndo = extraQueueModeRef.current;
     const prevRevealedBeforeUndo = revealedRef.current;
@@ -688,23 +697,43 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         now
       );
 
-      const restoredQueue = entry.prevQueue
-        .map((item) => {
-          if (item.id === restoredWord.id) return restoredWord;
-          return latestMap.get(item.id) ?? item;
-        })
-        .filter((w) => !w.deleted);
+      let finalQueue: WordItem[];
+      if (isTopEntry) {
+        const restoredQueue = entry.prevQueue
+          .map((item) => {
+            if (item.id === restoredWord.id) return restoredWord;
+            return latestMap.get(item.id) ?? item;
+          })
+          .filter((w) => !w.deleted);
 
-      // 确保撤销回来的单词一定位于队首
-      const finalQueue =
-        restoredQueue[0]?.id === restoredWord.id
-          ? restoredQueue
-          : [restoredWord, ...restoredQueue.filter((w) => w.id !== restoredWord.id)];
+        // 确保撤销回来的单词一定位于队首
+        finalQueue =
+          restoredQueue[0]?.id === restoredWord.id
+            ? restoredQueue
+            : [restoredWord, ...restoredQueue.filter((w) => w.id !== restoredWord.id)];
+      } else {
+        // 撤销非栈顶历史标熟/评分记录时，保留当前队列（避免把后续已标熟的词放回），仅将该词插回队首
+        finalQueue = [
+          restoredWord,
+          ...prevQueueBeforeUndo.filter((w) => w.id !== restoredWord.id && !w.deleted),
+        ];
+      }
+
+      // 若撤销的是非栈顶记录，同步把它补入更晚撤销快照的 prevQueue，防止后续继续撤销栈顶时丢失该词
+      const nextStack = isTopEntry
+        ? rawNextStack
+        : rawNextStack.map((item, idx) =>
+            idx >= targetIndex && !item.prevQueue.some((w) => w.id === restoredWord.id)
+              ? { ...item, prevQueue: [restoredWord, ...item.prevQueue] }
+              : item
+          );
 
       // 乐观回滚队列、取消未结束的退出动画；普通评分展开释义便于改评，标熟则恢复标熟前的翻卡态
       queueRef.current = finalQueue;
       triggerHapticImpact('light');
-      extraQueueModeRef.current = entry.prevExtraMode;
+      if (isTopEntry) {
+        extraQueueModeRef.current = entry.prevExtraMode;
+      }
       undoStackRef.current = nextStack;
       setUndoStack(nextStack);
       setLastExitTransition(null);
@@ -753,6 +782,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         word: entry.prevWord.word,
         rating: entry.rating,
         action: entry.action,
+        logId: entry.log.id,
       };
     } finally {
       ratingInFlightRef.current = false;
