@@ -2,10 +2,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { getGlassEngine, warmGlassEngine } from '@/components/liquid-glass/engine';
 import {
-  db,
   enableDemoModeData,
   ensureInitialized,
-  exitDemoModeToCleanSeed,
   markOnboardingCompleted,
 } from './lib/db';
 import { hasDemoQueryParam, stripDemoQueryParam } from './lib/demoMode';
@@ -522,32 +520,6 @@ export function App() {
     toast.success('已载入视频演示数据（云同步已暂停）');
   }, [reloadSettings, session.refreshQueue]);
 
-  const handleRequestLoadDemoData = useCallback(async () => {
-    if (demoModeActive) {
-      await applyDemoDataNow();
-      return;
-    }
-    const existingLogs = await db.reviewLogs.count();
-    if (existingLogs > 0) {
-      setShowDemoConfirm(true);
-      return;
-    }
-    await applyDemoDataNow();
-  }, [demoModeActive, applyDemoDataNow]);
-
-  const handleExitDemoMode = useCallback(async () => {
-    await exitDemoModeToCleanSeed();
-    setDemoModeActive(false);
-    await reloadSettings();
-    session.refreshQueue({ force: true });
-    toast.success('已退出演示模式并还原为干净初始词库');
-  }, [reloadSettings, session.refreshQueue]);
-
-  const handleReplayOnboarding = useCallback(() => {
-    setShowOnboarding(true);
-    navigateToTab('study');
-  }, [navigateToTab]);
-
   const handleRefreshQueueAfterReset = useCallback(() => {
     setDemoModeActive(false);
     session.refreshQueue({ force: true });
@@ -555,7 +527,7 @@ export function App() {
 
   const handleTriggerSyncGuarded = useCallback(async (): Promise<boolean> => {
     if (demoModeActive) {
-      toast.info('当前处于演示模式，已暂停云端同步；可在开发者配置中还原后再同步');
+      toast.info('当前处于演示模式，已暂停云端同步');
       return false;
     }
     return sync.triggerSync();
@@ -695,13 +667,9 @@ export function App() {
                     syncStatus={sync.status}
                     syncError={sync.errorMessage}
                     pendingLiquidGlass={glassTransition ? glassTransition.target : null}
-                    demoModeActive={demoModeActive}
                     onUpdateSettings={handleUpdateSettings}
                     onTriggerSync={handleTriggerSyncGuarded}
                     onRefreshQueue={handleRefreshQueueAfterReset}
-                    onRequestLoadDemoData={handleRequestLoadDemoData}
-                    onExitDemoMode={handleExitDemoMode}
-                    onReplayOnboarding={handleReplayOnboarding}
                   />
                 )}
               </TabReadyFrame>

@@ -1,12 +1,93 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export const USERNAME_EMAIL_DOMAIN = 'user.ebbinghaus.app';
+export const SUPABASE_DASHBOARD_URL = 'https://supabase.com/dashboard/projects';
+export const GITHUB_GIST_TOKEN_URL =
+  'https://github.com/settings/tokens/new?scopes=gist&description=Ebbinghaus+Vocab+Sync';
+
+export interface SupabaseDashboardLinks {
+  consoleUrl: string;
+  apiSettingsUrl: string;
+  sqlEditorUrl: string;
+  isProjectScoped: boolean;
+}
 
 let cachedKey = '';
 let cachedClient: SupabaseClient | null = null;
 
 function normalizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
+}
+
+/**
+ * 提取展示用服务器域名（如 my-vocab.supabase.co），非法地址时安全回退
+ */
+export function getSupabaseHost(url: string): string {
+  const trimmed = normalizeBaseUrl(url);
+  if (!trimmed) return '';
+  try {
+    return new URL(trimmed).host || trimmed;
+  } catch {
+    return trimmed.replace(/^https?:\/\//i, '');
+  }
+}
+
+/**
+ * 从官方托管的 Supabase 项目地址（https://<ref>.supabase.co）中提取项目 ref
+ */
+export function extractSupabaseProjectRef(url: string): string | null {
+  const trimmed = normalizeBaseUrl(url);
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const match = parsed.hostname.toLowerCase().match(/^([a-z0-9-]+)\.supabase\.co$/);
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 生成 Supabase 控制台直达链接：若已填写标准项目 URL，则直接定位到该项目的 API 设置页与 SQL Editor
+ */
+export function getSupabaseDashboardLinks(url: string): SupabaseDashboardLinks {
+  const ref = extractSupabaseProjectRef(url);
+  if (ref) {
+    return {
+      consoleUrl: `https://supabase.com/dashboard/project/${ref}`,
+      apiSettingsUrl: `https://supabase.com/dashboard/project/${ref}/settings/api`,
+      sqlEditorUrl: `https://supabase.com/dashboard/project/${ref}/sql/new`,
+      isProjectScoped: true,
+    };
+  }
+  return {
+    consoleUrl: SUPABASE_DASHBOARD_URL,
+    apiSettingsUrl: SUPABASE_DASHBOARD_URL,
+    sqlEditorUrl: SUPABASE_DASHBOARD_URL,
+    isProjectScoped: false,
+  };
+}
+
+/**
+ * 判断当前是否连接到非官方默认（即用户自建/自定义）的 Supabase 服务器
+ */
+export function isCustomSupabaseConfig(
+  url: string,
+  apiKey: string,
+  defaultUrl: string,
+  defaultKey: string,
+  hasEnvDefault: boolean
+): boolean {
+  const cleanUrl = normalizeBaseUrl(url);
+  const cleanKey = apiKey.trim();
+  if (!cleanUrl && !cleanKey) return false;
+  if (!hasEnvDefault) {
+    return Boolean(cleanUrl && cleanKey);
+  }
+  return (
+    cleanUrl !== normalizeBaseUrl(defaultUrl) ||
+    cleanKey !== defaultKey.trim()
+  );
 }
 
 /**

@@ -10,7 +10,7 @@
 - `src/lib/supabaseClient.ts`：SupabaseClient 单例缓存、纯用户名与内部邮箱互转
 - `src/hooks/useSync.ts`：自动防抖同步、切后台/完成会话同步、词书状态对齐
 - `src/hooks/useSupabaseAuth.ts`：用户名+密码登录/注册/退出状态管理
-- `src/components/settings/`：`AccountAuthPanel.tsx`、`SyncSettingsCard.tsx`、`PassphraseSyncModal.tsx`、`DeveloperSyncCard.tsx`
+- `src/components/settings/`：`AccountAuthPanel.tsx`、`SyncSettingsCard.tsx`、`SyncServiceModal.tsx`、`PassphraseSyncModal.tsx`
 - `src/lib/__tests__/`：`sync.test.ts`、`supabaseClient.test.ts`
 - `.env.example`：线上构建环境变量模板
 

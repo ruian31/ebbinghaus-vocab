@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Cloud, Code2, Download, HardDrive, Keyboard, Palette, RotateCcw, Sliders, Sparkles, Upload } from 'lucide-react';
+import { Cloud, Code2, Download, HardDrive, Keyboard, Palette, RotateCcw, Sliders, Sparkles, Upload, X } from 'lucide-react';
 import { GlassButton, GlassSlideToConfirm, GlassTabs } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
 import type { SettingsSection, SyncPayload, UserSettings } from '../types/vocab';
@@ -9,11 +9,11 @@ import type { SyncStatus } from '../hooks/useSync';
 import type { SupabaseAuthState } from '../hooks/useSupabaseAuth';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { db, replaceAllData, resetLearningProgress } from '../lib/db';
+import { DEFAULT_SETTINGS, HAS_ENV_SUPABASE } from '../lib/ebbinghaus';
 import { mergeSyncData } from '../lib/sync';
 import { SPRING_SNAPPY } from '../lib/motion';
 import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
 import { SyncSettingsCard } from '../components/settings/SyncSettingsCard';
-import { DeveloperSyncCard } from '../components/settings/DeveloperSyncCard';
 import { PlanSettingsCard } from '../components/settings/PlanSettingsCard';
 import { AppearanceSettingsCard } from '../components/settings/AppearanceSettingsCard';
 import { AppExperienceCard } from '../components/settings/AppExperienceCard';
@@ -32,13 +32,9 @@ interface SettingsPageProps {
   syncStatus: SyncStatus;
   syncError: string | null;
   pendingLiquidGlass?: boolean | null;
-  demoModeActive: boolean;
   onUpdateSettings: (partial: Partial<UserSettings>) => Promise<UserSettings>;
   onTriggerSync: () => Promise<boolean>;
   onRefreshQueue: () => void;
-  onRequestLoadDemoData: () => Promise<void>;
-  onExitDemoMode: () => Promise<void>;
-  onReplayOnboarding: () => void;
 }
 
 const ALL_SECTION_TABS: Array<{
@@ -63,13 +59,9 @@ export function SettingsPage({
   syncStatus,
   syncError,
   pendingLiquidGlass,
-  demoModeActive,
   onUpdateSettings,
   onTriggerSync,
   onRefreshQueue,
-  onRequestLoadDemoData,
-  onExitDemoMode,
-  onReplayOnboarding,
 }: SettingsPageProps) {
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
@@ -300,6 +292,7 @@ export function SettingsPage({
               errorMessage={syncError}
               onUpdate={onUpdateSettings}
               onTriggerSync={onTriggerSync}
+              onNotice={flashNotice}
             />
 
             <section
@@ -423,41 +416,82 @@ export function SettingsPage({
               )}
             </section>
 
-            {/* Developer Mode Separation */}
-            {settings.developerMode ? (
-              <DeveloperSyncCard
-                settings={settings}
-                demoModeActive={demoModeActive}
-                onUpdate={onUpdateSettings}
-                onLoadDemoData={onRequestLoadDemoData}
-                onExitDemoMode={onExitDemoMode}
-                onReplayOnboarding={onReplayOnboarding}
-                onNotice={flashNotice}
-              />
-            ) : (
-              <div className="flex justify-end pt-1">
-                {glass ? (
+            {/* Developer Mode Toggle */}
+            <div className="flex justify-end pt-1">
+              {settings.developerMode ? (
+                glass ? (
                   <GlassButton
                     size="sm"
                     material="clear"
-                    icon={<Code2 />}
+                    icon={<X />}
                     iconPosition="start"
-                    onClick={() => setShowDevConfirm(true)}
+                    onClick={async () => {
+                      const needsAutoRestore =
+                        HAS_ENV_SUPABASE &&
+                        settings.syncProvider === 'supabase' &&
+                        (!settings.supabaseUrl.trim() || !settings.supabaseAnonKey.trim());
+                      await onUpdateSettings(
+                        needsAutoRestore
+                          ? {
+                              developerMode: false,
+                              supabaseUrl: DEFAULT_SETTINGS.supabaseUrl,
+                              supabaseAnonKey: DEFAULT_SETTINGS.supabaseAnonKey,
+                              supabaseAuthMode: 'account',
+                            }
+                          : { developerMode: false }
+                      );
+                      flashNotice('已关闭开发者模式');
+                    }}
                   >
-                    开发者模式
+                    关闭开发者模式
                   </GlassButton>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setShowDevConfirm(true)}
+                    onClick={async () => {
+                      const needsAutoRestore =
+                        HAS_ENV_SUPABASE &&
+                        settings.syncProvider === 'supabase' &&
+                        (!settings.supabaseUrl.trim() || !settings.supabaseAnonKey.trim());
+                      await onUpdateSettings(
+                        needsAutoRestore
+                          ? {
+                              developerMode: false,
+                              supabaseUrl: DEFAULT_SETTINGS.supabaseUrl,
+                              supabaseAnonKey: DEFAULT_SETTINGS.supabaseAnonKey,
+                              supabaseAuthMode: 'account',
+                            }
+                          : { developerMode: false }
+                      );
+                      flashNotice('已关闭开发者模式');
+                    }}
                     className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] text-[var(--text-muted)]/75 hover:text-[var(--text-secondary)] transition-colors cursor-pointer"
                   >
-                    <Code2 className="h-3.5 w-3.5 shrink-0" />
-                    <span className="text-trim">开发者模式</span>
+                    <X className="h-3.5 w-3.5 shrink-0" />
+                    <span className="text-trim">关闭开发者模式</span>
                   </button>
-                )}
-              </div>
-            )}
+                )
+              ) : glass ? (
+                <GlassButton
+                  size="sm"
+                  material="clear"
+                  icon={<Code2 />}
+                  iconPosition="start"
+                  onClick={() => setShowDevConfirm(true)}
+                >
+                  开发者模式
+                </GlassButton>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowDevConfirm(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] text-[var(--text-muted)]/75 hover:text-[var(--text-secondary)] transition-colors cursor-pointer"
+                >
+                  <Code2 className="h-3.5 w-3.5 shrink-0" />
+                  <span className="text-trim">开发者模式</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -474,13 +508,13 @@ export function SettingsPage({
       <ConfirmDialog
         open={showDevConfirm}
         title="开启开发者模式？"
-        description="用于自建 Supabase、切换 GitHub Gist 或复制建表 SQL。"
+        description="开启后可在「云端同步」卡片切换同步后端或配置自建 Supabase。"
         confirmLabel="确认开启"
         onCancel={() => setShowDevConfirm(false)}
         onConfirm={async () => {
           setShowDevConfirm(false);
           await onUpdateSettings({ developerMode: true });
-          flashNotice('已开启开发者模式');
+          flashNotice('已开启开发者模式，可在上方「云端同步」切换后端');
         }}
       />
     </div>

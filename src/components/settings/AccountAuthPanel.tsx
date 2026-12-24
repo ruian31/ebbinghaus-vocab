@@ -11,6 +11,7 @@ import { SecretInput } from '../ui/Controls';
 interface AccountAuthPanelProps {
   auth: SupabaseAuthState;
   hasServerConfig: boolean;
+  customServerHost?: string | null;
   syncStatus: SyncStatus;
   lastSyncedAt: number | null;
   onTriggerSync: () => Promise<boolean>;
@@ -42,6 +43,7 @@ function formatSyncTime(ts: number): string {
 export function AccountAuthPanel({
   auth,
   hasServerConfig,
+  customServerHost,
   syncStatus,
   lastSyncedAt,
   onTriggerSync,
@@ -172,9 +174,15 @@ export function AccountAuthPanel({
   // 未登录：极简表单
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col justify-between gap-3.5">
+      {customServerHost && (
+        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-3 py-2 text-[12px] text-[var(--text-secondary)]">
+          当前登录目标：<span className="font-mono font-medium text-[var(--text-primary)]">{customServerHost}</span>（你的自建库）
+        </div>
+      )}
+
       {mode === 'register' && (
         <div className="text-[13px] font-medium text-[var(--text-primary)]">
-          注册新用户名
+          {customServerHost ? '在你的自建库注册用户名' : '注册新用户名'}
         </div>
       )}
 
@@ -247,7 +255,11 @@ export function AccountAuthPanel({
                 ? '登录中...'
                 : '注册中...'
               : mode === 'login'
-              ? '登录并同步'
+              ? customServerHost
+                ? '登录到自建库'
+                : '登录并同步'
+              : customServerHost
+              ? '在自建库注册'
               : '注册并登录'}
           </GlassButton>
         ) : (
@@ -268,7 +280,11 @@ export function AccountAuthPanel({
                   ? '登录中...'
                   : '注册中...'
                 : mode === 'login'
-                ? '登录并同步'
+                ? customServerHost
+                  ? '登录到自建库'
+                  : '登录并同步'
+                : customServerHost
+                ? '在自建库注册'
                 : '注册并登录'}
             </span>
           </motion.button>
