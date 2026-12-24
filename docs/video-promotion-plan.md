@@ -11,7 +11,7 @@
 | **1** | **P0** | 新用户首屏引导 & 剥离默认假数据（抽离 Demo 模式） | 已完成 | `src/data/seedWords.ts`、`src/lib/db.ts`、`src/lib/demoMode.ts`、`BookSwitchTooltip.tsx`、`src/App.tsx` |
 | **2** | **P0** | Web 端在线真人发音兜底（兼容微信 / B 站 / 小红书 WebView） | 已完成 | `src/lib/speech.ts`、`src/types/vocab.ts` |
 | **3** | **P0** | `/api/ai-proxy` 公网防滥用加固（同源校验与防护） | 已完成 | `worker/ai-proxy.mjs`、`vite.config.ts` |
-| **4** | **P0** | 社交分享 OG 元信息与 PWA PNG 图标补齐 | 待实现 | `index.html`、`vite.config.ts`、`public/` |
+| **4** | **P0** | 社交分享 OG 元信息与 PWA PNG 图标补齐 | 已完成 | `index.html`、`vite.config.ts`、`public/` |
 | **5** | **P1** | 一键「标熟 / 斩词」（直接标记已掌握 + 支持撤销） | 待实现 | `src/lib/ebbinghaus.ts`、`src/hooks/useStudySession.ts`、`RatingBar.tsx` |
 | **6** | **P1** | 例句点击朗读 | 待实现 | `src/components/study/Flashcard.tsx`、`src/lib/speech.ts` |
 | **7** | **P1** | 轻量学习模式切换（认词 / 听音 / 拼写默写） | 待实现 | `src/pages/StudyPage.tsx`、`Flashcard.tsx`、`FlashcardDeck.tsx` |
