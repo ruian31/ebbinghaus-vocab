@@ -118,10 +118,11 @@ export const StudyPage = memo(function StudyPage({
 
   const handleToggleAccent = async () => {
     const nextAccent = settings.accent === 'en-US' ? 'en-GB' : 'en-US';
-    await onUpdateSettings({ accent: nextAccent });
     if (currentWord) {
+      // 在点击事件的同步调用栈内触发发音，避免 await 存储写入后被 iOS / 微信 / 小红书 WebView 拦截
       speakWord(currentWord.word, nextAccent);
     }
+    await onUpdateSettings({ accent: nextAccent });
   };
 
   const handleUpdateAiStyles = async (styles: AiMnemonicStyle[]) => {

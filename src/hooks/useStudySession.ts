@@ -425,12 +425,14 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   }, [words, initialized]);
 
   const currentWord = queue[0] ?? null;
+  const accentRef = useRef(settings.accent);
+  accentRef.current = settings.accent;
 
   useEffect(() => {
     if (settings.autoSpeak && currentWord) {
-      speakWord(currentWord.word, settings.accent);
+      speakWord(currentWord.word, accentRef.current);
     }
-  }, [currentWord?.id, settings.autoSpeak, settings.accent]);
+  }, [currentWord?.id, settings.autoSpeak]);
 
   const handleReveal = useCallback(() => {
     triggerHapticImpact('light');

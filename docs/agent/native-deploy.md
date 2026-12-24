@@ -10,13 +10,13 @@
 - `vite.config.ts`：`VitePWA` 配置（`injectRegister: false`、Workbox 缓存策略）
 - `capacitor.config.ts`：Capacitor 应用 ID（`app.ebbinghaus.vocab`）、插件与开发热重载配置
 - `src/lib/native.ts`：平台判断、状态栏、启动屏、触觉反馈、Android 物理返回键拦截
-- `src/lib/speech.ts`：原生 TTS（`@capacitor-community/text-to-speech`）与 Web Speech API 降级
+- `src/lib/speech.ts`：跨端发音引擎（原生端优先 `@capacitor-community/text-to-speech`，Web 端优先在线真人发音 + LRU 缓存/超时/熔断 + WebView 解锁，异常回退 Web Speech API）
 - `src/lib/reminders.ts` & `src/hooks/useReminders.ts`：未来 7 天每日本地通知规划与权限管理
 - `scripts/android-env.mjs`：Android SDK / JDK 自动探测、ADB 设备/转发封装、局域网 IP 探测与调试壳状态指纹
 - `scripts/android-dev.mjs`：真机 Live Reload 一键脚本（支持 USB `adb reverse` 与局域网 Wi-Fi 模式，自动复用已安装调试壳）
 - `scripts/android-build.mjs`：离线 APK 构建脚本（自动剥离 `CAP_SERVER_URL`、执行前端构建、`cap sync`、Gradle 打包与 `adb` 安装）
 - `cloudflare.config.ts`、`worker/ai-proxy.mjs`、`scripts/build-cf-worker.mjs`：Cloudflare Workers 静态 SPA + 无状态 `/api/ai-proxy` 跨域转发部署配置
-- `src/lib/__tests__/reminders.test.ts`：提醒排期纯函数测试
+- `src/lib/__tests__/reminders.test.ts`、`src/lib/__tests__/speech.test.ts`：提醒排期与跨端发音兜底单元测试
 
 ---
 
@@ -33,7 +33,7 @@
 
 1. **统一入口与 Web 降级**：
    - `native.ts`：`syncNativeStatusBar`、`hideNativeSplash`、`triggerHapticImpact`（Web 降级 `navigator.vibrate`）、`subscribeNativeBackButton`。所有插件调用均需 `try/catch` 兜底（例如 Android 15+ edge-to-edge 限制）。
-   - `speech.ts`：原生端优先调用 `TextToSpeech.speak`（`QueueStrategy.Flush`），失败时自动降级 `window.speechSynthesis`。
+   - `speech.ts`：原生端优先调用 `TextToSpeech.speak`（`QueueStrategy.Flush`），失败时依次降级在线真人音频与 `window.speechSynthesis`；Web 端（含微信 / B 站 / 小红书 WebView）对单词与短语优先播放在线真人音频（区分 `en-US`/`en-GB`，带内存 LRU 缓存、超时保护、网络熔断与 `WeixinJSBridge` / 手势音频解锁），离线、长例句或失败时平滑回退 `window.speechSynthesis`。
 2. **每日提醒（`reminders.ts`）**：
    - 通知渠道 `REMINDER_CHANNEL_ID = 'ebbinghaus-review'`。
    - 采用 7 天滚动排期，固定使用通知 ID `DAILY_REMINDER_IDS = [4201..4207]`，测试提醒 ID `4999`，并清理历史遗留 ID `LEGACY_WINDOW_REMINDER_IDS = [4101, 4102, 4103]`。

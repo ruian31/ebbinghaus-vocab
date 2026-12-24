@@ -4,6 +4,15 @@ export type ReviewRating = 1 | 2 | 3 | 4; // 1: 忘记, 2: 模糊, 3: 记得, 4:
 
 export type AccentType = 'en-US' | 'en-GB';
 
+export type SpeechSource = 'native-tts' | 'online-audio' | 'web-speech';
+
+export interface SpeakWordOptions {
+  /** Web 端是否优先使用在线真人发音（默认 true） */
+  preferOnline?: boolean;
+  /** 在线音频加载/起播超时时间（毫秒，默认 2200ms），超时后自动降级至系统 Web Speech */
+  timeoutMs?: number;
+}
+
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 export type SyncProvider = 'none' | 'supabase' | 'gist';
