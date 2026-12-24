@@ -16,7 +16,7 @@ import {
   toggleAiMnemonicStyle,
 } from '../aiMnemonic';
 // @ts-expect-error 纯 ESM Cloudflare Worker 模块，在 Vitest 中直接单测其安全校验逻辑
-import { handleAiProxyRequest } from '../../../worker/ai-proxy.mjs';
+import { handleAiProxyRequest, resetAiProxyRateLimitBuckets } from '../../../worker/ai-proxy.mjs';
 
 const sampleWord: Pick<
   WordItem,
@@ -285,25 +285,356 @@ describe('auto CORS fallback to /api/ai-proxy', () => {
   });
 });
 
-describe('worker/ai-proxy SSRF protections', () => {
-  it('blocks private IP, metadata IP, localhost in prod, and non-HTTPS URLs', async () => {
-    const blockedUrls = [
-      'http://api.openai.com/v1/chat/completions',
-      'https://127.0.0.1/v1/chat/completions',
-      'https://169.254.169.254/latest/meta-data/',
-      'https://192.168.1.10/v1/chat/completions',
-      'https://localhost:11434/v1/chat/completions',
-      'https://user:pass@api.openai.com/v1/chat/completions',
-    ];
+describe('worker/ai-proxy security & anti-abuse protections', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetAiProxyRateLimitBuckets();
+  });
 
-    for (const url of blockedUrls) {
-      const req = new Request('https://app.example.com/api/ai-proxy', {
+  function makeSameOriginProxyReq(
+    envelope: Record<string, unknown>,
+    extraHeaders: Record<string, string> = {}
+  ): Request {
+    return new Request('https://app.example.com/api/ai-proxy', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://app.example.com',
+        'Sec-Fetch-Site': 'same-origin',
+        'CF-Connecting-IP': '203.0.113.10',
+        ...extraHeaders,
+      },
+      body: JSON.stringify(envelope),
+    });
+  }
+
+  it('rejects cross-origin, cross-site, and anonymous (missing Origin/Referer) requests with 403', async () => {
+    const validEnvelope = {
+      url: 'https://api.deepseek.com/v1/chat/completions',
+      method: 'POST',
+      headers: { Authorization: 'Bearer sk-demo' },
+      body: { model: 'deepseek-chat', messages: [{ role: 'user', content: 'hi' }] },
+    };
+
+    const badRequests = [
+      // 无 Origin 且无 Referer（curl / 脚本裸调）
+      new Request('https://app.example.com/api/ai-proxy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, method: 'POST', headers: {}, body: {} }),
-      });
+        body: JSON.stringify(validEnvelope),
+      }),
+      // 外部站点跨站调用
+      new Request('https://app.example.com/api/ai-proxy', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://evil.example.net',
+          'Sec-Fetch-Site': 'cross-site',
+        },
+        body: JSON.stringify(validEnvelope),
+      }),
+      // Origin 伪造为 null
+      new Request('https://app.example.com/api/ai-proxy', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'null',
+        },
+        body: JSON.stringify(validEnvelope),
+      }),
+      // Sec-Fetch-Site 非 same-origin
+      new Request('https://app.example.com/api/ai-proxy', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://app.example.com',
+          'Sec-Fetch-Site': 'same-site',
+        },
+        body: JSON.stringify(validEnvelope),
+      }),
+      // 跨域 OPTIONS 预检
+      new Request('https://app.example.com/api/ai-proxy', {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'https://evil.example.net',
+        },
+      }),
+    ];
+
+    for (const req of badRequests) {
       const res: Response = await handleAiProxyRequest(req, { allowLocalhost: false });
+      expect(res.status).toBe(403);
+      expect(res.headers.get('access-control-allow-origin')).toBeNull();
+    }
+  });
+
+  it('allows same-origin requests via Origin, Referer fallback, or configured allowedOrigins', async () => {
+    const fetchMock = vi.fn().mockImplementation(
+      () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const envelope = {
+      url: 'https://api.deepseek.com/v1/chat/completions',
+      method: 'POST',
+      headers: { Authorization: 'Bearer sk-demo' },
+      body: { model: 'deepseek-chat', messages: [{ role: 'user', content: 'hi' }] },
+    };
+
+    // 1. 正常同源 Origin
+    const res1: Response = await handleAiProxyRequest(makeSameOriginProxyReq(envelope), {
+      allowLocalhost: false,
+    });
+    expect(res1.status).toBe(200);
+
+    // 2. 老旧 WebView 缺少 Origin 但带同源 Referer
+    const refererReq = new Request('https://app.example.com/api/ai-proxy', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Referer: 'https://app.example.com/study',
+        'CF-Connecting-IP': '203.0.113.11',
+      },
+      body: JSON.stringify(envelope),
+    });
+    const res2: Response = await handleAiProxyRequest(refererReq, { allowLocalhost: false });
+    expect(res2.status).toBe(200);
+
+    // 3. 额外白名单域名（通过 env.AI_PROXY_ALLOWED_ORIGINS 配置）
+    const extraOriginReq = new Request('https://app.example.com/api/ai-proxy', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://vocab.custom.dev',
+        'CF-Connecting-IP': '203.0.113.12',
+      },
+      body: JSON.stringify(envelope),
+    });
+    const res3: Response = await handleAiProxyRequest(extraOriginReq, {
+      allowLocalhost: false,
+      allowedOrigins: 'https://vocab.custom.dev',
+    });
+    expect(res3.status).toBe(200);
+  });
+
+  it('blocks private IP, metadata IP, localhost, non-HTTPS, privileged ports, and non-AI endpoints', async () => {
+    const blockedCases = [
+      {
+        url: 'http://api.openai.com/v1/chat/completions',
+        method: 'POST',
+        headers: { Authorization: 'Bearer sk-demo' },
+        body: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
+      },
+      {
+        url: 'https://127.0.0.1/v1/chat/completions',
+        method: 'POST',
+        headers: { Authorization: 'Bearer sk-demo' },
+        body: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
+      },
+      {
+        url: 'https://169.254.169.254/v1/chat/completions',
+        method: 'POST',
+        headers: { Authorization: 'Bearer sk-demo' },
+        body: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
+      },
+      {
+        url: 'https://192.168.1.10/v1/chat/completions',
+        method: 'POST',
+        headers: { Authorization: 'Bearer sk-demo' },
+        body: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
+      },
+      {
+        url: 'https://localhost:11434/v1/chat/completions',
+        method: 'POST',
+        headers: { Authorization: 'Bearer sk-demo' },
+        body: { model: 'llama3', messages: [{ role: 'user', content: 'hi' }] },
+      },
+      {
+        url: 'https://user:pass@api.openai.com/v1/chat/completions',
+        method: 'POST',
+        headers: { Authorization: 'Bearer sk-demo' },
+        body: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
+      },
+      {
+        url: 'https://api.openai.com:22/v1/chat/completions',
+        method: 'POST',
+        headers: { Authorization: 'Bearer sk-demo' },
+        body: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
+      },
+      // 非 AI 普通网页路径（防止当通用爬虫代理）
+      {
+        url: 'https://example.com/articles/secret',
+        method: 'GET',
+        headers: { Authorization: 'Bearer sk-demo' },
+      },
+      {
+        url: 'https://example.com/api/login',
+        method: 'POST',
+        headers: { Authorization: 'Bearer sk-demo' },
+        body: { model: 'x', messages: [{ role: 'user', content: 'hi' }] },
+      },
+      // 缺少 AI 认证头
+      {
+        url: 'https://api.openai.com/v1/chat/completions',
+        method: 'POST',
+        headers: {},
+        body: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
+      },
+      // 非法 POST 请求体（缺少 messages）
+      {
+        url: 'https://api.openai.com/v1/chat/completions',
+        method: 'POST',
+        headers: { Authorization: 'Bearer sk-demo' },
+        body: { arbitrary: 'payload' },
+      },
+    ];
+
+    for (const envelope of blockedCases) {
+      const res: Response = await handleAiProxyRequest(makeSameOriginProxyReq(envelope), {
+        allowLocalhost: false,
+        rateLimit: false,
+      });
       expect(res.status).toBe(400);
     }
+  });
+
+  it('allows Claude /messages, Gemini :generateContent, and GET /models while refusing 3xx redirects', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: [{ id: 'deepseek-chat' }] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 302,
+          headers: { Location: 'https://169.254.169.254/latest/meta-data/' },
+        })
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const claudeRes: Response = await handleAiProxyRequest(
+      makeSameOriginProxyReq({
+        url: 'https://api.anthropic.com/v1/messages',
+        method: 'POST',
+        headers: { 'x-api-key': 'sk-ant', 'anthropic-version': '2023-06-01' },
+        body: { model: 'claude-sonnet-4-5', messages: [{ role: 'user', content: 'hi' }] },
+      }),
+      { allowLocalhost: false, rateLimit: false }
+    );
+    expect(claudeRes.status).toBe(200);
+    expect(fetchMock.mock.calls[0][1]?.redirect).toBe('manual');
+
+    const geminiRes: Response = await handleAiProxyRequest(
+      makeSameOriginProxyReq({
+        url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+        method: 'POST',
+        headers: { 'x-goog-api-key': 'AIza-demo' },
+        body: { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] },
+      }),
+      { allowLocalhost: false, rateLimit: false }
+    );
+    expect(geminiRes.status).toBe(200);
+
+    const modelsRes: Response = await handleAiProxyRequest(
+      makeSameOriginProxyReq({
+        url: 'https://api.deepseek.com/v1/models',
+        method: 'GET',
+        headers: { Authorization: 'Bearer sk-demo' },
+      }),
+      { allowLocalhost: false, rateLimit: false }
+    );
+    expect(modelsRes.status).toBe(200);
+
+    // 上游返回 302 重定向必须被拦截（返回 502，不跟随）
+    const redirectRes: Response = await handleAiProxyRequest(
+      makeSameOriginProxyReq({
+        url: 'https://relay.example.net/v1/chat/completions',
+        method: 'POST',
+        headers: { Authorization: 'Bearer sk-demo' },
+        body: { model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] },
+      }),
+      { allowLocalhost: false, rateLimit: false }
+    );
+    expect(redirectRes.status).toBe(502);
+  });
+
+  it('enforces per-IP sliding-window rate limit with 429 and Retry-After', async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ data: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    let nowMs = 100_000;
+    const envelope = {
+      url: 'https://api.deepseek.com/v1/models',
+      method: 'GET',
+      headers: { Authorization: 'Bearer sk-demo' },
+    };
+    const opts = {
+      allowLocalhost: false,
+      now: () => nowMs,
+      rateLimit: { maxRequests: 2, windowMs: 60_000 },
+    };
+
+    const r1: Response = await handleAiProxyRequest(
+      makeSameOriginProxyReq(envelope, { 'CF-Connecting-IP': '198.51.100.1' }),
+      opts
+    );
+    const r2: Response = await handleAiProxyRequest(
+      makeSameOriginProxyReq(envelope, { 'CF-Connecting-IP': '198.51.100.1' }),
+      opts
+    );
+    const r3: Response = await handleAiProxyRequest(
+      makeSameOriginProxyReq(envelope, { 'CF-Connecting-IP': '198.51.100.1' }),
+      opts
+    );
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+    expect(r3.status).toBe(429);
+    expect(Number(r3.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
+
+    // 不同 IP 独立计数不受影响
+    const otherIpRes: Response = await handleAiProxyRequest(
+      makeSameOriginProxyReq(envelope, { 'CF-Connecting-IP': '198.51.100.2' }),
+      opts
+    );
+    expect(otherIpRes.status).toBe(200);
+
+    // 窗口过期后恢复放行
+    nowMs += 61_000;
+    const recoveredRes: Response = await handleAiProxyRequest(
+      makeSameOriginProxyReq(envelope, { 'CF-Connecting-IP': '198.51.100.1' }),
+      opts
+    );
+    expect(recoveredRes.status).toBe(200);
   });
 });

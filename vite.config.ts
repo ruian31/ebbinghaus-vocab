@@ -24,11 +24,19 @@ function aiProxyDevPlugin(): Plugin {
             chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
           }
           const rawBody = Buffer.concat(chunks).toString('utf8');
-          const webReq = new Request('http://localhost/api/ai-proxy', {
+          const reqHost = String(req.headers.host || 'localhost:5173');
+          const forwardedHeaders = new Headers({
+            'Content-Type': String(req.headers['content-type'] || 'application/json'),
+          });
+          for (const key of ['origin', 'referer', 'sec-fetch-site', 'x-forwarded-for'] as const) {
+            const val = req.headers[key];
+            if (typeof val === 'string' && val.trim()) {
+              forwardedHeaders.set(key, val);
+            }
+          }
+          const webReq = new Request(`http://${reqHost}/api/ai-proxy`, {
             method: req.method || 'POST',
-            headers: {
-              'Content-Type': String(req.headers['content-type'] || 'application/json'),
-            },
+            headers: forwardedHeaders,
             body: req.method === 'POST' ? rawBody : undefined,
           });
           const webRes: Response = await handleAiProxyRequest(webReq, {
