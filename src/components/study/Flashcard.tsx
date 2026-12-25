@@ -1,4 +1,12 @@
-import { forwardRef, useRef, type CSSProperties, type HTMLAttributes } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type HTMLAttributes,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCheck, Volume2 } from 'lucide-react';
 import {
@@ -18,6 +26,8 @@ import type {
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
 import { getRetryProgress } from '../../lib/ebbinghaus';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { triggerHapticImpact } from '../../lib/native';
+import { speakExample } from '../../lib/speech';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { MnemonicBox } from './MnemonicBox';
 
@@ -183,6 +193,7 @@ export interface FlashcardProps
   onMaster?: () => void;
   onHoverMaster?: (hovering: boolean) => void;
   onSpeak?: () => void;
+  onSpeakExample?: (example: string) => void;
   onToggleAccent?: () => void;
   onSelectMnemonicIndex?: (wordId: string, nextIndex: number) => Promise<void>;
   onAppendMnemonic?: (wordId: string, text: string) => Promise<void>;
@@ -218,6 +229,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     onMaster,
     onHoverMaster,
     onSpeak,
+    onSpeakExample,
     onToggleAccent,
     onSelectMnemonicIndex,
     onAppendMnemonic,
@@ -232,6 +244,43 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
 ) {
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
+  const [exampleSpeaking, setExampleSpeaking] = useState(false);
+  const exampleSpeakingTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setExampleSpeaking(false);
+    if (exampleSpeakingTimerRef.current !== null) {
+      window.clearTimeout(exampleSpeakingTimerRef.current);
+      exampleSpeakingTimerRef.current = null;
+    }
+  }, [word.id]);
+
+  useEffect(() => {
+    return () => {
+      if (exampleSpeakingTimerRef.current !== null) {
+        window.clearTimeout(exampleSpeakingTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSpeakExample = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!word.example) return;
+    triggerHapticImpact('light');
+    if (onSpeakExample) {
+      onSpeakExample(word.example);
+    } else {
+      speakExample(word.example, accent);
+    }
+    setExampleSpeaking(true);
+    if (exampleSpeakingTimerRef.current !== null) {
+      window.clearTimeout(exampleSpeakingTimerRef.current);
+    }
+    exampleSpeakingTimerRef.current = window.setTimeout(() => {
+      setExampleSpeaking(false);
+      exampleSpeakingTimerRef.current = null;
+    }, 900);
+  };
   // 移动端可拖拽卡片改用纯 GPU 合成的半透明玻璃表面，避免整卡 WebGL2 大画布导致 120Hz 滑动掉帧与显存瓦片超限
   const useWebGLCard = glass && useGlass && !isMobile;
 
@@ -452,11 +501,43 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
 
               {word.example && (
                 <div className="space-y-0.5">
-                  <p className="text-[13px] md:text-[14px] italic leading-relaxed text-[var(--text-secondary)] line-clamp-2">
-                    {word.example}
-                  </p>
+                  {interactive ? (
+                    <button
+                      type="button"
+                      data-drag-passthrough="true"
+                      onClick={handleSpeakExample}
+                      title="点击朗读例句"
+                      aria-label={`朗读例句：${word.example}`}
+                      className="group flex max-w-full items-start gap-1.5 py-0.5 text-left transition-opacity active:opacity-75 cursor-pointer"
+                    >
+                      <Volume2
+                        className={`mt-[3px] md:mt-[4px] h-3.5 w-3.5 shrink-0 transition-all duration-150 ${
+                          exampleSpeaking
+                            ? 'scale-110 text-[var(--accent)]'
+                            : 'text-[var(--text-muted)] group-hover:text-[var(--accent)]'
+                        }`}
+                      />
+                      <span
+                        className={`text-[13px] md:text-[14px] italic leading-relaxed line-clamp-2 transition-colors ${
+                          exampleSpeaking
+                            ? 'text-[var(--accent)]'
+                            : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {word.example}
+                      </span>
+                    </button>
+                  ) : (
+                    <p className="text-[13px] md:text-[14px] italic leading-relaxed text-[var(--text-secondary)] line-clamp-2">
+                      {word.example}
+                    </p>
+                  )}
                   {word.exampleCn && (
-                    <p className="text-[12px] md:text-[13px] text-[var(--text-muted)] line-clamp-1">
+                    <p
+                      className={`text-[12px] md:text-[13px] text-[var(--text-muted)] line-clamp-1 ${
+                        interactive ? 'pl-3.5' : ''
+                      }`}
+                    >
                       （{word.exampleCn}）
                     </p>
                   )}

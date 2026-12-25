@@ -16,7 +16,7 @@ import {
 } from '../../lib/dailyReview';
 import { estimateRetention, getDateKey, getStudyDayStart } from '../../lib/ebbinghaus';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
-import { speakWord } from '../../lib/speech';
+import { speakExample, speakWord } from '../../lib/speech';
 import { SHEET_ENTER_TRANSITION, SHEET_EXIT_TRANSITION, SPRING_SNAPPY, refreshNestedGlass } from '../../lib/motion';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useGlassReady } from '../../hooks/useGlassReady';
@@ -749,11 +749,20 @@ export function DailyReviewModal({
                             )}
                             {item.word.example && (
                               <div className="space-y-0.5">
-                                <p className="text-[12.5px] italic leading-relaxed text-[var(--text-secondary)]">
-                                  {item.word.example}
-                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => speakExample(item.word.example, accent)}
+                                  title="点击朗读例句"
+                                  aria-label={`朗读例句：${item.word.example}`}
+                                  className="group flex max-w-full items-start gap-1.5 py-0.5 text-left transition-opacity active:opacity-75 cursor-pointer"
+                                >
+                                  <Volume2 className="mt-[3px] h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors" />
+                                  <span className="text-[12.5px] italic leading-relaxed text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors">
+                                    {item.word.example}
+                                  </span>
+                                </button>
                                 {item.word.exampleCn && (
-                                  <p className="text-[12px] leading-snug text-[var(--text-muted)]">
+                                  <p className="pl-5 text-[12px] leading-snug text-[var(--text-muted)]">
                                     {item.word.exampleCn}
                                   </p>
                                 )}

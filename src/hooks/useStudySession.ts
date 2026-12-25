@@ -29,7 +29,7 @@ import {
   restoreWordProgressFromSnapshot,
   scheduleNextReview,
 } from '../lib/ebbinghaus';
-import { speakWord } from '../lib/speech';
+import { speakWord, stopSpeaking } from '../lib/speech';
 import {
   triggerHapticImpact,
   triggerHapticNotification,
@@ -445,10 +445,15 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const accentRef = useRef(settings.accent);
   accentRef.current = settings.accent;
 
+  const prevSpokenWordIdRef = useRef<string | null>(null);
   useEffect(() => {
+    const nextId = currentWord?.id ?? null;
     if (settings.autoSpeak && currentWord) {
       speakWord(currentWord.word, accentRef.current);
+    } else if (prevSpokenWordIdRef.current !== null && prevSpokenWordIdRef.current !== nextId) {
+      stopSpeaking();
     }
+    prevSpokenWordIdRef.current = nextId;
   }, [currentWord?.id, settings.autoSpeak]);
 
   const handleReveal = useCallback(() => {
