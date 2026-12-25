@@ -16,7 +16,7 @@
 | **6** | **P1** | 例句点击朗读 | 待实现 | `src/components/study/Flashcard.tsx`、`src/lib/speech.ts` |
 | **7** | **P1** | 轻量学习模式切换（认词 / 听音 / 拼写默写） | 待实现 | `src/pages/StudyPage.tsx`、`Flashcard.tsx`、`FlashcardDeck.tsx` |
 | **8** | **P1** | Web 端引导安装 PWA 与下载 Android APK 入口 | 已完成 | `src/lib/appInstall.ts`、`src/hooks/usePwaInstall.ts`、`AppInstallAboutCard.tsx`、`InstallAppGuideModal.tsx`、`SettingsPage.tsx`、`AppShell.tsx` |
-| **9** | **P2** | 「今日打卡 / 成就海报」一键生成与分享 | 待实现 | `SessionComplete.tsx`、`StatsPage.tsx` |
+| **9** | **P2** | 「今日打卡 / 成就海报」一键生成与分享 | 已完成 | `src/lib/qrMatrix.ts`、`src/lib/checkinPoster.ts`、`src/lib/posterShare.ts`、`CheckinPosterModal.tsx`、`SessionComplete.tsx`、`StatsPage.tsx` |
 | **10** | **P2** | 极轻量交互微音效（Web Audio API 合成，可选开关） | 待实现 | `src/lib/sound.ts`、`AppearanceSettingsCard.tsx` |
 | **11** | **P2** | 降低 AI 助记小白门槛（免费 Key 指引 / 可选限流试用） | 待实现 | `AiSettingsCard.tsx`、`worker/ai-proxy.mjs` |
 | **12** | **P2** | 首次卡片滑动手势轻提示 | 待实现 | `FlashcardDeck.tsx`、`StudyPage.tsx` |
