@@ -1,11 +1,13 @@
 import type {
   EncryptedAiConfigBlob,
+  PlacementResult,
   ReviewLog,
   SyncPayload,
   UserSettings,
   WordItem,
 } from '../types/vocab';
 import { isValidEncryptedAiConfigBlob } from './aiCrypto';
+import { isValidPlacementResult } from './placement';
 
 const GIST_FILENAME = 'ebbinghaus-vocab-sync.json';
 const STARTER_BOOK_ID = 'starter-core';
@@ -42,6 +44,7 @@ export interface SyncDataSnapshot {
   reviewLogs: ReviewLog[];
   progressResetAt?: number;
   encryptedAiConfig?: EncryptedAiConfigBlob | null;
+  placementResult?: PlacementResult | null;
 }
 
 export interface BookSyncState {
@@ -66,6 +69,22 @@ export interface SyncResult {
   bookStateUpdatedAt: number;
   progressResetAt: number;
   encryptedAiConfig?: EncryptedAiConfigBlob | null;
+  placementResult?: PlacementResult | null;
+}
+
+/**
+ * 选书测验结果 LWW 合并（按 testedAt 保留较新一次测评报告，实现跨端回看推荐）
+ */
+export function mergePlacementResult(
+  local?: PlacementResult | null,
+  remote?: PlacementResult | null
+): PlacementResult | null {
+  const validLocal = isValidPlacementResult(local) ? local : null;
+  const validRemote = isValidPlacementResult(remote) ? remote : null;
+  if (!validLocal && !validRemote) return null;
+  if (!validLocal) return validRemote;
+  if (!validRemote) return validLocal;
+  return validRemote.testedAt > validLocal.testedAt ? validRemote : validLocal;
 }
 
 /**
@@ -418,6 +437,7 @@ function mergeWithRemotePayload(
   merged: { words: WordItem[]; reviewLogs: ReviewLog[]; progressResetAt: number };
   bookState: BookSyncState;
   encryptedAiConfig: EncryptedAiConfigBlob | null;
+  placementResult: PlacementResult | null;
   nextPayload: SyncPayload;
   now: number;
 } {
@@ -458,6 +478,11 @@ function mergeWithRemotePayload(
     remotePayload && typeof remotePayload === 'object' ? remotePayload.encryptedAiConfig : null
   );
 
+  const mergedPlacementResult = mergePlacementResult(
+    localData.placementResult,
+    remotePayload && typeof remotePayload === 'object' ? remotePayload.placementResult : null
+  );
+
   const now = Date.now();
   const nextPayload: SyncPayload = {
     version: 1,
@@ -469,9 +494,17 @@ function mergeWithRemotePayload(
     bookStateUpdatedAt: bookState.bookStateUpdatedAt,
     progressResetAt: merged.progressResetAt,
     ...(mergedEncryptedAiConfig ? { encryptedAiConfig: mergedEncryptedAiConfig } : {}),
+    ...(mergedPlacementResult ? { placementResult: mergedPlacementResult } : {}),
   };
 
-  return { merged, bookState, encryptedAiConfig: mergedEncryptedAiConfig ?? null, nextPayload, now };
+  return {
+    merged,
+    bookState,
+    encryptedAiConfig: mergedEncryptedAiConfig ?? null,
+    placementResult: mergedPlacementResult,
+    nextPayload,
+    now,
+  };
 }
 
 /**
@@ -506,11 +539,8 @@ export async function syncWithSupabase(
   }
 
   const remotePayload = (await pullRes.json()) as SyncPayload | null;
-  const { merged, bookState, encryptedAiConfig, nextPayload, now } = mergeWithRemotePayload(
-    settings,
-    localData,
-    remotePayload
-  );
+  const { merged, bookState, encryptedAiConfig, placementResult, nextPayload, now } =
+    mergeWithRemotePayload(settings, localData, remotePayload);
 
   // 2. 写回合并后的最新快照（仅上传瘦身后的学习进度与自定义词）
   const pushBody = JSON.stringify({
@@ -535,6 +565,7 @@ export async function syncWithSupabase(
     ...merged,
     ...bookState,
     encryptedAiConfig,
+    placementResult,
     syncedAt: now,
   };
 }
@@ -575,11 +606,8 @@ export async function syncWithSupabaseAccount(
 
   const rows = (await getRes.json()) as Array<{ payload?: SyncPayload }>;
   const remotePayload = rows[0]?.payload;
-  const { merged, bookState, encryptedAiConfig, nextPayload, now } = mergeWithRemotePayload(
-    settings,
-    localData,
-    remotePayload
-  );
+  const { merged, bookState, encryptedAiConfig, placementResult, nextPayload, now } =
+    mergeWithRemotePayload(settings, localData, remotePayload);
 
   // 2. 写回合并后的最新快照（仅上传瘦身后的学习进度与自定义词）
   const pushBody = JSON.stringify({
@@ -607,6 +635,7 @@ export async function syncWithSupabaseAccount(
     ...merged,
     ...bookState,
     encryptedAiConfig,
+    placementResult,
     syncedAt: now,
   };
 }
@@ -649,11 +678,8 @@ export async function syncWithGist(
     }
   }
 
-  const { merged, bookState, encryptedAiConfig, nextPayload, now } = mergeWithRemotePayload(
-    settings,
-    localData,
-    remotePayload
-  );
+  const { merged, bookState, encryptedAiConfig, placementResult, nextPayload, now } =
+    mergeWithRemotePayload(settings, localData, remotePayload);
 
   // 2. 更新或自动新建私有 Gist
   if (gistId) {
@@ -692,6 +718,7 @@ export async function syncWithGist(
     ...merged,
     ...bookState,
     encryptedAiConfig,
+    placementResult,
     syncedAt: now,
     gistId,
   };

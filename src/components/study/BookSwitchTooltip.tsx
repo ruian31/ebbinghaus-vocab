@@ -28,7 +28,7 @@ export function BookSwitchTooltip({
       role="status"
       aria-live="polite"
       onClick={(e) => e.stopPropagation()}
-      className={`absolute z-40 w-max max-w-[min(272px,calc(100vw-2rem))] ${
+      className={`absolute z-40 w-max max-w-[min(320px,calc(100vw-2rem))] ${
         isStart ? 'left-0' : 'left-1/2 -translate-x-1/2'
       } ${isTop ? 'bottom-full mb-2.5' : 'top-full mt-2.5'}`}
     >
@@ -47,7 +47,7 @@ export function BookSwitchTooltip({
           />
           <div className="relative z-10 flex items-center gap-2">
             <span className="text-trim whitespace-nowrap">
-              点这里切换 <strong className="font-semibold">{countText}免费词库</strong>
+              点这里切换 <strong className="font-semibold">{countText}词库</strong> 或测水平选书
             </span>
             <button
               type="button"

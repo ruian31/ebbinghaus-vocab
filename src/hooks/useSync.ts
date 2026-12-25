@@ -11,8 +11,10 @@ import {
 import { isAiConfigReady, normalizeAiConfig } from '../lib/aiMnemonic';
 import {
   db,
+  loadPlacementResult,
   loadSettings,
   mergeAndCommitSyncedData,
+  savePlacementResult,
   subscribeLocalDataChanged,
 } from '../lib/db';
 import {
@@ -204,10 +206,11 @@ export function useSync(
 
       let outcome: SyncRunOutcome = { ok: false };
       try {
-        const [words, reviewLogs, freshSettings] = await Promise.all([
+        const [words, reviewLogs, freshSettings, localPlacementResult] = await Promise.all([
           db.words.toArray(),
           db.reviewLogs.toArray(),
           loadSettings(),
+          loadPlacementResult(),
         ]);
 
         const effectiveSettings: UserSettings = {
@@ -258,6 +261,7 @@ export function useSync(
           reviewLogs,
           progressResetAt: effectiveSettings.progressResetAt,
           encryptedAiConfig: localEncryptedAiConfig,
+          placementResult: localPlacementResult,
         };
 
         let syncResult: SyncResult | null = null;
@@ -291,6 +295,15 @@ export function useSync(
             syncResult.reviewLogs,
             syncResult.progressResetAt
           );
+
+          // 同步最新选书测验结果（按 testedAt LWW，避免循环触发再次上传）
+          if (
+            syncResult.placementResult &&
+            (!localPlacementResult ||
+              syncResult.placementResult.testedAt > localPlacementResult.testedAt)
+          ) {
+            await savePlacementResult(syncResult.placementResult, { notifySync: false });
+          }
 
           const { removedIds, missingIds } = await reconcileRemovedBooksAndFindMissing(
             effectiveSettings.installedBookIds,

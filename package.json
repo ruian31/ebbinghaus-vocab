@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "dicts:sync": "node scripts/sync-opensource-dicts.mjs",
     "dicts:enrich": "node scripts/enrich-mnemonics.mjs",
+    "dicts:placement": "node scripts/build-placement-bank.mjs",
     "dicts:stamp": "node scripts/stamp-dict-versions.mjs",
     "android:sync": "npm run build && npx cap sync android",
     "android:dev": "node scripts/android-dev.mjs",

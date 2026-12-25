@@ -25,6 +25,35 @@ export type MobileRatingLayout = 'row4' | 'grid2x2' | 'tiered' | 'slider';
 
 export type StudyMode = 'recall' | 'listen' | 'spell';
 
+export type PlacementTrackId =
+  | 'any'
+  | 'school'
+  | 'college'
+  | 'abroad'
+  | 'general'
+  | 'practical';
+
+export interface PlacementBandStat {
+  band: number;
+  correct: number;
+  total: number;
+}
+
+export interface PlacementResult {
+  version: 1;
+  testedAt: number;
+  track: PlacementTrackId;
+  theta: number;
+  estimatedVocab: number;
+  levelLabel: string;
+  levelSummary: string;
+  questionCount: number;
+  correctCount: number;
+  unknownCount: number;
+  bandStats: PlacementBandStat[];
+  recommendedBookIds: string[];
+}
+
 export type TabKey = 'study' | 'vocab' | 'stats' | 'settings';
 
 export type SettingsSection = 'plan' | 'appearance' | 'ai' | 'shortcuts' | 'sync';
@@ -228,5 +257,6 @@ export interface SyncPayload {
   bookStateUpdatedAt?: number;
   progressResetAt?: number;
   encryptedAiConfig?: EncryptedAiConfigBlob;
+  placementResult?: PlacementResult | null;
   settings?: Partial<UserSettings>;
 }

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { buildPlacementBank } from './build-placement-bank.mjs';
 
 const DICTS_DIR = path.resolve(process.cwd(), 'public/dicts');
 
@@ -43,13 +44,21 @@ export async function stampDictVersions(dictsDir = DICTS_DIR) {
   }
 
   await fs.writeFile(indexPath, `${JSON.stringify(nextCatalog, null, 2)}\n`, 'utf8');
-  return { total: nextCatalog.length, updated };
+  const placement = await buildPlacementBank(dictsDir);
+  return { total: nextCatalog.length, updated, placement };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   stampDictVersions()
-    .then(({ total, updated }) => {
-      console.log(`✓ 已为 ${total} 本词书写入版本签名（本次变更 ${updated} 项）-> public/dicts/index.json`);
+    .then(({ total, updated, placement }) => {
+      console.log(
+        `✓ 已为 ${total} 本词书写入版本签名（本次变更 ${updated} 项）-> public/dicts/index.json`
+      );
+      if (placement) {
+        console.log(
+          `✓ 已同步更新选书测验题库（${placement.totalItems} 词，${placement.bookCount} 本画像，v:${placement.version}）-> public/dicts/placement-bank.json`
+        );
+      }
     })
     .catch((err) => {
       console.error(err);

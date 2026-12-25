@@ -32,6 +32,7 @@ import { useSupabaseAuth } from './hooks/useSupabaseAuth';
 import { useSync } from './hooks/useSync';
 import { useStudySession } from './hooks/useStudySession';
 import { useDictCatalog } from './hooks/useDictCatalog';
+import { usePlacementResult } from './hooks/usePlacementResult';
 import { useRouteState } from './hooks/useRouteState';
 import { AppShell } from './components/layout/AppShell';
 import { AppToaster, toast } from './components/ui/Toast';
@@ -40,6 +41,7 @@ import {
   type GlassModeTransitionState,
 } from './components/ui/GlassModeTransitionOverlay';
 import { BookSelectorModal } from './components/vocab/BookSelectorModal';
+import { PlacementTestModal } from './components/placement/PlacementTestModal';
 import { DailyReviewModal } from './components/study/DailyReviewModal';
 import { CheckinPosterModal } from './components/stats/CheckinPosterModal';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
@@ -220,11 +222,26 @@ export function App() {
     setVocabRestorePreset(null);
   }, []);
   const [showBookModal, setShowBookModal] = useState(false);
+  const [placementModalState, setPlacementModalState] = useState<{
+    open: boolean;
+    initialView: 'intro' | 'result';
+  }>({ open: false, initialView: 'intro' });
   const handleOpenBookSelector = useCallback(() => {
     setShowBookModal(true);
   }, []);
   const handleCloseBookSelector = useCallback(() => {
     setShowBookModal(false);
+  }, []);
+  const handleOpenPlacementTest = useCallback((mode: 'intro' | 'result' = 'intro') => {
+    setShowBookModal(false);
+    setPlacementModalState({ open: true, initialView: mode });
+  }, []);
+  const handleClosePlacementTest = useCallback(() => {
+    setPlacementModalState((prev) => ({ ...prev, open: false }));
+  }, []);
+  const handleBrowseAllFromPlacement = useCallback(() => {
+    setPlacementModalState((prev) => ({ ...prev, open: false }));
+    setShowBookModal(true);
   }, []);
   const [dailyReviewState, setDailyReviewState] = useState<{
     open: boolean;
@@ -393,6 +410,7 @@ export function App() {
 
   const session = useStudySession(settings, ready && settingsLoaded);
   const dict = useDictCatalog(settings, updateSettings);
+  const placement = usePlacementResult(ready);
   const auth = useSupabaseAuth(
     settings.supabaseUrl,
     settings.supabaseAnonKey,
@@ -548,6 +566,7 @@ export function App() {
     enabled: appDataReady,
     onOpenStudy: () => {
       setShowBookModal(false);
+      setPlacementModalState((prev) => ({ ...prev, open: false }));
       setDailyReviewState({ open: false });
       setShowCheckinPoster(false);
       navigateToTab('study');
@@ -640,7 +659,13 @@ export function App() {
                     onOpenDailyReview={handleOpenTodayReview}
                     onOpenCheckinPoster={openCheckinPoster}
                     onOpenAiSettings={handleOpenAiSettings}
-                    isActive={activeTab === 'study' && !showDemoConfirm && !showCheckinPoster}
+                    isActive={
+                      activeTab === 'study' &&
+                      !showDemoConfirm &&
+                      !showCheckinPoster &&
+                      !showBookModal &&
+                      !placementModalState.open
+                    }
                   />
                 )}
                 {activeTab === 'vocab' && (
@@ -697,10 +722,30 @@ export function App() {
                 loadingBookId={dict.loadingBookId}
                 batchProgress={dict.batchProgress}
                 error={dict.error}
+                placementResult={placement.result}
+                onOpenPlacementTest={handleOpenPlacementTest}
                 onSelect={handleSelectBookFromModal}
                 onSelectBooks={handleSelectBooksFromModal}
                 onRemove={dict.removeBook}
                 onClose={handleCloseBookSelector}
+              />
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
+            {placementModalState.open && (
+              <PlacementTestModal
+                initialView={placementModalState.initialView}
+                savedResult={placement.result}
+                catalog={dict.catalog}
+                activeBookId={settings.activeBookId}
+                installedSet={dict.installedSet}
+                loadingBookId={dict.loadingBookId}
+                accent={settings.accent}
+                autoSpeak={settings.autoSpeak}
+                onSaveResult={placement.saveResult}
+                onSelectBook={handleSelectBookFromModal}
+                onBrowseAllBooks={handleBrowseAllFromPlacement}
+                onClose={handleClosePlacementTest}
               />
             )}
           </AnimatePresence>

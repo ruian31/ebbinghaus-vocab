@@ -9,12 +9,13 @@ import {
 } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, CheckSquare, Loader2, Search, Trash2, X } from 'lucide-react';
-import type { AccentType, DictBookMeta } from '../../types/vocab';
+import type { AccentType, DictBookMeta, PlacementResult } from '../../types/vocab';
 import { STARTER_BOOK_ID, parseActiveBookIds } from '../../lib/dictLoader';
 import { SHEET_EXIT_TRANSITION } from '../../lib/motion';
 import { useMobileResizableSheet } from '../../hooks/useMobileResizableSheet';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 import { BookPreviewView } from './BookPreviewView';
+import { PlacementEntryBanner } from '../placement/PlacementEntryBanner';
 
 interface CategoryVisual {
   railLabel: string;
@@ -47,6 +48,8 @@ export interface MobileBookSelectorSheetProps {
   loadingBookId: string | null;
   batchProgress?: { done: number; total: number } | null;
   error: string | null;
+  placementResult?: PlacementResult | null;
+  onOpenPlacementTest?: (mode: 'intro' | 'result') => void;
   previewBook: DictBookMeta | null;
   listRef: RefObject<HTMLDivElement | null>;
   onQueryChange: (val: string) => void;
@@ -73,6 +76,8 @@ export function MobileBookSelectorSheet({
   loadingBookId,
   batchProgress,
   error,
+  placementResult = null,
+  onOpenPlacementTest,
   previewBook,
   listRef,
   onQueryChange,
@@ -396,7 +401,7 @@ export function MobileBookSelectorSheet({
             </div>
 
             {/* Compact Search Bar */}
-            <div className="shrink-0 px-4 pb-2.5">
+            <div className="shrink-0 space-y-2 px-4 pb-2.5">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
                 <input
@@ -420,6 +425,15 @@ export function MobileBookSelectorSheet({
                   </button>
                 )}
               </div>
+
+              {onOpenPlacementTest && !multiSelectMode && !query.trim() && (
+                <PlacementEntryBanner
+                  savedResult={placementResult}
+                  glass={glass}
+                  compact
+                  onOpenTest={onOpenPlacementTest}
+                />
+              )}
             </div>
 
             {error && (

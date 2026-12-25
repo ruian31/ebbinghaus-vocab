@@ -7,6 +7,7 @@
 ## 关键文件
 
 - `public/dicts/index.json`：词书目录清单（含 `id`、`name`、`category`、`count`、`file`、`version`）
+- `public/dicts/placement-bank.json`：选书水平测验轻量分级题库 + 全词书难度画像（由 `scripts/build-placement-bank.mjs` 自动生成，随 `dicts:stamp` 同步更新）
 - `public/dicts/*.json`：35 本静态词书文件（平铺命名，如 `cet4-core.json`、`pep-grade-1.json`）
 - `public/_headers`：Cloudflare 静态资产响应头（为 `/dicts/*` 开启 CORS 与 `max-age=300, stale-while-revalidate=86400`）
 - `src/data/seedWords.ts`：内置入门词书 `starter-core`（36 个高频词，随 JS 打包，不走 `/dicts/`）

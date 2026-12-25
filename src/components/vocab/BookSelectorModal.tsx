@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
-import type { AccentType, DictBookMeta } from '../../types/vocab';
+import type { AccentType, DictBookMeta, PlacementResult } from '../../types/vocab';
 import { STARTER_BOOK_ID, parseActiveBookIds } from '../../lib/dictLoader';
 import { SPRING_SNAPPY, refreshNestedGlass } from '../../lib/motion';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
@@ -25,6 +25,7 @@ import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 import { BookPreviewView } from './BookPreviewView';
 import { MobileBookSelectorSheet } from './MobileBookSelectorSheet';
+import { PlacementEntryBanner } from '../placement/PlacementEntryBanner';
 
 interface BookSelectorModalProps {
   catalog: DictBookMeta[];
@@ -34,6 +35,8 @@ interface BookSelectorModalProps {
   loadingBookId: string | null;
   batchProgress?: { done: number; total: number } | null;
   error: string | null;
+  placementResult?: PlacementResult | null;
+  onOpenPlacementTest?: (mode: 'intro' | 'result') => void;
   onSelect: (book: DictBookMeta) => Promise<void>;
   onSelectBooks?: (books: DictBookMeta[]) => Promise<void>;
   onRemove: (bookId: string) => Promise<void>;
@@ -57,6 +60,8 @@ export function BookSelectorModal({
   loadingBookId,
   batchProgress,
   error,
+  placementResult = null,
+  onOpenPlacementTest,
   onSelect,
   onSelectBooks,
   onRemove,
@@ -206,6 +211,8 @@ export function BookSelectorModal({
         loadingBookId={loadingBookId}
         batchProgress={batchProgress}
         error={error}
+        placementResult={placementResult}
+        onOpenPlacementTest={onOpenPlacementTest}
         previewBook={previewBook}
         listRef={listRef}
         onQueryChange={setQuery}
@@ -257,6 +264,13 @@ export function BookSelectorModal({
             </div>
 
             <div className="shrink-0 space-y-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 px-5 py-3.5">
+              {onOpenPlacementTest && !multiSelectMode && (
+                <PlacementEntryBanner
+                  savedResult={placementResult}
+                  glass={false}
+                  onOpenTest={onOpenPlacementTest}
+                />
+              )}
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <div className="relative flex-1">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
@@ -590,6 +604,13 @@ export function BookSelectorModal({
 
                 {/* Search & Category Tabs */}
                 <div className="shrink-0 space-y-3 border-b border-black/8 dark:border-white/10 px-5 py-3.5">
+                  {onOpenPlacementTest && !multiSelectMode && (
+                    <PlacementEntryBanner
+                      savedResult={placementResult}
+                      glass
+                      onOpenTest={onOpenPlacementTest}
+                    />
+                  )}
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
                     <GlassInput
                       size="md"

@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { ReviewLog, UserSettings, WordItem } from '../types/vocab';
+import type { PlacementResult, ReviewLog, UserSettings, WordItem } from '../types/vocab';
 import { clamp, DEFAULT_SETTINGS } from './ebbinghaus';
 import {
   generateNonExtractableLocalKey,
@@ -8,12 +8,29 @@ import {
   unsealLocalApiKeyWithKey,
 } from './aiCrypto';
 import { normalizeAiConfig } from './aiMnemonic';
+import { isValidPlacementResult } from './placement';
 import { DEFAULT_SHORTCUTS } from './shortcuts';
 import { mergeSyncData } from './sync';
 import { createDemoData, createSeedData } from '../data/seedWords';
 
 type LocalChangeListener = (options: { immediate: boolean }) => void;
 const localChangeListeners = new Set<LocalChangeListener>();
+
+type PlacementResultListener = (result: PlacementResult | null) => void;
+const placementResultListeners = new Set<PlacementResultListener>();
+
+export function subscribePlacementResultChanged(listener: PlacementResultListener): () => void {
+  placementResultListeners.add(listener);
+  return () => {
+    placementResultListeners.delete(listener);
+  };
+}
+
+function notifyPlacementResultChanged(result: PlacementResult | null): void {
+  for (const listener of placementResultListeners) {
+    listener(result);
+  }
+}
 
 /**
  * 通知云同步模块：本地学习数据已发生变化（用于防抖自动上传或本轮结束后立即上传）
@@ -84,6 +101,7 @@ const SEEDED_KEY = 'db_seeded_v1';
 const ONBOARDING_STATUS_KEY = 'onboarding_status_v1';
 const DEMO_MODE_KEY = 'demo_mode_v1';
 const LOCAL_AI_DEVICE_KEY_META = 'ai_local_device_key_v1';
+const PLACEMENT_RESULT_KEY = 'placement_result_v1';
 const EXTRA_QUEUE_STORAGE_KEY = 'ebbinghaus-extra-queue-v1';
 
 export type OnboardingStatus = 'pending' | 'completed';
@@ -278,6 +296,35 @@ export function ensureInitialized(options?: { requestDemo?: boolean }): Promise<
 
 export async function markOnboardingCompleted(): Promise<void> {
   await db.meta.put({ key: ONBOARDING_STATUS_KEY, value: 'completed' });
+}
+
+export async function loadPlacementResult(): Promise<PlacementResult | null> {
+  try {
+    const row = await db.meta.get(PLACEMENT_RESULT_KEY);
+    if (isValidPlacementResult(row?.value)) {
+      return row.value;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+export async function savePlacementResult(
+  result: PlacementResult | null,
+  options?: { notifySync?: boolean }
+): Promise<PlacementResult | null> {
+  if (result && isValidPlacementResult(result)) {
+    await db.meta.put({ key: PLACEMENT_RESULT_KEY, value: result });
+    notifyPlacementResultChanged(result);
+    if (options?.notifySync !== false) {
+      notifyLocalDataChanged({ immediate: true });
+    }
+    return result;
+  }
+  await db.meta.delete(PLACEMENT_RESULT_KEY);
+  notifyPlacementResultChanged(null);
+  return null;
 }
 
 export async function isDemoModeActive(): Promise<boolean> {

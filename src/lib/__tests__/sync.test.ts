@@ -7,6 +7,7 @@ import {
   generateSyncPassphrase,
   mergeBookState,
   mergeEncryptedAiConfig,
+  mergePlacementResult,
   mergeSyncData,
   MIN_SYNC_KEY_LENGTH,
 } from '../sync';
@@ -282,6 +283,40 @@ describe('mergeEncryptedAiConfig (LWW)', () => {
     expect(mergeEncryptedAiConfig(newer, older)).toEqual(newer);
     expect(mergeEncryptedAiConfig(null, newer)).toEqual(newer);
     expect(mergeEncryptedAiConfig(older, null)).toEqual(older);
+  });
+});
+
+describe('mergePlacementResult', () => {
+  it('keeps the newer testedAt placement result across devices and ignores malformed blobs', () => {
+    const older = {
+      version: 1 as const,
+      testedAt: 1000,
+      track: 'college' as const,
+      theta: 3.8,
+      estimatedVocab: 4500,
+      levelLabel: '大学四级水平',
+      levelSummary: 'summary',
+      questionCount: 22,
+      correctCount: 15,
+      unknownCount: 4,
+      bandStats: [{ band: 4, correct: 4, total: 6 }],
+      recommendedBookIds: ['cet4-core'],
+    };
+    const newer = {
+      ...older,
+      testedAt: 2500,
+      theta: 5.2,
+      estimatedVocab: 6900,
+      levelLabel: '六级 · 考研水平',
+      recommendedBookIds: ['cet6-core'],
+    };
+
+    expect(mergePlacementResult(older, newer)).toEqual(newer);
+    expect(mergePlacementResult(newer, older)).toEqual(newer);
+    expect(mergePlacementResult(null, newer)).toEqual(newer);
+    expect(mergePlacementResult(older, null)).toEqual(older);
+    expect(mergePlacementResult(null, null)).toBeNull();
+    expect(mergePlacementResult({ invalid: true } as unknown as typeof older, older)).toEqual(older);
   });
 });
 
