@@ -444,11 +444,14 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const currentWord = queue[0] ?? null;
   const accentRef = useRef(settings.accent);
   accentRef.current = settings.accent;
+  const studyModeRef = useRef(settings.studyMode ?? 'recall');
+  studyModeRef.current = settings.studyMode ?? 'recall';
 
   const prevSpokenWordIdRef = useRef<string | null>(null);
   useEffect(() => {
     const nextId = currentWord?.id ?? null;
-    if (settings.autoSpeak && currentWord) {
+    const shouldAutoSpeak = settings.autoSpeak || studyModeRef.current === 'listen';
+    if (shouldAutoSpeak && currentWord) {
       speakWord(currentWord.word, accentRef.current);
     } else if (prevSpokenWordIdRef.current !== null && prevSpokenWordIdRef.current !== nextId) {
       stopSpeaking();

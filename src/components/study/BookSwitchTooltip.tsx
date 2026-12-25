@@ -4,6 +4,7 @@ import { SPRING_SNAPPY } from '../../lib/motion';
 interface BookSwitchTooltipProps {
   bookCount: number;
   placement?: 'top' | 'bottom';
+  align?: 'center' | 'start';
   onDismiss: () => void;
 }
 
@@ -15,19 +16,21 @@ interface BookSwitchTooltipProps {
 export function BookSwitchTooltip({
   bookCount,
   placement = 'bottom',
+  align = 'center',
   onDismiss,
 }: BookSwitchTooltipProps) {
   const countText = bookCount > 0 ? `${bookCount} 本` : '多本';
   const isTop = placement === 'top';
+  const isStart = align === 'start';
 
   return (
     <div
       role="status"
       aria-live="polite"
       onClick={(e) => e.stopPropagation()}
-      className={`absolute left-1/2 z-40 w-max max-w-[min(272px,calc(100vw-2rem))] -translate-x-1/2 ${
-        isTop ? 'bottom-full mb-2.5' : 'top-full mt-2.5'
-      }`}
+      className={`absolute z-40 w-max max-w-[min(272px,calc(100vw-2rem))] ${
+        isStart ? 'left-0' : 'left-1/2 -translate-x-1/2'
+      } ${isTop ? 'bottom-full mb-2.5' : 'top-full mt-2.5'}`}
     >
       <motion.div
         initial={{ opacity: 0, y: isTop ? 4 : -4, scale: 0.96 }}
@@ -38,9 +41,9 @@ export function BookSwitchTooltip({
         <div className="relative rounded-full bg-[var(--accent)] pl-3.5 pr-1.5 py-1.5 text-[12px] leading-none text-white shadow-[0_10px_26px_-8px_rgba(37,99,235,0.55),0_2px_6px_rgba(15,23,42,0.12)]">
           <span
             aria-hidden="true"
-            className={`absolute left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 rounded-[2px] bg-[var(--accent)] ${
-              isTop ? '-bottom-1' : '-top-1'
-            }`}
+            className={`absolute h-2.5 w-2.5 rotate-45 rounded-[2px] bg-[var(--accent)] ${
+              isStart ? 'left-7' : 'left-1/2 -translate-x-1/2'
+            } ${isTop ? '-bottom-1' : '-top-1'}`}
           />
           <div className="relative z-10 flex items-center gap-2">
             <span className="text-trim whitespace-nowrap">

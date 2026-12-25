@@ -380,9 +380,16 @@ export async function loadSettings(): Promise<UserSettings> {
     }
   }
 
+  const rawStudyMode = saved.studyMode;
+  const studyMode =
+    rawStudyMode === 'recall' || rawStudyMode === 'listen' || rawStudyMode === 'spell'
+      ? rawStudyMode
+      : DEFAULT_SETTINGS.studyMode;
+
   const merged: UserSettings = {
     ...DEFAULT_SETTINGS,
     ...restSaved,
+    studyMode,
     dailyLimit: resolveDailyLimit(saved),
     shortcuts: rawShortcuts,
     aiConfig: {

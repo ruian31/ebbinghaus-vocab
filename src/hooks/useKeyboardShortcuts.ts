@@ -4,6 +4,8 @@ import { DEFAULT_SHORTCUTS, matchesShortcut } from '../lib/shortcuts';
 
 interface StudyShortcutHandlers {
   enabled: boolean;
+  /** 拼写默写未揭晓阶段禁用单键快捷键（保留 Ctrl/Cmd+Z 撤销） */
+  disableSingleKeyShortcuts?: boolean;
   hasCurrentWord: boolean;
   revealed: boolean;
   canUndo: boolean;
@@ -17,6 +19,7 @@ interface StudyShortcutHandlers {
 
 export function useKeyboardShortcuts({
   enabled,
+  disableSingleKeyShortcuts = false,
   hasCurrentWord,
   revealed,
   canUndo,
@@ -37,6 +40,27 @@ export function useKeyboardShortcuts({
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
         return;
       }
+
+      // 始终支持标准 Ctrl+Z / Cmd+Z 撤销（含本轮完成页与拼写模式）
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === 'KeyZ') {
+        const target = e.target as HTMLElement | null;
+        const isEditable =
+          target &&
+          (target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable ||
+            (target.tagName === 'INPUT' && !disableSingleKeyShortcuts));
+        if (!isEditable && canUndo) {
+          e.preventDefault();
+          onUndo();
+        }
+        return;
+      }
+
+      if (disableSingleKeyShortcuts) {
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -45,15 +69,6 @@ export function useKeyboardShortcuts({
           target.tagName === 'SELECT' ||
           target.isContentEditable)
       ) {
-        return;
-      }
-
-      // 始终支持标准 Ctrl+Z / Cmd+Z 撤销（含本轮完成页）
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === 'KeyZ') {
-        if (canUndo) {
-          e.preventDefault();
-          onUndo();
-        }
         return;
       }
 
@@ -111,5 +126,17 @@ export function useKeyboardShortcuts({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [enabled, hasCurrentWord, revealed, canUndo, shortcuts, onReveal, onSpeak, onUndo, onMaster, onRate]);
+  }, [
+    enabled,
+    disableSingleKeyShortcuts,
+    hasCurrentWord,
+    revealed,
+    canUndo,
+    shortcuts,
+    onReveal,
+    onSpeak,
+    onUndo,
+    onMaster,
+    onRate,
+  ]);
 }

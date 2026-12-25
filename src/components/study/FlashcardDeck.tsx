@@ -7,9 +7,11 @@ import type {
   AiMnemonicStyle,
   ReviewRating,
   ShortcutMap,
+  StudyMode,
   WordItem,
 } from '../../types/vocab';
 import { triggerHapticSelection } from '../../lib/native';
+import type { SpellingResultSummary } from '../../lib/spelling';
 import type { CardDragContext, CardExitTransition } from '../../hooks/useStudySession';
 import { Flashcard, type CardBorderEmphasis, type CardTone } from './Flashcard';
 import { SwipeGestureHint, type SwipeHintDirection } from './SwipeGestureHint';
@@ -19,6 +21,8 @@ interface FlashcardDeckProps {
   completedCount: number;
   totalCount: number;
   revealed: boolean;
+  studyMode?: StudyMode;
+  spellingSummary?: SpellingResultSummary | null;
   accent: AccentType;
   shortcuts: ShortcutMap;
   hoveredRating: ReviewRating | null;
@@ -30,6 +34,7 @@ interface FlashcardDeckProps {
   onExitTransitionComplete?: (id: string) => void;
   onUndoAnimationComplete?: (eventId: number) => void;
   onReveal: () => void;
+  onSpellingComplete?: (summary: SpellingResultSummary) => void;
   onRate: (rating: ReviewRating, dragContext?: CardDragContext) => Promise<void>;
   onMaster?: () => void;
   onHoverMaster?: (hovering: boolean) => void;
@@ -83,6 +88,7 @@ function smoothPeekBell(u: number): number {
 
 interface OutgoingCardLayerProps {
   item: CardExitTransition;
+  studyMode: StudyMode;
   accent: AccentType;
   shortcuts: ShortcutMap;
   onTuckLanded: () => void;
@@ -91,6 +97,7 @@ interface OutgoingCardLayerProps {
 
 function OutgoingCardLayer({
   item,
+  studyMode,
   accent,
   shortcuts,
   onTuckLanded,
@@ -298,6 +305,7 @@ function OutgoingCardLayer({
           completedCount={item.completedCount}
           totalCount={item.totalCount}
           revealed={false}
+          studyMode={studyMode}
           accent={accent}
           shortcuts={shortcuts}
           interactive={false}
@@ -313,6 +321,7 @@ function OutgoingCardLayer({
         completedCount={item.completedCount}
         totalCount={item.totalCount}
         revealed={item.wasRevealed ?? true}
+        studyMode={studyMode}
         accent={accent}
         shortcuts={shortcuts}
         interactive={false}
@@ -354,6 +363,8 @@ export function FlashcardDeck({
   completedCount,
   totalCount,
   revealed,
+  studyMode = 'recall',
+  spellingSummary = null,
   accent,
   shortcuts,
   hoveredRating,
@@ -365,6 +376,7 @@ export function FlashcardDeck({
   onExitTransitionComplete,
   onUndoAnimationComplete,
   onReveal,
+  onSpellingComplete,
   onRate,
   onMaster,
   onHoverMaster,
@@ -854,7 +866,7 @@ export function FlashcardDeck({
       }
 
       if (wasTap) {
-        if (!revealed) {
+        if (!revealed && studyMode !== 'spell') {
           onReveal();
         }
         return;
@@ -907,7 +919,7 @@ export function FlashcardDeck({
         setDrag(IDLE_DRAG);
       }
     },
-    [revealed, onReveal, onRate, armClickSuppression, resetLiveDragDom, cancelPendingDragFrame]
+    [revealed, studyMode, onReveal, onRate, armClickSuppression, resetLiveDragDom, cancelPendingDragFrame]
   );
 
   // Derive active front card visual feedback (drag takes priority over button hover)
@@ -1191,6 +1203,8 @@ export function FlashcardDeck({
                 completedCount={completedCount}
                 totalCount={totalCount}
                 revealed={revealed}
+                studyMode={studyMode}
+                spellingSummary={spellingSummary}
                 accent={accent}
                 shortcuts={shortcuts}
                 interactive={true}
@@ -1205,6 +1219,7 @@ export function FlashcardDeck({
                 onPointerUp={(e) => finishPointer(e, false)}
                 onPointerCancel={(e) => finishPointer(e, true)}
                 onReveal={onReveal}
+                onSpellingComplete={onSpellingComplete}
                 onMaster={onMaster}
                 onHoverMaster={onHoverMaster}
                 onSpeak={onSpeak}
@@ -1255,6 +1270,7 @@ export function FlashcardDeck({
               completedCount={completedCount + layerIdx}
               totalCount={totalCount}
               revealed={false}
+              studyMode={studyMode}
               accent={accent}
               shortcuts={shortcuts}
               interactive={false}
@@ -1282,6 +1298,7 @@ export function FlashcardDeck({
           <OutgoingCardLayer
             key={item.id}
             item={item}
+            studyMode={studyMode}
             accent={accent}
             shortcuts={shortcuts}
             onTuckLanded={handleTuckLanded}

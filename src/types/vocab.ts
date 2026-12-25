@@ -23,6 +23,8 @@ export type IntervalPresetId = 'standard' | 'relaxed' | 'intensive' | 'custom';
 
 export type MobileRatingLayout = 'row4' | 'grid2x2' | 'tiered' | 'slider';
 
+export type StudyMode = 'recall' | 'listen' | 'spell';
+
 export type TabKey = 'study' | 'vocab' | 'stats' | 'settings';
 
 export type SettingsSection = 'plan' | 'appearance' | 'ai' | 'shortcuts' | 'sync';
@@ -167,6 +169,8 @@ export interface UserSettings {
   dailyLimit: number;
   accent: AccentType;
   autoSpeak: boolean;
+  /** 学习模式：recall=认词闪卡, listen=听音回忆, spell=拼写默写 */
+  studyMode: StudyMode;
   theme: ThemeMode;
   /** 是否开启 WebGL2 液态玻璃动效（默认开启，关闭可切换为轻量模式提升低配设备流畅度） */
   liquidGlass: boolean;

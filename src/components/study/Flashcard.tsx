@@ -6,7 +6,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCheck, Volume2 } from 'lucide-react';
+import { CheckCheck, Sparkles, Volume2 } from 'lucide-react';
 import {
   GlassButtonGroup,
   GlassButtonGroupItem,
@@ -19,16 +19,20 @@ import type {
   AiMnemonicConfig,
   AiMnemonicStyle,
   ShortcutMap,
+  StudyMode,
   WordItem,
 } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
 import { getRetryProgress } from '../../lib/ebbinghaus';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { triggerHapticImpact } from '../../lib/native';
+import type { SpellingResultSummary } from '../../lib/spelling';
 import { isSpeechMatching, speakExample, stopSpeaking } from '../../lib/speech';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { SpeakingWaveIcon, useSpeechPlaybackState } from '../ui/SpeakingWaveIcon';
+import { ListeningPrompt } from './ListeningPrompt';
 import { MnemonicBox } from './MnemonicBox';
+import { SpellingPractice } from './SpellingPractice';
 
 export type CardTone = 'error' | 'warn' | 'info' | 'success';
 export type CardBorderEmphasis = 'active' | 'hover';
@@ -175,6 +179,8 @@ export interface FlashcardProps
   completedCount: number;
   totalCount: number;
   revealed: boolean;
+  studyMode?: StudyMode;
+  spellingSummary?: SpellingResultSummary | null;
   accent: AccentType;
   shortcuts: ShortcutMap;
   interactive?: boolean;
@@ -190,6 +196,7 @@ export interface FlashcardProps
   className?: string;
   style?: CSSProperties;
   onReveal?: () => void;
+  onSpellingComplete?: (summary: SpellingResultSummary) => void;
   onMaster?: () => void;
   onHoverMaster?: (hovering: boolean) => void;
   onSpeak?: () => void;
@@ -212,6 +219,8 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     completedCount,
     totalCount,
     revealed,
+    studyMode = 'recall',
+    spellingSummary = null,
     accent,
     shortcuts,
     interactive = true,
@@ -227,6 +236,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     className = '',
     style,
     onReveal,
+    onSpellingComplete,
     onMaster,
     onHoverMaster,
     onSpeak,
@@ -299,6 +309,113 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     : `第 ${word.stage} 阶段`;
 
   const displayProgress = `${Math.min(completedCount + 1, Math.max(1, totalCount))} / ${Math.max(1, totalCount)}`;
+  const isListeningHidden = studyMode === 'listen' && !revealed;
+  const isSpellingHidden = studyMode === 'spell' && !revealed;
+  const activeSpellingBadge =
+    revealed && spellingSummary && spellingSummary.wordId === word.id && !spellingSummary.skipped
+      ? spellingSummary
+      : null;
+  const interactiveCursorClass = !interactive
+    ? 'pointer-events-none'
+    : revealed
+    ? 'cursor-grab'
+    : isSpellingHidden
+    ? 'cursor-default'
+    : 'cursor-pointer';
+
+  const audioPillControl = useWebGLCard ? (
+    interactive ? (
+      <GlassButtonGroup
+        size="sm"
+        material="clear"
+        aria-label="发音控制"
+        data-no-drag="true"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <GlassButtonGroupItem
+          title="点击切换美音/英音"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleAccent?.();
+          }}
+        >
+          {accent === 'en-US' ? '美/英' : '英/美'}
+        </GlassButtonGroupItem>
+        <GlassButtonGroupSeparator />
+        <GlassButtonGroupItem
+          aria-label={isSpeakingWord ? '正在朗读单词' : '朗读单词'}
+          title={`朗读发音 (${speakKey})`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSpeak?.();
+          }}
+        >
+          {isSpeakingWord ? (
+            <SpeakingWaveIcon className="h-3.5 w-3.5 text-[var(--accent)]" />
+          ) : (
+            <Volume2 />
+          )}
+        </GlassButtonGroupItem>
+      </GlassButtonGroup>
+    ) : (
+      <div className="inline-flex h-7 items-center overflow-hidden rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)]/80 px-2.5 gap-2 text-[12px] leading-none">
+        <span className="font-medium text-[var(--text-secondary)]">
+          {accent === 'en-US' ? '美/英' : '英/美'}
+        </span>
+        <span className="h-3.5 w-[1px] bg-[var(--border-strong)]" />
+        <Volume2 className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+      </div>
+    )
+  ) : (
+    <div
+      data-no-drag="true"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      className={`inline-flex h-7 items-center overflow-hidden text-[12px] leading-none ${
+        glass
+          ? 'rounded-full border border-black/10 dark:border-white/18 bg-white/80 dark:bg-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_2px_8px_rgba(15,23,42,0.06)]'
+          : 'rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)]'
+      }`}
+    >
+      <motion.button
+        type="button"
+        tabIndex={interactive ? 0 : -1}
+        whileTap={interactive ? { scale: 0.93 } : undefined}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleAccent?.();
+        }}
+        title="点击切换美音/英音"
+        className="inline-flex h-full items-center px-2.5 font-medium leading-none text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:bg-black/5 dark:active:bg-white/10 transition-colors cursor-pointer"
+      >
+        {accent === 'en-US' ? '美/英' : '英/美'}
+      </motion.button>
+      <span className="h-3.5 w-[1px] bg-[var(--border-strong)]" />
+      <motion.button
+        type="button"
+        tabIndex={interactive ? 0 : -1}
+        whileTap={interactive ? { scale: 0.88 } : undefined}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSpeak?.();
+        }}
+        aria-label={isSpeakingWord ? '正在朗读单词' : '朗读单词'}
+        title={`朗读发音 (${speakKey})`}
+        className={`inline-flex h-full items-center justify-center px-2.5 active:bg-black/5 dark:active:bg-white/10 transition-colors cursor-pointer ${
+          isSpeakingWord
+            ? 'text-[var(--accent)]'
+            : 'text-[var(--text-secondary)] hover:text-[var(--accent)]'
+        }`}
+      >
+        {isSpeakingWord ? (
+          <SpeakingWaveIcon className="h-3.5 w-3.5" />
+        ) : (
+          <Volume2 className="h-3.5 w-3.5" />
+        )}
+      </motion.button>
+    </div>
+  );
 
   const cardInner = (
     <>
@@ -367,223 +484,199 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         </div>
       </div>
 
-      {/* Main Word */}
-      <h1 className="text-[26px] md:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--text-primary)] break-words">
-        {word.word}
-      </h1>
-
-      {/* Phonetic + POS + US/UK Audio Pill */}
-      <div className="mt-1.5 md:mt-2.5 flex flex-wrap items-center gap-2 md:gap-2.5 text-[13px] md:text-[14px] text-[var(--text-secondary)]">
-        {word.phonetic && <span className="font-mono text-[12.5px] md:text-[13.5px]">{word.phonetic}</span>}
-        {word.phonetic && word.pos && <span className="text-[var(--text-muted)]">·</span>}
-        {word.pos && <span>[{word.pos}]</span>}
-
-        {useWebGLCard ? (
-          interactive ? (
-            <GlassButtonGroup
-              size="sm"
-              material="clear"
-              aria-label="发音控制"
-              data-no-drag="true"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <GlassButtonGroupItem
-                title="点击切换美音/英音"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleAccent?.();
-                }}
-              >
-                {accent === 'en-US' ? '美/英' : '英/美'}
-              </GlassButtonGroupItem>
-              <GlassButtonGroupSeparator />
-              <GlassButtonGroupItem
-                aria-label={isSpeakingWord ? '正在朗读单词' : '朗读单词'}
-                title={`朗读发音 (${speakKey})`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSpeak?.();
-                }}
-              >
-                {isSpeakingWord ? (
-                  <SpeakingWaveIcon className="h-3.5 w-3.5 text-[var(--accent)]" />
-                ) : (
-                  <Volume2 />
-                )}
-              </GlassButtonGroupItem>
-            </GlassButtonGroup>
-          ) : (
-            <div className="inline-flex h-7 items-center overflow-hidden rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)]/80 px-2.5 gap-2 text-[12px] leading-none">
-              <span className="font-medium text-[var(--text-secondary)]">
-                {accent === 'en-US' ? '美/英' : '英/美'}
-              </span>
-              <span className="h-3.5 w-[1px] bg-[var(--border-strong)]" />
-              <Volume2 className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+      {isListeningHidden ? (
+        <ListeningPrompt
+          key={`listen-${word.id}-${word.reviewCount}`}
+          word={word}
+          accent={accent}
+          isSpeakingWord={isSpeakingWord}
+          interactive={interactive}
+          revealKey={revealKey}
+          speakKey={speakKey}
+          isMobile={isMobile}
+          onSpeak={onSpeak}
+          onToggleAccent={onToggleAccent}
+        />
+      ) : isSpellingHidden ? (
+        <>
+          {/* Spelling Prompt Header: Meaning + POS + Audio */}
+          <div className="space-y-1.5 md:space-y-2">
+            <p className="text-[17px] md:text-[21px] font-bold leading-snug tracking-[-0.015em] text-[var(--text-primary)] line-clamp-2">
+              {word.meaning}
+            </p>
+            <div className="flex flex-wrap items-center gap-2 md:gap-2.5 text-[12.5px] md:text-[13.5px] text-[var(--text-secondary)]">
+              {word.pos && <span>[{word.pos}]</span>}
+              {word.phonetic && (
+                <>
+                  {word.pos && <span className="text-[var(--text-muted)]">·</span>}
+                  <span className="font-mono text-[12px] md:text-[13px] opacity-85">{word.phonetic}</span>
+                </>
+              )}
+              {audioPillControl}
             </div>
-          )
-        ) : (
-          <div
-            data-no-drag="true"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            className={`inline-flex h-7 items-center overflow-hidden text-[12px] leading-none ${
-              glass
-                ? 'rounded-full border border-black/10 dark:border-white/18 bg-white/80 dark:bg-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_2px_8px_rgba(15,23,42,0.06)]'
-                : 'rounded-md border border-[var(--border-strong)] bg-[var(--bg-subtle)]'
-            }`}
-          >
-            <motion.button
-              type="button"
-              tabIndex={interactive ? 0 : -1}
-              whileTap={interactive ? { scale: 0.93 } : undefined}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleAccent?.();
-              }}
-              title="点击切换美音/英音"
-              className="inline-flex h-full items-center px-2.5 font-medium leading-none text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:bg-black/5 dark:active:bg-white/10 transition-colors cursor-pointer"
-            >
-              {accent === 'en-US' ? '美/英' : '英/美'}
-            </motion.button>
-            <span className="h-3.5 w-[1px] bg-[var(--border-strong)]" />
-            <motion.button
-              type="button"
-              tabIndex={interactive ? 0 : -1}
-              whileTap={interactive ? { scale: 0.88 } : undefined}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSpeak?.();
-              }}
-              aria-label={isSpeakingWord ? '正在朗读单词' : '朗读单词'}
-              title={`朗读发音 (${speakKey})`}
-              className={`inline-flex h-full items-center justify-center px-2.5 active:bg-black/5 dark:active:bg-white/10 transition-colors cursor-pointer ${
-                isSpeakingWord
-                  ? 'text-[var(--accent)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--accent)]'
-              }`}
-            >
-              {isSpeakingWord ? (
-                <SpeakingWaveIcon className="h-3.5 w-3.5" />
-              ) : (
-                <Volume2 className="h-3.5 w-3.5" />
-              )}
-            </motion.button>
           </div>
-        )}
-      </div>
 
-      {/* Hairline Divider */}
-      <div className="my-3.5 md:my-5 h-[1px] w-full shrink-0 bg-[var(--border-subtle)]" />
+          <div className="my-2.5 md:my-4 h-[1px] w-full shrink-0 bg-[var(--border-subtle)]" />
 
-      {/* Meaning, Example & Multi-Mnemonic Selector (Fixed-Height Region -> Zero RatingBar Jump) */}
-      <div
-        className={`flex flex-1 min-h-0 flex-col overflow-y-auto overscroll-contain pr-0.5 transition-opacity duration-200 ${
-          interactive ? 'touch-pan-y' : ''
-        } ${dimBody ? 'opacity-25' : 'opacity-100'}`}
-      >
-        <AnimatePresence mode="wait" initial={false}>
-          {revealed ? (
-            <motion.div
-              key="revealed"
-              initial={interactive ? { opacity: 0, y: 5 } : false}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -3 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="my-auto space-y-2.5 md:space-y-3"
-            >
-              <p className="text-[15px] md:text-[17px] font-medium leading-relaxed text-[var(--text-primary)] line-clamp-2">
-                {word.meaning}
-              </p>
-
-              {word.example && (
-                <div className="space-y-0.5">
-                  {interactive ? (
-                    <button
-                      type="button"
-                      data-drag-passthrough="true"
-                      onClick={handleSpeakExample}
-                      title={isSpeakingExample ? '点击停止朗读' : '点击朗读例句'}
-                      aria-label={isSpeakingExample ? '停止朗读例句' : `朗读例句：${word.example}`}
-                      aria-pressed={isSpeakingExample}
-                      className="group flex max-w-full items-start gap-1.5 py-0.5 text-left transition-opacity active:opacity-75 cursor-pointer"
-                    >
-                      {isSpeakingExample ? (
-                        <SpeakingWaveIcon className="mt-[3px] md:mt-[4px] h-3.5 w-3.5 text-[var(--accent)]" />
-                      ) : (
-                        <Volume2 className="mt-[3px] md:mt-[4px] h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors" />
-                      )}
-                      <span
-                        className={`text-[13px] md:text-[14px] italic leading-relaxed line-clamp-2 transition-colors ${
-                          isSpeakingExample
-                            ? 'text-[var(--accent)]'
-                            : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {word.example}
-                      </span>
-                    </button>
-                  ) : (
-                    <p className="text-[13px] md:text-[14px] italic leading-relaxed text-[var(--text-secondary)] line-clamp-2">
-                      {word.example}
-                    </p>
-                  )}
-                  {word.exampleCn && (
-                    <p
-                      className={`text-[12px] md:text-[13px] text-[var(--text-muted)] line-clamp-1 ${
-                        interactive ? 'pl-3.5' : ''
+          <SpellingPractice
+            key={`spell-${word.id}-${word.reviewCount}`}
+            word={word}
+            interactive={interactive}
+            onComplete={(summary) => onSpellingComplete?.(summary)}
+            onRevealAnswer={() => onReveal?.()}
+            onSpeak={onSpeak}
+          />
+        </>
+      ) : (
+        <>
+          {/* Main Word (+ optional spelling completion badge) */}
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <h1 className="text-[26px] md:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--text-primary)] break-words">
+              {word.word}
+            </h1>
+            {activeSpellingBadge && (
+              <motion.span
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold leading-none ${
+                  activeSpellingBadge.perfect
+                    ? 'bg-emerald-500/14 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300'
+                    : 'bg-amber-500/14 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300'
+                }`}
+              >
+                <Sparkles className="h-3 w-3 shrink-0" />
+                <span>
+                  {activeSpellingBadge.perfect
+                    ? '一次拼对'
+                    : `拼写完成${activeSpellingBadge.mistakes > 0 ? ` · 错${activeSpellingBadge.mistakes}` : ''}${
+                        activeSpellingBadge.hints > 0 ? ` · 提示${activeSpellingBadge.hints}` : ''
                       }`}
-                    >
-                      （{word.exampleCn}）
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {interactive ? (
-                <MnemonicBox
-                  word={word}
-                  aiConfig={aiConfig}
-                  onSelectIndex={onSelectMnemonicIndex ?? NOOP_ASYNC}
-                  onAppendMnemonic={onAppendMnemonic ?? NOOP_ASYNC}
-                  onAppendMnemonics={onAppendMnemonics}
-                  onEditMnemonicAt={onEditMnemonicAt ?? NOOP_ASYNC}
-                  onUpdateAiStyles={onUpdateAiStyles}
-                  onOpenAiSettings={onOpenAiSettings}
-                />
-              ) : null}
-            </motion.div>
-          ) : isMobile ? (
-            <motion.div
-              key="hidden-mobile"
-              initial={interactive ? { opacity: 0 } : false}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.12 }}
-              className="flex h-full min-h-[108px] flex-col items-center justify-center py-3.5 text-center"
-            >
-              {interactive && (
-                <span className="text-[12.5px] font-normal text-[var(--text-muted)] opacity-55">
-                  回想一下它的释义与用法…
                 </span>
+              </motion.span>
+            )}
+          </div>
+
+          {/* Phonetic + POS + US/UK Audio Pill */}
+          <div className="mt-1.5 md:mt-2.5 flex flex-wrap items-center gap-2 md:gap-2.5 text-[13px] md:text-[14px] text-[var(--text-secondary)]">
+            {word.phonetic && <span className="font-mono text-[12.5px] md:text-[13.5px]">{word.phonetic}</span>}
+            {word.phonetic && word.pos && <span className="text-[var(--text-muted)]">·</span>}
+            {word.pos && <span>[{word.pos}]</span>}
+            {audioPillControl}
+          </div>
+
+          {/* Hairline Divider */}
+          <div className="my-3.5 md:my-5 h-[1px] w-full shrink-0 bg-[var(--border-subtle)]" />
+
+          {/* Meaning, Example & Multi-Mnemonic Selector (Fixed-Height Region -> Zero RatingBar Jump) */}
+          <div
+            className={`flex flex-1 min-h-0 flex-col overflow-y-auto overscroll-contain pr-0.5 transition-opacity duration-200 ${
+              interactive ? 'touch-pan-y' : ''
+            } ${dimBody ? 'opacity-25' : 'opacity-100'}`}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              {revealed ? (
+                <motion.div
+                  key="revealed"
+                  initial={interactive ? { opacity: 0, y: 5 } : false}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -3 }}
+                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  className="my-auto space-y-2.5 md:space-y-3"
+                >
+                  <p className="text-[15px] md:text-[17px] font-medium leading-relaxed text-[var(--text-primary)] line-clamp-2">
+                    {word.meaning}
+                  </p>
+
+                  {word.example && (
+                    <div className="space-y-0.5">
+                      {interactive ? (
+                        <button
+                          type="button"
+                          data-drag-passthrough="true"
+                          onClick={handleSpeakExample}
+                          title={isSpeakingExample ? '点击停止朗读' : '点击朗读例句'}
+                          aria-label={isSpeakingExample ? '停止朗读例句' : `朗读例句：${word.example}`}
+                          aria-pressed={isSpeakingExample}
+                          className="group flex max-w-full items-start gap-1.5 py-0.5 text-left transition-opacity active:opacity-75 cursor-pointer"
+                        >
+                          {isSpeakingExample ? (
+                            <SpeakingWaveIcon className="mt-[3px] md:mt-[4px] h-3.5 w-3.5 text-[var(--accent)]" />
+                          ) : (
+                            <Volume2 className="mt-[3px] md:mt-[4px] h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors" />
+                          )}
+                          <span
+                            className={`text-[13px] md:text-[14px] italic leading-relaxed line-clamp-2 transition-colors ${
+                              isSpeakingExample
+                                ? 'text-[var(--accent)]'
+                                : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {word.example}
+                          </span>
+                        </button>
+                      ) : (
+                        <p className="text-[13px] md:text-[14px] italic leading-relaxed text-[var(--text-secondary)] line-clamp-2">
+                          {word.example}
+                        </p>
+                      )}
+                      {word.exampleCn && (
+                        <p
+                          className={`text-[12px] md:text-[13px] text-[var(--text-muted)] line-clamp-1 ${
+                            interactive ? 'pl-3.5' : ''
+                          }`}
+                        >
+                          （{word.exampleCn}）
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {interactive ? (
+                    <MnemonicBox
+                      word={word}
+                      aiConfig={aiConfig}
+                      onSelectIndex={onSelectMnemonicIndex ?? NOOP_ASYNC}
+                      onAppendMnemonic={onAppendMnemonic ?? NOOP_ASYNC}
+                      onAppendMnemonics={onAppendMnemonics}
+                      onEditMnemonicAt={onEditMnemonicAt ?? NOOP_ASYNC}
+                      onUpdateAiStyles={onUpdateAiStyles}
+                      onOpenAiSettings={onOpenAiSettings}
+                    />
+                  ) : null}
+                </motion.div>
+              ) : isMobile ? (
+                <motion.div
+                  key="hidden-mobile"
+                  initial={interactive ? { opacity: 0 } : false}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.12 }}
+                  className="flex h-full min-h-[108px] flex-col items-center justify-center py-3.5 text-center"
+                >
+                  {interactive && (
+                    <span className="text-[12.5px] font-normal text-[var(--text-muted)] opacity-55">
+                      回想一下它的释义与用法…
+                    </span>
+                  )}
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="hidden"
+                  initial={interactive ? { opacity: 0 } : false}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.12 }}
+                  className="flex h-full min-h-[108px] md:min-h-[140px] flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-black/[0.025] dark:bg-white/[0.03] py-3.5 text-center"
+                >
+                  <span className="text-[13.5px] md:text-[14px] font-medium text-[var(--text-secondary)]">
+                    {`点击或按 ${revealKey} 查看释义`}
+                  </span>
+                </motion.div>
               )}
-            </motion.div>
-          ) : (
-            <motion.div
-              key="hidden"
-              initial={interactive ? { opacity: 0 } : false}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.12 }}
-              className="flex h-full min-h-[108px] md:min-h-[140px] flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-black/[0.025] dark:bg-white/[0.03] py-3.5 text-center"
-            >
-              <span className="text-[13.5px] md:text-[14px] font-medium text-[var(--text-secondary)]">
-                {`点击或按 ${revealKey} 查看释义`}
-              </span>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+            </AnimatePresence>
+          </div>
+        </>
+      )}
     </>
   );
 
@@ -594,9 +687,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         style={style}
         aria-hidden={!interactive || undefined}
         data-flashcard-surface={interactive ? 'true' : undefined}
-        className={`relative flex h-[326px] md:h-[420px] w-full flex-col rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4.5 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform select-none ${
-          interactive ? (revealed ? 'cursor-grab' : 'cursor-pointer') : 'pointer-events-none'
-        } ${flatBorderClass} ${className}`}
+        className={`relative flex h-[326px] md:h-[420px] w-full flex-col rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4.5 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform select-none ${interactiveCursorClass} ${flatBorderClass} ${className}`}
         {...rest}
       >
         {activeGlowTone && (
@@ -628,13 +719,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         aria-hidden={!interactive || undefined}
         data-flashcard-surface={interactive ? 'true' : undefined}
         data-glass-skip={skipGlassBackdrop ? '' : undefined}
-        className={`relative h-[326px] md:h-[420px] w-full rounded-[24px] will-change-transform select-none ${
-          interactive
-            ? revealed
-              ? 'cursor-grab'
-              : 'cursor-pointer'
-            : 'pointer-events-none'
-        } ${className}`}
+        className={`relative h-[326px] md:h-[420px] w-full rounded-[24px] will-change-transform select-none ${interactiveCursorClass} ${className}`}
         {...rest}
       >
         {activeGlowTone && (
@@ -684,13 +769,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         interactive
           ? 'bg-white dark:bg-[#191e2a]'
           : 'bg-white dark:bg-[#1d2331]'
-      } ${
-        interactive
-          ? revealed
-            ? 'cursor-grab'
-            : 'cursor-pointer'
-          : 'pointer-events-none'
-      } ${flatBorderClass} ${className}`}
+      } ${interactiveCursorClass} ${flatBorderClass} ${className}`}
       {...rest}
     >
       {activeGlowTone && (

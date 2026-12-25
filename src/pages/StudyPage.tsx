@@ -4,10 +4,11 @@ import { BookMarked, ChevronDown, ListChecks, Undo2 } from 'lucide-react';
 import { GlassButton, GlassCounter } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
 import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
-import type { AiMnemonicStyle, ReviewRating, UserSettings } from '../types/vocab';
+import type { AiMnemonicStyle, ReviewRating, StudyMode, UserSettings } from '../types/vocab';
 import { normalizeAiConfig } from '../lib/aiMnemonic';
 import { previewNextInterval } from '../lib/ebbinghaus';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../lib/shortcuts';
+import type { SpellingResultSummary } from '../lib/spelling';
 import { speakWord } from '../lib/speech';
 import {
   SWIPE_HINT_MAX_PASSIVE_RATINGS,
@@ -21,6 +22,7 @@ import { BookSwitchTooltip } from '../components/study/BookSwitchTooltip';
 import { FlashcardDeck } from '../components/study/FlashcardDeck';
 import { RatingBar } from '../components/study/RatingBar';
 import { SessionComplete } from '../components/study/SessionComplete';
+import { StudyModeSwitch } from '../components/study/StudyModeSwitch';
 
 const RATING_LABELS: Record<ReviewRating, string> = {
   1: '忘记',
@@ -111,9 +113,11 @@ export const StudyPage = memo(function StudyPage({
 
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
+  const studyMode: StudyMode = settings.studyMode ?? 'recall';
   const [hoveredRating, setHoveredRating] = useState<ReviewRating | null>(null);
   const [hoveredMaster, setHoveredMaster] = useState(false);
   const [dragPillVisible, setDragPillVisible] = useState(false);
+  const [spellingSummary, setSpellingSummary] = useState<SpellingResultSummary | null>(null);
   const [swipeHintEligible, setSwipeHintEligible] = useState<boolean>(() => shouldShowSwipeHint());
   const passiveRatingCountRef = useRef(0);
   const revealedRef = useRef(revealed);
@@ -157,8 +161,25 @@ export const StudyPage = memo(function StudyPage({
     setHoveredMaster(false);
     if (!revealed) {
       lastRevealAtRef.current = 0;
+      setSpellingSummary(null);
     }
   }, [currentWord?.id, currentWord?.reviewCount, revealed]);
+
+  const handleStudyModeChange = useCallback(
+    (nextMode: StudyMode) => {
+      if (nextMode === studyMode) return;
+      if (showBookHint) {
+        onDismissBookHint?.();
+      }
+      setSpellingSummary(null);
+      if (nextMode === 'listen' && currentWord && !revealedRef.current) {
+        // 同步在用户点击调用栈内发音，确保 iOS / 微信 / 小红书 WebView 音频稳定起播
+        speakWord(currentWord.word, settings.accent);
+      }
+      void onUpdateSettings({ studyMode: nextMode });
+    },
+    [studyMode, showBookHint, onDismissBookHint, currentWord, settings.accent, onUpdateSettings]
+  );
 
   const handleSpeak = () => {
     if (currentWord) {
@@ -259,9 +280,17 @@ export const StudyPage = memo(function StudyPage({
     handleReveal();
   }, [showBookHint, onDismissBookHint, handleReveal]);
 
+  const handleSpellingComplete = useCallback(
+    (summary: SpellingResultSummary) => {
+      setSpellingSummary(summary);
+      handleRevealWithHintDismiss();
+    },
+    [handleRevealWithHintDismiss]
+  );
+
   const handleStagePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!isMobile || loading || !currentWord || revealedRef.current) return;
+      if (!isMobile || loading || !currentWord || revealedRef.current || studyMode === 'spell') return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (!e.isPrimary) return;
 
@@ -281,7 +310,7 @@ export const StudyPage = memo(function StudyPage({
         y: e.clientY,
       };
     },
-    [isMobile, loading, currentWord]
+    [isMobile, loading, currentWord, studyMode]
   );
 
   const handleStagePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -312,6 +341,7 @@ export const StudyPage = memo(function StudyPage({
 
   useKeyboardShortcuts({
     enabled: isActive,
+    disableSingleKeyShortcuts: studyMode === 'spell' && !revealed,
     hasCurrentWord: Boolean(currentWord),
     revealed,
     canUndo,
@@ -352,7 +382,8 @@ export const StudyPage = memo(function StudyPage({
     [completedCount, totalSessionPlanned]
   );
 
-  const canTapStageToReveal = isMobile && !loading && Boolean(currentWord) && !revealed;
+  const canTapStageToReveal =
+    isMobile && !loading && Boolean(currentWord) && !revealed && studyMode !== 'spell';
 
   return (
     <div
@@ -503,140 +534,87 @@ export const StudyPage = memo(function StudyPage({
             useStickyMobileDock ? 'my-auto' : ''
           }`}
         >
-        {/* Mobile Active Book Quick Switch + Undo Pills (严格单行锁高 h-8，避免「撤销」进退场换行导致卡片上下闪跳) */}
-        {glass ? (
-          <div
-            data-no-stage-reveal="true"
-            className={`relative z-40 md:hidden mb-5 flex h-8 w-full flex-nowrap items-center justify-center gap-1.5 transition-[opacity,transform] duration-150 ${
-              dragPillVisible ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100 scale-100'
-            }`}
-          >
-            {/* 移动端统一使用轻量 CSS 玻璃胶囊替代 WebGL2 GlassButton，避免点击瞬间触发 WebGL 果冻回弹与弹窗/抽屉抢 GPU */}
-            <div className="relative min-w-0 shrink">
-              <button
-                type="button"
-                onClick={handleOpenBookSelectorWithHintDismiss}
-                title="点击切换学习词书"
-                className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border border-black/10 bg-white/75 px-2.5 text-[12.5px] font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(15,23,42,0.06)] active:scale-95 transition-transform dark:border-white/15 dark:bg-white/12 dark:text-white cursor-pointer"
-              >
-                <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                <span className="max-w-[130px] truncate">{activeBookName}</span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-65" />
-              </button>
-              <AnimatePresence>
-                {showBookHint && onDismissBookHint && (
-                  <BookSwitchTooltip
-                    bookCount={bookCount}
-                    placement="top"
-                    onDismiss={onDismissBookHint}
-                  />
-                )}
-              </AnimatePresence>
-            </div>
+        {/* Mobile Quiet Context Strip (无边框克制顶栏：左词书、右进度与撤销，避免与下方模式切换形成双排胶囊堆叠) */}
+        <div
+          data-no-stage-reveal="true"
+          className={`relative z-40 md:hidden mb-2.5 flex h-7 w-full items-center justify-between gap-2 px-1 transition-opacity duration-150 ${
+            dragPillVisible ? 'opacity-30 pointer-events-none' : 'opacity-100'
+          }`}
+        >
+          <div className="relative min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={handleOpenBookSelectorWithHintDismiss}
+              title="点击切换学习词书"
+              className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-lg pr-1 text-[13px] font-medium text-[var(--text-primary)]/90 active:opacity-65 transition-opacity cursor-pointer"
+            >
+              <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span className="truncate">{activeBookName}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            </button>
+            <AnimatePresence>
+              {showBookHint && onDismissBookHint && (
+                <BookSwitchTooltip
+                  bookCount={bookCount}
+                  placement="top"
+                  align="start"
+                  onDismiss={onDismissBookHint}
+                />
+              )}
+            </AnimatePresence>
+          </div>
 
+          <div className="flex shrink-0 items-center gap-2 text-[12.5px]">
             <button
               type="button"
               onClick={onOpenDailyReview}
               title="查看今日背词清单"
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-black/10 bg-white/75 px-2.5 text-[12.5px] font-semibold tabular-nums text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(15,23,42,0.06)] active:scale-95 transition-transform dark:border-white/15 dark:bg-white/12 dark:text-white cursor-pointer"
+              className="inline-flex h-7 items-center gap-1 rounded-lg px-1 font-medium tabular-nums text-[var(--text-secondary)] active:opacity-65 transition-opacity cursor-pointer"
             >
-              <ListChecks className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <span>今日</span>
-                <span className="inline-flex items-center gap-0.5 tabular-nums">
-                  <GlassCounter value={completedCount} follow />
-                  <span className="opacity-70">/</span>
-                  <GlassCounter value={totalSessionPlanned} follow />
-                </span>
+              <ListChecks className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              <span className="inline-flex items-center gap-0.5 whitespace-nowrap">
+                <GlassCounter value={completedCount} follow />
+                <span className="opacity-55">/</span>
+                <GlassCounter value={totalSessionPlanned} follow />
               </span>
             </button>
 
             <AnimatePresence mode="popLayout">
               {canUndo && (
-                <motion.button
-                  key="mobile-undo-pill"
-                  type="button"
-                  initial={{ opacity: 0, scale: 0.92 }}
+                <motion.div
+                  key="mobile-undo-action"
+                  initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.92 }}
+                  exit={{ opacity: 0, scale: 0.9 }}
                   transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                  onClick={() => void handleUndoWithToast()}
-                  title={undoTitle}
-                  aria-label={undoTitle}
-                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-black/10 bg-white/75 px-2.5 text-[12.5px] font-semibold text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(15,23,42,0.06)] active:scale-95 transition-transform dark:border-white/15 dark:bg-white/12 dark:text-white cursor-pointer"
+                  className="inline-flex items-center gap-2"
                 >
-                  <Undo2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                  <span className="whitespace-nowrap">撤销</span>
-                </motion.button>
+                  <span aria-hidden="true" className="h-3 w-px bg-[var(--border-strong)]/70" />
+                  <button
+                    type="button"
+                    onClick={() => void handleUndoWithToast()}
+                    title={undoTitle}
+                    aria-label={undoTitle}
+                    className="inline-flex h-7 items-center gap-1 rounded-lg px-1 font-medium text-[var(--accent)] active:opacity-65 transition-opacity cursor-pointer"
+                  >
+                    <Undo2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="whitespace-nowrap">撤销</span>
+                  </button>
+                </motion.div>
               )}
             </AnimatePresence>
           </div>
-        ) : (
+        </div>
+
+        {/* Lightweight Study Mode Switcher (认词 / 听音 / 拼写) */}
+        {!loading && currentWord && (
           <div
             data-no-stage-reveal="true"
-            className={`relative z-40 md:hidden mb-5 flex h-8 w-full flex-nowrap items-center justify-center gap-1.5 transition-[opacity,transform] duration-150 ${
+            className={`relative z-30 mb-3.5 md:mb-4 flex w-full items-center justify-center transition-[opacity,transform] duration-150 ${
               dragPillVisible ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100 scale-100'
             }`}
           >
-            <div className="relative min-w-0 shrink">
-              <button
-                type="button"
-                onClick={handleOpenBookSelectorWithHintDismiss}
-                className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] shadow-xs cursor-pointer"
-              >
-                <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                <span className="max-w-[135px] truncate">{activeBookName}</span>
-                <ChevronDown className="h-3 w-3 shrink-0 opacity-65" />
-              </button>
-              <AnimatePresence>
-                {showBookHint && onDismissBookHint && (
-                  <BookSwitchTooltip
-                    bookCount={bookCount}
-                    placement="top"
-                    onDismiss={onDismissBookHint}
-                  />
-                )}
-              </AnimatePresence>
-            </div>
-
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.95 }}
-              onClick={onOpenDailyReview}
-              title="查看今日背词清单"
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium tabular-nums text-[var(--text-secondary)] shadow-xs active:border-[var(--accent)] active:text-[var(--accent)] cursor-pointer"
-            >
-              <ListChecks className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <span>今日</span>
-                <span className="inline-flex items-center gap-0.5 tabular-nums">
-                  <GlassCounter value={completedCount} follow />
-                  <span className="opacity-70">/</span>
-                  <GlassCounter value={totalSessionPlanned} follow />
-                </span>
-              </span>
-            </motion.button>
-
-            <AnimatePresence mode="popLayout">
-              {canUndo && (
-                <motion.button
-                  key="mobile-undo-pill"
-                  type="button"
-                  initial={{ opacity: 0, scale: 0.92 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.92 }}
-                  transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => void handleUndoWithToast()}
-                  title={undoTitle}
-                  aria-label={undoTitle}
-                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[12px] font-medium text-[var(--text-secondary)] shadow-xs active:border-[var(--accent)] active:text-[var(--accent)] cursor-pointer"
-                >
-                  <Undo2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                  <span className="whitespace-nowrap">撤销</span>
-                </motion.button>
-              )}
-            </AnimatePresence>
+            <StudyModeSwitch mode={studyMode} onChange={handleStudyModeChange} />
           </div>
         )}
 
@@ -652,6 +630,8 @@ export const StudyPage = memo(function StudyPage({
                 completedCount={completedCount}
                 totalCount={totalSessionPlanned}
                 revealed={revealed}
+                studyMode={studyMode}
+                spellingSummary={spellingSummary}
                 accent={settings.accent}
                 shortcuts={settings.shortcuts}
                 hoveredRating={hoveredRating}
@@ -663,6 +643,7 @@ export const StudyPage = memo(function StudyPage({
                 onExitTransitionComplete={consumeExitTransition}
                 onUndoAnimationComplete={consumeUndoEvent}
                 onReveal={handleRevealWithHintDismiss}
+                onSpellingComplete={handleSpellingComplete}
                 onRate={handleRateWithSwipeHint}
                 onMaster={() => {
                   void handleMasterWithToast();
@@ -683,6 +664,7 @@ export const StudyPage = memo(function StudyPage({
               {!useStickyMobileDock && (
                 <RatingBar
                   revealed={revealed}
+                  studyMode={studyMode}
                   shortcuts={settings.shortcuts}
                   mobileLayout={mobileLayout}
                   onReveal={handleRevealWithHintDismiss}
@@ -719,6 +701,7 @@ export const StudyPage = memo(function StudyPage({
           <div className="mx-auto w-full max-w-[580px]">
             <RatingBar
               revealed={revealed}
+              studyMode={studyMode}
               shortcuts={settings.shortcuts}
               mobileLayout={mobileLayout}
               onReveal={handleRevealWithHintDismiss}

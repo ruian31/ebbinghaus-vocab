@@ -119,6 +119,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   dailyLimit: 60,
   accent: 'en-US',
   autoSpeak: false,
+  studyMode: 'recall',
   theme: 'light',
   liquidGlass: true,
   mobileRatingLayout: 'grid2x2',

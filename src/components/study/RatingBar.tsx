@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Eye } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
-import type { MobileRatingLayout, ReviewRating, ShortcutMap } from '../../types/vocab';
+import type { MobileRatingLayout, ReviewRating, ShortcutMap, StudyMode } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -10,6 +10,7 @@ import { triggerHapticSelection } from '../../lib/native';
 
 interface RatingBarProps {
   revealed: boolean;
+  studyMode?: StudyMode;
   shortcuts: ShortcutMap;
   mobileLayout?: MobileRatingLayout;
   onReveal: () => void;
@@ -254,6 +255,7 @@ function MobileRatingSlider({
 
 export function RatingBar({
   revealed,
+  studyMode = 'recall',
   shortcuts,
   mobileLayout = 'grid2x2',
   onReveal,
@@ -263,7 +265,19 @@ export function RatingBar({
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
   const safe = shortcuts ?? DEFAULT_SHORTCUTS;
-  const revealKey = formatKeyCode(safe.reveal);
+  const revealKey = studyMode === 'spell' ? 'Enter' : formatKeyCode(safe.reveal);
+  const desktopRevealLabel =
+    studyMode === 'listen'
+      ? '揭晓单词与释义'
+      : studyMode === 'spell'
+      ? '跳过拼写 · 查看答案'
+      : '查看释义';
+  const mobileRevealLabel =
+    studyMode === 'listen'
+      ? '轻点屏幕揭晓单词与释义'
+      : studyMode === 'spell'
+      ? '跳过拼写，查看完整答案'
+      : '轻点屏幕查看释义';
 
   const handleRateClick = (rating: ReviewRating) => {
     onHoverRating?.(null);
@@ -459,11 +473,11 @@ export function RatingBar({
                 transition: { duration: 0.07, ease: 'easeOut' },
               }}
               onClick={onReveal}
-              aria-label="轻点屏幕查看释义"
+              aria-label={mobileRevealLabel}
               className="flex h-full w-full items-center justify-center bg-transparent text-center cursor-pointer select-none active:opacity-60 transition-opacity"
             >
               <span className="text-[13px] font-medium tracking-[0.01em] text-[var(--text-muted)]">
-                轻点屏幕查看释义
+                {mobileRevealLabel}
               </span>
             </motion.button>
           ) : glass ? (
@@ -490,7 +504,7 @@ export function RatingBar({
                 className="w-full bg-blue-600 text-white"
               >
                 <span className="inline-flex items-center gap-2.5 leading-none">
-                  <span className="text-trim">查看释义</span>
+                  <span className="text-trim">{desktopRevealLabel}</span>
                   <span className="hidden md:inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-md bg-white/20 px-1.5 text-[11px] font-mono leading-none text-white/95">
                     <span className="text-trim">{revealKey}</span>
                   </span>
@@ -517,7 +531,7 @@ export function RatingBar({
               className="flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-transparent bg-[var(--accent)] px-4 text-[15px] font-medium leading-none text-white shadow-xs hover:opacity-92 transition-opacity cursor-pointer select-none"
             >
               <Eye className="h-4 w-4 shrink-0 opacity-90" />
-              <span className="text-trim">查看释义</span>
+              <span className="text-trim">{desktopRevealLabel}</span>
               <span className="hidden md:inline-flex h-[22px] min-w-[22px] items-center justify-center rounded bg-white/18 px-1.5 text-[11px] font-mono text-white/95">
                 <span className="text-trim">{revealKey}</span>
               </span>
