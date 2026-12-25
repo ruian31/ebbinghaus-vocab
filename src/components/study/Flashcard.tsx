@@ -553,6 +553,21 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
                 />
               ) : null}
             </motion.div>
+          ) : isMobile ? (
+            <motion.div
+              key="hidden-mobile"
+              initial={interactive ? { opacity: 0 } : false}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.12 }}
+              className="flex h-full min-h-[108px] flex-col items-center justify-center py-3.5 text-center"
+            >
+              {interactive && (
+                <span className="text-[12.5px] font-normal text-[var(--text-muted)] opacity-55">
+                  回想一下它的释义与用法…
+                </span>
+              )}
+            </motion.div>
           ) : (
             <motion.div
               key="hidden"
@@ -563,7 +578,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               className="flex h-full min-h-[108px] md:min-h-[140px] flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-black/[0.025] dark:bg-white/[0.03] py-3.5 text-center"
             >
               <span className="text-[13.5px] md:text-[14px] font-medium text-[var(--text-secondary)]">
-                {isMobile ? '轻点卡片查看释义' : `点击或按 ${revealKey} 查看释义`}
+                {`点击或按 ${revealKey} 查看释义`}
               </span>
             </motion.div>
           )}
@@ -578,6 +593,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         ref={ref}
         style={style}
         aria-hidden={!interactive || undefined}
+        data-flashcard-surface={interactive ? 'true' : undefined}
         className={`relative flex h-[326px] md:h-[420px] w-full flex-col rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4.5 md:px-9 md:py-8 shadow-[var(--card-shadow)] will-change-transform select-none ${
           interactive ? (revealed ? 'cursor-grab' : 'cursor-pointer') : 'pointer-events-none'
         } ${flatBorderClass} ${className}`}
@@ -610,6 +626,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         ref={ref}
         style={style}
         aria-hidden={!interactive || undefined}
+        data-flashcard-surface={interactive ? 'true' : undefined}
         data-glass-skip={skipGlassBackdrop ? '' : undefined}
         className={`relative h-[326px] md:h-[420px] w-full rounded-[24px] will-change-transform select-none ${
           interactive
@@ -661,6 +678,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
       ref={ref}
       style={style}
       aria-hidden={!interactive || undefined}
+      data-flashcard-surface={interactive ? 'true' : undefined}
       data-glass-skip={skipGlassBackdrop ? '' : undefined}
       className={`relative flex h-[326px] md:h-[420px] w-full flex-col rounded-[22px] md:rounded-[24px] border border-black/8 dark:border-white/18 px-5 py-4.5 md:px-9 md:py-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_12px_28px_-6px_rgba(15,23,42,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_14px_32px_-6px_rgba(0,0,0,0.45)] will-change-transform select-none ${
         interactive

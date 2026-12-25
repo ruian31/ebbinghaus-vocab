@@ -12,7 +12,6 @@ interface RatingBarProps {
   revealed: boolean;
   shortcuts: ShortcutMap;
   mobileLayout?: MobileRatingLayout;
-  mobileSticky?: boolean;
   onReveal: () => void;
   onRate: (rating: ReviewRating) => void;
   onHoverRating?: (rating: ReviewRating | null) => void;
@@ -88,6 +87,14 @@ const BUTTON_BY_RATING: Record<ReviewRating, RatingButtonConfig> = {
 };
 
 const GRID_2X2_ORDER: ReviewRating[] = [2, 4, 1, 3];
+
+// 移动端各评分栏布局的精确固有高度，确保未揭晓与已揭晓严格等高（卡片零跳动）
+const MOBILE_LAYOUT_HEIGHT_CLASS: Record<MobileRatingLayout, string> = {
+  grid2x2: 'h-[110px]',
+  tiered: 'h-[98px]',
+  row4: 'h-[48px]',
+  slider: 'h-[52px]',
+};
 
 function triggerLightHaptic() {
   triggerHapticSelection();
@@ -249,7 +256,6 @@ export function RatingBar({
   revealed,
   shortcuts,
   mobileLayout = 'grid2x2',
-  mobileSticky = false,
   onReveal,
   onRate,
   onHoverRating,
@@ -336,7 +342,10 @@ export function RatingBar({
           {BUTTONS.map((btn) =>
             glass
               ? renderGlassButton(btn, { showShortcut: !isMobile })
-              : renderClassicButton(btn, { showShortcut: !isMobile })
+              : renderClassicButton(btn, {
+                  heightClass: 'h-[48px]',
+                  showShortcut: !isMobile,
+                })
           )}
         </div>
       );
@@ -353,7 +362,7 @@ export function RatingBar({
                   extraClass: '!h-[50px] !rounded-2xl !px-3',
                 })
               : renderClassicButton(btn, {
-                  heightClass: 'min-h-[50px]',
+                  heightClass: 'h-[50px]',
                   radiusClass: 'rounded-2xl',
                   textClass: 'px-3 text-[15px]',
                 });
@@ -375,7 +384,7 @@ export function RatingBar({
                     extraClass: '!h-[38px] !rounded-xl !px-3 text-[13.5px]',
                   })
                 : renderClassicButton(btn, {
-                    heightClass: 'min-h-[38px]',
+                    heightClass: 'h-[38px]',
                     radiusClass: 'rounded-xl',
                     textClass: 'px-3 text-[13.5px]',
                   });
@@ -400,13 +409,13 @@ export function RatingBar({
             ) : (
               <>
                 {renderClassicButton(BUTTON_BY_RATING[1], {
-                  heightClass: 'min-h-[52px]',
+                  heightClass: 'h-[52px]',
                   radiusClass: 'rounded-2xl',
                   textClass: 'px-3 text-[15.5px]',
                   spanClass: 'col-span-2',
                 })}
                 {renderClassicButton(BUTTON_BY_RATING[3], {
-                  heightClass: 'min-h-[52px]',
+                  heightClass: 'h-[52px]',
                   radiusClass: 'rounded-2xl',
                   textClass: 'px-3 text-[15.5px]',
                   spanClass: 'col-span-3',
@@ -428,13 +437,36 @@ export function RatingBar({
     );
   };
 
-  const mobileTallReveal = isMobile && (mobileSticky || mobileLayout !== 'row4');
+  const containerHeightClass = isMobile
+    ? MOBILE_LAYOUT_HEIGHT_CLASS[mobileLayout]
+    : 'min-h-[48px]';
 
   return (
-    <div className="w-full min-h-[48px]">
+    <div className={`w-full ${containerHeightClass}`}>
       <AnimatePresence mode="wait" initial={false}>
         {!revealed ? (
-          glass ? (
+          isMobile ? (
+            <motion.button
+              key="mobile-reveal-tap-zone"
+              type="button"
+              initial={{ opacity: 0 }}
+              animate={{
+                opacity: 1,
+                transition: { duration: 0.14, ease: [0.22, 1, 0.36, 1] },
+              }}
+              exit={{
+                opacity: 0,
+                transition: { duration: 0.07, ease: 'easeOut' },
+              }}
+              onClick={onReveal}
+              aria-label="轻点屏幕查看释义"
+              className="flex h-full w-full items-center justify-center bg-transparent text-center cursor-pointer select-none active:opacity-60 transition-opacity"
+            >
+              <span className="text-[13px] font-medium tracking-[0.01em] text-[var(--text-muted)]">
+                轻点屏幕查看释义
+              </span>
+            </motion.button>
+          ) : glass ? (
             <motion.div
               key="reveal-action"
               initial={{ opacity: 0, y: 4 }}
@@ -455,9 +487,7 @@ export function RatingBar({
                 icon={<Eye />}
                 iconPosition="start"
                 onClick={onReveal}
-                className={`w-full bg-blue-600 text-white ${
-                  mobileTallReveal ? '!h-[52px] !rounded-2xl' : ''
-                }`}
+                className="w-full bg-blue-600 text-white"
               >
                 <span className="inline-flex items-center gap-2.5 leading-none">
                   <span className="text-trim">查看释义</span>
@@ -484,11 +514,7 @@ export function RatingBar({
               }}
               whileTap={{ scale: 0.985 }}
               onClick={onReveal}
-              className={`flex w-full items-center justify-center gap-2.5 border border-transparent bg-[var(--accent)] px-4 text-[15px] font-medium leading-none text-white shadow-xs hover:opacity-92 transition-opacity cursor-pointer select-none ${
-                mobileTallReveal
-                  ? 'min-h-[52px] rounded-2xl'
-                  : 'min-h-[46px] md:min-h-[48px] rounded-xl'
-              }`}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl border border-transparent bg-[var(--accent)] px-4 text-[15px] font-medium leading-none text-white shadow-xs hover:opacity-92 transition-opacity cursor-pointer select-none"
             >
               <Eye className="h-4 w-4 shrink-0 opacity-90" />
               <span className="text-trim">查看释义</span>
@@ -500,17 +526,32 @@ export function RatingBar({
         ) : (
           <motion.div
             key={`rating-actions-${isMobile ? mobileLayout : 'desktop'}`}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{
-              opacity: 1,
-              y: 0,
-              transition: { duration: 0.14, ease: [0.22, 1, 0.36, 1] },
-            }}
-            exit={{
-              opacity: 0,
-              y: -3,
-              transition: { duration: 0.08, ease: 'easeOut' },
-            }}
+            initial={isMobile ? { opacity: 0, scale: 0.975 } : { opacity: 0, y: 4 }}
+            animate={
+              isMobile
+                ? {
+                    opacity: 1,
+                    scale: 1,
+                    transition: { duration: 0.14, ease: [0.22, 1, 0.36, 1] },
+                  }
+                : {
+                    opacity: 1,
+                    y: 0,
+                    transition: { duration: 0.14, ease: [0.22, 1, 0.36, 1] },
+                  }
+            }
+            exit={
+              isMobile
+                ? {
+                    opacity: 0,
+                    transition: { duration: 0.07, ease: 'easeOut' },
+                  }
+                : {
+                    opacity: 0,
+                    y: -3,
+                    transition: { duration: 0.08, ease: 'easeOut' },
+                  }
+            }
             onMouseLeave={() => onHoverRating?.(null)}
           >
             {renderRatingControls()}
