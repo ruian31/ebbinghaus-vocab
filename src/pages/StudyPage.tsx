@@ -24,6 +24,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useMobileKeyboardOpen } from '../hooks/useMobileKeyboardOpen';
 import type { CardDragContext, useStudySession } from '../hooks/useStudySession';
 import { BookSwitchTooltip } from '../components/study/BookSwitchTooltip';
+import { FLASHCARD_HEIGHT_CLASS } from '../components/study/Flashcard';
 import { FlashcardDeck } from '../components/study/FlashcardDeck';
 import { RatingBar } from '../components/study/RatingBar';
 import { SessionComplete } from '../components/study/SessionComplete';
@@ -725,7 +726,7 @@ export const StudyPage = memo(function StudyPage({
 
         <div className="w-full max-w-[356px] sm:max-w-[420px] md:max-w-[580px] space-y-3.5 md:space-y-5">
           {loading ? (
-            <div className="flex h-[326px] md:h-[420px] w-full items-center justify-center text-[13.5px] text-[var(--text-muted)]">
+            <div className={`flex ${FLASHCARD_HEIGHT_CLASS} w-full items-center justify-center text-[13.5px] text-[var(--text-muted)]`}>
               正在准备今日复习计划...
             </div>
           ) : currentWord ? (

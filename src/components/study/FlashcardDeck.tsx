@@ -13,7 +13,12 @@ import type {
 import { triggerHapticSelection } from '../../lib/native';
 import type { SpellingResultSummary } from '../../lib/spelling';
 import type { CardDragContext, CardExitTransition } from '../../hooks/useStudySession';
-import { Flashcard, type CardBorderEmphasis, type CardTone } from './Flashcard';
+import {
+  FLASHCARD_HEIGHT_CLASS,
+  Flashcard,
+  type CardBorderEmphasis,
+  type CardTone,
+} from './Flashcard';
 import type { SpellInputBridge } from './SpellingPractice';
 import { SwipeGestureHint, type SwipeHintDirection } from './SwipeGestureHint';
 
@@ -1193,7 +1198,7 @@ export function FlashcardDeck({
       {/* Stacked Card Deck Slot */}
       <div
         ref={deckSlotRef}
-        className="relative h-[326px] md:h-[420px] w-full"
+        className={`relative ${FLASHCARD_HEIGHT_CLASS} w-full`}
       >
         {/* Live Deck Layers (Back -> Front, keyed stably so cards smoothly glide forward) */}
         {[...visibleDeck].reverse().map((word, reverseIdx) => {
