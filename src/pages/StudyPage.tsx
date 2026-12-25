@@ -54,6 +54,7 @@ interface StudyPageProps {
   onDismissBookHint?: () => void;
   onOpenBookSelector: () => void;
   onOpenDailyReview: () => void;
+  onOpenCheckinPoster?: () => void;
   onOpenAiSettings?: () => void;
   isActive: boolean;
 }
@@ -68,6 +69,7 @@ export const StudyPage = memo(function StudyPage({
   onDismissBookHint,
   onOpenBookSelector,
   onOpenDailyReview,
+  onOpenCheckinPoster,
   onOpenAiSettings,
   isActive,
 }: StudyPageProps) {
@@ -587,6 +589,7 @@ export const StudyPage = memo(function StudyPage({
               lastUndoWord={lastUndoAction?.word}
               onUndo={() => void handleUndoWithToast()}
               onOpenDailyReview={onOpenDailyReview}
+              onOpenCheckinPoster={onOpenCheckinPoster}
               onLoadMoreNew={() => loadMoreNewWords(10)}
               onLoadMoreDueReviews={() => loadMoreDueReviews(20)}
               onLoadAheadReviews={() => loadAheadReviews(15)}

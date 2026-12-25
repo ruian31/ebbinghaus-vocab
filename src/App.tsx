@@ -41,6 +41,7 @@ import {
 } from './components/ui/GlassModeTransitionOverlay';
 import { BookSelectorModal } from './components/vocab/BookSelectorModal';
 import { DailyReviewModal } from './components/study/DailyReviewModal';
+import { CheckinPosterModal } from './components/stats/CheckinPosterModal';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { StudyPage } from './pages/StudyPage';
 import { VocabPage, type VocabLapsedPreset, type VocabRestorePreset } from './pages/VocabPage';
@@ -238,6 +239,13 @@ export function App() {
   }, []);
   const closeDailyReview = useCallback(() => {
     setDailyReviewState({ open: false });
+  }, []);
+  const [showCheckinPoster, setShowCheckinPoster] = useState(false);
+  const openCheckinPoster = useCallback(() => {
+    setShowCheckinPoster(true);
+  }, []);
+  const closeCheckinPoster = useCallback(() => {
+    setShowCheckinPoster(false);
   }, []);
   const { settings, loaded: settingsLoaded, updateSettings, reloadSettings } = useSettings();
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -541,6 +549,7 @@ export function App() {
     onOpenStudy: () => {
       setShowBookModal(false);
       setDailyReviewState({ open: false });
+      setShowCheckinPoster(false);
       navigateToTab('study');
     },
   });
@@ -629,8 +638,9 @@ export function App() {
                     onDismissBookHint={handleDismissBookHint}
                     onOpenBookSelector={handleOpenBookSelector}
                     onOpenDailyReview={handleOpenTodayReview}
+                    onOpenCheckinPoster={openCheckinPoster}
                     onOpenAiSettings={handleOpenAiSettings}
-                    isActive={activeTab === 'study' && !showDemoConfirm}
+                    isActive={activeTab === 'study' && !showDemoConfirm && !showCheckinPoster}
                   />
                 )}
                 {activeTab === 'vocab' && (
@@ -655,6 +665,7 @@ export function App() {
                     onConsumeRestorePreset={handleConsumeStatsRestorePreset}
                     snapshotRef={statsSnapshotRef}
                     onOpenDailyReview={openDailyReview}
+                    onOpenCheckinPoster={openCheckinPoster}
                     onOpenLapsedVocab={handleOpenLapsedVocab}
                     onStartLapsedPractice={handleStartLapsedPractice}
                   />
@@ -709,6 +720,16 @@ export function App() {
                 initialFilter={dailyReviewState.initialFilter}
                 accent={settings.accent}
                 onClose={closeDailyReview}
+              />
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
+            {showCheckinPoster && (
+              <CheckinPosterModal
+                activeBookId={settings.activeBookId}
+                activeBookName={dict.activeBook.name}
+                dailyLimit={settings.dailyLimit}
+                onClose={closeCheckinPoster}
               />
             )}
           </AnimatePresence>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, type MutableRefObject } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Brain, CheckCircle2, ChevronRight, Flame, Layers } from 'lucide-react';
-import { GlassCard } from '@/components/liquid-glass';
+import { Brain, CheckCircle2, ChevronRight, Flame, Layers, Share2 } from 'lucide-react';
+import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import type { ReviewLog, UserSettings, WordItem } from '../types/vocab';
 import type { DailyReviewFilter } from '../lib/dailyReview';
 import type { LapsedTier } from '../lib/lapsedWords';
@@ -23,6 +23,7 @@ interface StatsPageProps {
   onConsumeRestorePreset?: () => void;
   snapshotRef?: MutableRefObject<StatsViewSnapshot | null>;
   onOpenDailyReview: (dateKey?: string, initialFilter?: DailyReviewFilter) => void;
+  onOpenCheckinPoster?: () => void;
   onOpenLapsedVocab: (categories: LapsedTier[]) => void;
   onStartLapsedPractice: (words: WordItem[]) => void;
 }
@@ -33,6 +34,7 @@ export function StatsPage({
   onConsumeRestorePreset,
   snapshotRef,
   onOpenDailyReview,
+  onOpenCheckinPoster,
   onOpenLapsedVocab,
   onStartLapsedPractice,
 }: StatsPageProps) {
@@ -94,8 +96,29 @@ export function StatsPage({
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-5 md:px-8 md:py-7 space-y-5">
-      <div>
+      <div className="flex items-center justify-between gap-3">
         <h2 className="text-[20px] font-semibold tracking-tight">数据统计</h2>
+        {onOpenCheckinPoster &&
+          (glass ? (
+            <GlassButton
+              size="sm"
+              material="clear"
+              icon={<Share2 />}
+              iconPosition="start"
+              onClick={onOpenCheckinPoster}
+            >
+              打卡海报
+            </GlassButton>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenCheckinPoster}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-primary)] shadow-xs hover:border-[var(--accent)] hover:text-[var(--accent)] active:scale-[0.98] transition cursor-pointer"
+            >
+              <Share2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+              <span>打卡海报</span>
+            </button>
+          ))}
       </div>
 
       {/* KPI Cards */}
