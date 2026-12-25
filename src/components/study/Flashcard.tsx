@@ -180,6 +180,7 @@ export interface FlashcardProps
   interactive?: boolean;
   useGlass?: boolean;
   dragging?: boolean;
+  liveGlow?: boolean;
   borderTone?: CardTone | null;
   borderEmphasis?: CardBorderEmphasis;
   borderIntensity?: number;
@@ -216,6 +217,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     interactive = true,
     useGlass = true,
     dragging = false,
+    liveGlow = false,
     borderTone = null,
     borderEmphasis = 'active',
     borderIntensity,
@@ -273,15 +275,17 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
   const fallbackGlowOpacity = borderTone
     ? Math.max(0, Math.min(1, borderIntensity ?? (borderEmphasis === 'hover' ? 0.65 : 1)))
     : 0;
+  const useLiveGlow = dragging || liveGlow;
   const glowStyle: CSSProperties = {
-    opacity: dragging ? (`var(--card-glow-opacity, ${fallbackGlowOpacity})` as unknown as number) : fallbackGlowOpacity,
+    opacity: useLiveGlow ? (`var(--card-glow-opacity, ${fallbackGlowOpacity})` as unknown as number) : fallbackGlowOpacity,
   };
-  const glowTransitionClass = dragging ? 'transition-none' : 'transition-opacity duration-200';
-  const flatBorderClass = borderTone ? FLAT_BORDER_TONE_CLASS[borderTone][borderEmphasis] : '';
-  const glassFallbackBorderClass = borderTone
-    ? GLASS_FALLBACK_BORDER_CLASS[borderTone][borderEmphasis]
-    : '';
-  const glassBorderOptics = borderTone ? GLASS_BORDER_OPTICS[borderTone][borderEmphasis] : undefined;
+  const glowTransitionClass = useLiveGlow ? 'transition-none' : 'transition-opacity duration-200';
+  const flatBorderClass =
+    borderTone && !liveGlow ? FLAT_BORDER_TONE_CLASS[borderTone][borderEmphasis] : '';
+  const glassFallbackBorderClass =
+    borderTone && !liveGlow ? GLASS_FALLBACK_BORDER_CLASS[borderTone][borderEmphasis] : '';
+  const glassBorderOptics =
+    borderTone && !liveGlow ? GLASS_BORDER_OPTICS[borderTone][borderEmphasis] : undefined;
   const safeShortcuts = shortcuts ?? DEFAULT_SHORTCUTS;
   const revealKey = formatKeyCode(safeShortcuts.reveal);
   const speakKey = formatKeyCode(safeShortcuts.speak);

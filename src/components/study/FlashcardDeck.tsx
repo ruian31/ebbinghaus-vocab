@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence } from 'motion/react';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import type {
   AccentType,
@@ -11,6 +12,7 @@ import type {
 import { triggerHapticSelection } from '../../lib/native';
 import type { CardDragContext, CardExitTransition } from '../../hooks/useStudySession';
 import { Flashcard, type CardBorderEmphasis, type CardTone } from './Flashcard';
+import { SwipeGestureHint, type SwipeHintDirection } from './SwipeGestureHint';
 
 interface FlashcardDeckProps {
   upcomingDeck: WordItem[];
@@ -21,6 +23,8 @@ interface FlashcardDeckProps {
   shortcuts: ShortcutMap;
   hoveredRating: ReviewRating | null;
   hoveredMaster?: boolean;
+  showSwipeHint?: boolean;
+  onDismissSwipeHint?: () => void;
   lastExitTransition: CardExitTransition | null;
   lastUndoEventId?: number;
   onExitTransitionComplete?: (id: string) => void;
@@ -64,6 +68,17 @@ function prefersReducedMotion(): boolean {
     typeof window !== 'undefined' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
+}
+
+/**
+ * C² 连续的非对称钟形曲线（起止位置与速度均为 0，高点微悬停后柔缓归位），
+ * 避免传统分段关键帧在折返点产生速度突变的机械感。
+ */
+function smoothPeekBell(u: number): number {
+  const t = Math.max(0, Math.min(1, u));
+  const shaped = Math.pow(t, 0.86);
+  const s = Math.sin(Math.PI * shaped);
+  return s * s;
 }
 
 interface OutgoingCardLayerProps {
@@ -343,6 +358,8 @@ export function FlashcardDeck({
   shortcuts,
   hoveredRating,
   hoveredMaster = false,
+  showSwipeHint = false,
+  onDismissSwipeHint,
   lastExitTransition,
   lastUndoEventId = 0,
   onExitTransitionComplete,
@@ -390,6 +407,17 @@ export function FlashcardDeck({
 
   const frontWord = upcomingDeck[0] ?? null;
   const frontCardKey = frontWord ? `${frontWord.id}-${frontWord.reviewCount}` : null;
+
+  // One-time interruptible 120fps rAF peek glide + floating gesture hint state
+  const hasPlayedPeekRef = useRef(false);
+  const peekStartTimerRef = useRef<number | null>(null);
+  const peekRafRef = useRef<number | null>(null);
+  const peekActiveRef = useRef(false);
+  const peekToneRef = useRef<CardTone | null>(null);
+  const peekPoseRef = useRef({ dx: 0, dy: 0, rot: 0, liftT: 0 });
+  const [peekTone, setPeekTone] = useState<CardTone | null>(null);
+  const [peekDirection, setPeekDirection] = useState<SwipeHintDirection>(null);
+  const [hintRevealReady, setHintRevealReady] = useState(false);
 
   // Pointer gesture tracking (kept in ref for zero stale closures)
   const gestureRef = useRef<{
@@ -493,6 +521,33 @@ export function FlashcardDeck({
   }, [cancelPendingDragFrame]);
 
   useEffect(() => cancelPendingDragFrame, [cancelPendingDragFrame]);
+
+  const cancelPeekNudge = useCallback(
+    (smoothReset = true) => {
+      if (peekStartTimerRef.current !== null) {
+        window.clearTimeout(peekStartTimerRef.current);
+        peekStartTimerRef.current = null;
+      }
+      if (peekRafRef.current !== null) {
+        window.cancelAnimationFrame(peekRafRef.current);
+        peekRafRef.current = null;
+      }
+      const wasActive = peekActiveRef.current;
+      peekActiveRef.current = false;
+      peekPoseRef.current = { dx: 0, dy: 0, rot: 0, liftT: 0 };
+      if (peekToneRef.current !== null) {
+        peekToneRef.current = null;
+        setPeekTone(null);
+      }
+      setPeekDirection(null);
+      if (wasActive && smoothReset) {
+        resetLiveDragDom();
+      }
+    },
+    [resetLiveDragDom]
+  );
+
+  useEffect(() => () => cancelPeekNudge(false), [cancelPeekNudge]);
 
   // Queue outgoing animation whenever a new exit transition arrives
   useEffect(() => {
@@ -630,6 +685,10 @@ export function FlashcardDeck({
         return;
       }
 
+      if (peekActiveRef.current || peekStartTimerRef.current !== null) {
+        cancelPeekNudge(true);
+      }
+
       gestureRef.current = {
         pointerId: e.pointerId,
         startX: e.clientX,
@@ -647,7 +706,7 @@ export function FlashcardDeck({
         cardKey: frontCardKey,
       };
     },
-    [frontWord, frontCardKey]
+    [frontWord, frontCardKey, cancelPeekNudge]
   );
 
   const handlePointerMove = useCallback(
@@ -883,8 +942,171 @@ export function FlashcardDeck({
       frontBorderTone = RATING_TONE[hoveredRating];
       frontBorderEmphasis = 'hover';
       frontBorderIntensity = 0.65;
+    } else if (revealed && peekTone) {
+      if (peekActiveRef.current) {
+        const p = peekPoseRef.current;
+        frontTransform = `translate3d(${p.dx.toFixed(2)}px, ${p.dy.toFixed(2)}px, 0) rotate(${p.rot.toFixed(2)}deg)`;
+      }
+      frontBorderTone = peekTone;
+      frontBorderEmphasis = 'hover';
+      frontBorderIntensity = 0;
     }
   }
+
+  const canShowSwipeHint = Boolean(
+    showSwipeHint &&
+      onDismissSwipeHint &&
+      revealed &&
+      frontWord &&
+      !drag.active &&
+      !drag.committingKey &&
+      outgoingList.length === 0
+  );
+
+  useEffect(() => {
+    if (!canShowSwipeHint) {
+      setHintRevealReady(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setHintRevealReady(true);
+    }, 160);
+    return () => window.clearTimeout(timer);
+  }, [canShowSwipeHint]);
+
+  const showSwipeHintUi = canShowSwipeHint && hintRevealReady;
+
+  // 仅在首次翻开并落定后，通过 120fps rAF 连续平滑曲线驱动一次柔缓右/左探动：
+  // 卡片位移、旋转、背景叠牌视差与边缘光晕同帧联动，起止速度为 0，且在任意帧均可无缝打断。
+  useEffect(() => {
+    if (
+      !showSwipeHintUi ||
+      hasPlayedPeekRef.current ||
+      hoveredRating !== null ||
+      hoveredMaster ||
+      prefersReducedMotion()
+    ) {
+      return;
+    }
+
+    const RIGHT_MS = 760;
+    const PAUSE_MS = 180;
+    const LEFT_START = RIGHT_MS + PAUSE_MS;
+    const LEFT_MS = 760;
+    const TOTAL_MS = LEFT_START + LEFT_MS;
+    const MAX_DX = 26;
+    const MAX_DY = -2.5;
+    const MAX_ROT = 1.35;
+    const MAX_GLOW = 0.56;
+    const MAX_LIFT = 0.16;
+
+    const applyPeekFrame = (
+      dx: number,
+      dy: number,
+      rot: number,
+      glow: number,
+      liftT: number
+    ) => {
+      peekPoseRef.current = { dx, dy, rot, liftT };
+      const frontEl = frontCardRef.current;
+      if (frontEl) {
+        frontEl.style.transition = 'none';
+        frontEl.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+        frontEl.style.setProperty('--card-glow-opacity', glow.toFixed(3));
+      }
+      for (let layerIdx = 1; layerIdx < LAYER_STYLE.length; layerIdx++) {
+        const bgEl = bgLayerRefs.current[layerIdx];
+        if (!bgEl) continue;
+        const cur = LAYER_STYLE[layerIdx];
+        const prev = LAYER_STYLE[layerIdx - 1];
+        const y = cur.y + (prev.y - cur.y) * liftT;
+        const scale = cur.scale + (prev.scale - cur.scale) * liftT;
+        const opacity = cur.opacity + (prev.opacity - cur.opacity) * liftT;
+        bgEl.style.transition = 'none';
+        bgEl.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+        bgEl.style.opacity = opacity.toFixed(3);
+      }
+    };
+
+    peekStartTimerRef.current = window.setTimeout(() => {
+      peekStartTimerRef.current = null;
+      if (
+        hasPlayedPeekRef.current ||
+        gestureRef.current.pointerId !== null ||
+        dragPhaseRef.current.active ||
+        !frontCardRef.current
+      ) {
+        return;
+      }
+
+      hasPlayedPeekRef.current = true;
+      peekActiveRef.current = true;
+      const startTime = performance.now();
+
+      const step = (now: number) => {
+        if (!peekActiveRef.current) return;
+        const elapsed = now - startTime;
+
+        if (elapsed >= TOTAL_MS) {
+          peekRafRef.current = null;
+          peekActiveRef.current = false;
+          peekPoseRef.current = { dx: 0, dy: 0, rot: 0, liftT: 0 };
+          if (peekToneRef.current !== null) {
+            peekToneRef.current = null;
+            setPeekTone(null);
+          }
+          setPeekDirection(null);
+          resetLiveDragDom();
+          return;
+        }
+
+        if (elapsed < RIGHT_MS) {
+          const amp = smoothPeekBell(elapsed / RIGHT_MS);
+          if (peekToneRef.current !== 'info') {
+            peekToneRef.current = 'info';
+            setPeekTone('info');
+            setPeekDirection('right');
+          }
+          applyPeekFrame(
+            MAX_DX * amp,
+            MAX_DY * amp,
+            MAX_ROT * amp,
+            MAX_GLOW * amp,
+            MAX_LIFT * amp
+          );
+        } else if (elapsed < LEFT_START) {
+          if (peekToneRef.current !== null) {
+            peekToneRef.current = null;
+            setPeekTone(null);
+            setPeekDirection(null);
+          }
+          applyPeekFrame(0, 0, 0, 0, 0);
+        } else {
+          const amp = smoothPeekBell((elapsed - LEFT_START) / LEFT_MS);
+          if (peekToneRef.current !== 'error') {
+            peekToneRef.current = 'error';
+            setPeekTone('error');
+            setPeekDirection('left');
+          }
+          applyPeekFrame(
+            -MAX_DX * amp,
+            MAX_DY * amp,
+            -MAX_ROT * amp,
+            MAX_GLOW * amp,
+            MAX_LIFT * amp
+          );
+        }
+
+        peekRafRef.current = window.requestAnimationFrame(step);
+      };
+
+      peekRafRef.current = window.requestAnimationFrame(step);
+    }, 240);
+
+    return () => {
+      cancelPeekNudge(true);
+    };
+  }, [showSwipeHintUi, hoveredRating, hoveredMaster, frontCardKey, cancelPeekNudge, resetLiveDragDom]);
 
   // Live top status pill (only visible while actively dragging a revealed card; never overlaps card text)
   const showDragPill = drag.active && revealed && drag.showPill;
@@ -973,6 +1195,7 @@ export function FlashcardDeck({
                 shortcuts={shortcuts}
                 interactive={true}
                 dragging={drag.active}
+                liveGlow={Boolean(peekTone) && !drag.active}
                 borderTone={frontBorderTone}
                 borderEmphasis={frontBorderEmphasis}
                 borderIntensity={frontBorderIntensity}
@@ -997,9 +1220,10 @@ export function FlashcardDeck({
                   zIndex: LAYER_STYLE[0].z,
                   transform: frontTransform,
                   touchAction: 'pan-y',
-                  transition: isFrontDragged
-                    ? 'none'
-                    : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease, border-color 150ms ease, box-shadow 150ms ease',
+                  transition:
+                    isFrontDragged || peekActiveRef.current
+                      ? 'none'
+                      : 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease, border-color 150ms ease, box-shadow 150ms ease',
                 }}
                 className={`!absolute inset-0 ${
                   drag.active ? '!cursor-grabbing' : ''
@@ -1008,10 +1232,15 @@ export function FlashcardDeck({
             );
           }
 
-          // Background deck layers: smoothly lift forward with parallax while top card is dragged
+          // Background deck layers: smoothly lift forward with parallax while top card is dragged or peeking
           const cur = LAYER_STYLE[layerIdx];
           const prev = LAYER_STYLE[layerIdx - 1];
-          const liftT = drag.active && revealed ? gestureRef.current.progress * 0.65 : 0;
+          const liftT =
+            drag.active && revealed
+              ? gestureRef.current.progress * 0.65
+              : peekActiveRef.current && revealed
+              ? peekPoseRef.current.liftT
+              : 0;
           const y = cur.y + (prev.y - cur.y) * liftT;
           const scale = cur.scale + (prev.scale - cur.scale) * liftT;
           const opacity = cur.opacity + (prev.opacity - cur.opacity) * liftT;
@@ -1039,7 +1268,7 @@ export function FlashcardDeck({
                 transform: `translate3d(0, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`,
                 opacity: Number(opacity.toFixed(3)),
                 transition:
-                  drag.active && revealed
+                  (drag.active || peekActiveRef.current) && revealed
                     ? 'none'
                     : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease',
               }}
@@ -1060,6 +1289,16 @@ export function FlashcardDeck({
           />
         ))}
       </div>
+
+      <AnimatePresence>
+        {showSwipeHintUi && onDismissSwipeHint && (
+          <SwipeGestureHint
+            shortcuts={shortcuts}
+            activeDirection={peekDirection}
+            onDismiss={onDismissSwipeHint}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

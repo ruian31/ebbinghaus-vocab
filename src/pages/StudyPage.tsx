@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, ChevronDown, ListChecks, Undo2 } from 'lucide-react';
 import { GlassButton, GlassCounter } from '@/components/liquid-glass';
@@ -9,9 +9,14 @@ import { normalizeAiConfig } from '../lib/aiMnemonic';
 import { previewNextInterval } from '../lib/ebbinghaus';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../lib/shortcuts';
 import { speakWord } from '../lib/speech';
+import {
+  SWIPE_HINT_MAX_PASSIVE_RATINGS,
+  markSwipeHintDismissed,
+  shouldShowSwipeHint,
+} from '../lib/swipeHint';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
-import type { useStudySession } from '../hooks/useStudySession';
+import type { CardDragContext, useStudySession } from '../hooks/useStudySession';
 import { BookSwitchTooltip } from '../components/study/BookSwitchTooltip';
 import { FlashcardDeck } from '../components/study/FlashcardDeck';
 import { RatingBar } from '../components/study/RatingBar';
@@ -109,6 +114,30 @@ export const StudyPage = memo(function StudyPage({
   const [hoveredRating, setHoveredRating] = useState<ReviewRating | null>(null);
   const [hoveredMaster, setHoveredMaster] = useState(false);
   const [dragPillVisible, setDragPillVisible] = useState(false);
+  const [swipeHintEligible, setSwipeHintEligible] = useState<boolean>(() => shouldShowSwipeHint());
+  const passiveRatingCountRef = useRef(0);
+
+  const dismissSwipeHint = useCallback(() => {
+    markSwipeHintDismissed();
+    setSwipeHintEligible(false);
+  }, []);
+
+  const handleRateWithSwipeHint = useCallback(
+    async (rating: ReviewRating, dragContext?: CardDragContext) => {
+      if (swipeHintEligible) {
+        if (dragContext) {
+          dismissSwipeHint();
+        } else {
+          passiveRatingCountRef.current += 1;
+          if (passiveRatingCountRef.current >= SWIPE_HINT_MAX_PASSIVE_RATINGS) {
+            dismissSwipeHint();
+          }
+        }
+      }
+      await handleRate(rating, dragContext);
+    },
+    [swipeHintEligible, dismissSwipeHint, handleRate]
+  );
 
   useEffect(() => {
     setHoveredRating(null);
@@ -172,6 +201,12 @@ export const StudyPage = memo(function StudyPage({
     if (showBookHint) {
       onDismissBookHint?.();
     }
+    if (swipeHintEligible && revealed) {
+      passiveRatingCountRef.current += 1;
+      if (passiveRatingCountRef.current >= SWIPE_HINT_MAX_PASSIVE_RATINGS) {
+        dismissSwipeHint();
+      }
+    }
     setHoveredMaster(false);
     const result = await handleMasterWord();
     if (!result) return;
@@ -219,7 +254,7 @@ export const StudyPage = memo(function StudyPage({
     onMaster: () => {
       void handleMasterWithToast();
     },
-    onRate: handleRate,
+    onRate: handleRateWithSwipeHint,
   });
 
   const undoKeyLabel = formatKeyCode((settings.shortcuts ?? DEFAULT_SHORTCUTS).undo);
@@ -543,12 +578,14 @@ export const StudyPage = memo(function StudyPage({
                 shortcuts={settings.shortcuts}
                 hoveredRating={hoveredRating}
                 hoveredMaster={hoveredMaster}
+                showSwipeHint={swipeHintEligible && isActive && !showBookHint}
+                onDismissSwipeHint={dismissSwipeHint}
                 lastExitTransition={lastExitTransition}
                 lastUndoEventId={lastUndoEventId}
                 onExitTransitionComplete={consumeExitTransition}
                 onUndoAnimationComplete={consumeUndoEvent}
                 onReveal={handleRevealWithHintDismiss}
-                onRate={handleRate}
+                onRate={handleRateWithSwipeHint}
                 onMaster={() => {
                   void handleMasterWithToast();
                 }}
@@ -572,7 +609,7 @@ export const StudyPage = memo(function StudyPage({
                   mobileLayout={mobileLayout}
                   mobileSticky={false}
                   onReveal={handleRevealWithHintDismiss}
-                  onRate={handleRate}
+                  onRate={handleRateWithSwipeHint}
                   onHoverRating={setHoveredRating}
                 />
               )}
@@ -615,7 +652,7 @@ export const StudyPage = memo(function StudyPage({
               mobileLayout={mobileLayout}
               mobileSticky={true}
               onReveal={handleRevealWithHintDismiss}
-              onRate={handleRate}
+              onRate={handleRateWithSwipeHint}
               onHoverRating={setHoveredRating}
             />
           </div>

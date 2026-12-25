@@ -19,7 +19,7 @@
 | **9** | **P2** | 「今日打卡 / 成就海报」一键生成与分享 | 已完成 | `src/lib/qrMatrix.ts`、`src/lib/checkinPoster.ts`、`src/lib/posterShare.ts`、`CheckinPosterModal.tsx`、`SessionComplete.tsx`、`StatsPage.tsx` |
 | **10** | **P2** | 极轻量交互微音效（Web Audio API 合成，可选开关） | 待实现 | `src/lib/sound.ts`、`AppearanceSettingsCard.tsx` |
 | **11** | **P2** | 降低 AI 助记小白门槛（免费 Key 指引 / 可选限流试用） | 待实现 | `AiSettingsCard.tsx`、`worker/ai-proxy.mjs` |
-| **12** | **P2** | 首次卡片滑动手势轻提示 | 待实现 | `FlashcardDeck.tsx`、`StudyPage.tsx` |
+| **12** | **P2** | 首次卡片滑动手势轻提示 | 已完成 | `src/lib/swipeHint.ts`、`SwipeGestureHint.tsx`、`FlashcardDeck.tsx`、`StudyPage.tsx` |
 
 ---
 
