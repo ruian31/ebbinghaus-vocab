@@ -16,7 +16,7 @@ import {
 } from '../../lib/dailyReview';
 import { estimateRetention, getDateKey, getStudyDayStart } from '../../lib/ebbinghaus';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
-import { speakExample, speakWord } from '../../lib/speech';
+import { isSpeechMatching, speakExample, speakWord, stopSpeaking } from '../../lib/speech';
 import { SHEET_ENTER_TRANSITION, SHEET_EXIT_TRANSITION, SPRING_SNAPPY, refreshNestedGlass } from '../../lib/motion';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useGlassReady } from '../../hooks/useGlassReady';
@@ -24,6 +24,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
+import { SpeakingWaveIcon, useSpeechPlaybackState } from '../ui/SpeakingWaveIcon';
 
 interface DailyReviewModalProps {
   /** 指定要查看的学习日 YYYY-MM-DD；省略则默认查看今天 */
@@ -104,6 +105,7 @@ export function DailyReviewModal({
 }: DailyReviewModalProps) {
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
+  const speechState = useSpeechPlaybackState();
 
   useBackInterceptor(true, onClose);
   // 移动端禁用大尺寸 WebGL2 GlassCard 与 backdrop-blur 动画重绘，锁死纯 GPU transform 120fps
@@ -710,15 +712,40 @@ export function DailyReviewModal({
                             className="flex shrink-0 items-center gap-0.5"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <button
-                              type="button"
-                              onClick={() => speakWord(item.word.word, accent)}
-                              aria-label={`朗读 ${item.word.word}`}
-                              title="朗读发音"
-                              className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-black/[0.06] hover:text-[var(--accent)] active:scale-90 transition-[background-color,color,transform] dark:hover:bg-white/[0.08] cursor-pointer"
-                            >
-                              <Volume2 className="h-4 w-4" />
-                            </button>
+                            {(() => {
+                              const isSpeakingItemWord = isSpeechMatching(
+                                speechState,
+                                'word',
+                                item.word.word
+                              );
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    isSpeakingItemWord
+                                      ? stopSpeaking()
+                                      : speakWord(item.word.word, accent)
+                                  }
+                                  aria-label={
+                                    isSpeakingItemWord
+                                      ? `停止朗读 ${item.word.word}`
+                                      : `朗读 ${item.word.word}`
+                                  }
+                                  title={isSpeakingItemWord ? '停止朗读' : '朗读发音'}
+                                  className={`flex h-8 w-8 items-center justify-center rounded-full hover:bg-black/[0.06] active:scale-90 transition-[background-color,color,transform] dark:hover:bg-white/[0.08] cursor-pointer ${
+                                    isSpeakingItemWord
+                                      ? 'text-[var(--accent)]'
+                                      : 'text-[var(--text-muted)] hover:text-[var(--accent)]'
+                                  }`}
+                                >
+                                  {isSpeakingItemWord ? (
+                                    <SpeakingWaveIcon className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <Volume2 className="h-4 w-4" />
+                                  )}
+                                </button>
+                              );
+                            })()}
                             {!maskMeaning && hasDetails && (
                               <button
                                 type="button"
@@ -747,27 +774,53 @@ export function DailyReviewModal({
                                 {item.word.phonetic}
                               </p>
                             )}
-                            {item.word.example && (
-                              <div className="space-y-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => speakExample(item.word.example, accent)}
-                                  title="点击朗读例句"
-                                  aria-label={`朗读例句：${item.word.example}`}
-                                  className="group flex max-w-full items-start gap-1.5 py-0.5 text-left transition-opacity active:opacity-75 cursor-pointer"
-                                >
-                                  <Volume2 className="mt-[3px] h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors" />
-                                  <span className="text-[12.5px] italic leading-relaxed text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors">
-                                    {item.word.example}
-                                  </span>
-                                </button>
-                                {item.word.exampleCn && (
-                                  <p className="pl-5 text-[12px] leading-snug text-[var(--text-muted)]">
-                                    {item.word.exampleCn}
-                                  </p>
-                                )}
-                              </div>
-                            )}
+                            {item.word.example && (() => {
+                              const isSpeakingItemExample = isSpeechMatching(
+                                speechState,
+                                'example',
+                                item.word.example
+                              );
+                              return (
+                                <div className="space-y-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      isSpeakingItemExample
+                                        ? stopSpeaking()
+                                        : speakExample(item.word.example, accent)
+                                    }
+                                    title={isSpeakingItemExample ? '点击停止朗读' : '点击朗读例句'}
+                                    aria-label={
+                                      isSpeakingItemExample
+                                        ? '停止朗读例句'
+                                        : `朗读例句：${item.word.example}`
+                                    }
+                                    aria-pressed={isSpeakingItemExample}
+                                    className="group flex max-w-full items-start gap-1.5 py-0.5 text-left transition-opacity active:opacity-75 cursor-pointer"
+                                  >
+                                    {isSpeakingItemExample ? (
+                                      <SpeakingWaveIcon className="mt-[3px] h-3.5 w-3.5 text-[var(--accent)]" />
+                                    ) : (
+                                      <Volume2 className="mt-[3px] h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors" />
+                                    )}
+                                    <span
+                                      className={`text-[12.5px] italic leading-relaxed transition-colors ${
+                                        isSpeakingItemExample
+                                          ? 'text-[var(--accent)]'
+                                          : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
+                                      }`}
+                                    >
+                                      {item.word.example}
+                                    </span>
+                                  </button>
+                                  {item.word.exampleCn && (
+                                    <p className="pl-5 text-[12px] leading-snug text-[var(--text-muted)]">
+                                      {item.word.exampleCn}
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })()}
                             {activeMnemonic && (
                               <div className="flex items-start gap-1.5 rounded-lg bg-amber-500/[0.09] px-2.5 py-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                                 <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />

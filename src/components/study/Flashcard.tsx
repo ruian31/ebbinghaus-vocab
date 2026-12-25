@@ -1,8 +1,6 @@
 import {
   forwardRef,
-  useEffect,
   useRef,
-  useState,
   type CSSProperties,
   type HTMLAttributes,
   type MouseEvent as ReactMouseEvent,
@@ -27,8 +25,9 @@ import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
 import { getRetryProgress } from '../../lib/ebbinghaus';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { triggerHapticImpact } from '../../lib/native';
-import { speakExample } from '../../lib/speech';
+import { isSpeechMatching, speakExample, stopSpeaking } from '../../lib/speech';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import { SpeakingWaveIcon, useSpeechPlaybackState } from '../ui/SpeakingWaveIcon';
 import { MnemonicBox } from './MnemonicBox';
 
 export type CardTone = 'error' | 'warn' | 'info' | 'success';
@@ -244,42 +243,24 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
 ) {
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
-  const [exampleSpeaking, setExampleSpeaking] = useState(false);
-  const exampleSpeakingTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    setExampleSpeaking(false);
-    if (exampleSpeakingTimerRef.current !== null) {
-      window.clearTimeout(exampleSpeakingTimerRef.current);
-      exampleSpeakingTimerRef.current = null;
-    }
-  }, [word.id]);
-
-  useEffect(() => {
-    return () => {
-      if (exampleSpeakingTimerRef.current !== null) {
-        window.clearTimeout(exampleSpeakingTimerRef.current);
-      }
-    };
-  }, []);
+  const speechState = useSpeechPlaybackState();
+  const isSpeakingWord = interactive && isSpeechMatching(speechState, 'word', word.word);
+  const isSpeakingExample =
+    interactive && Boolean(word.example) && isSpeechMatching(speechState, 'example', word.example);
 
   const handleSpeakExample = (e: ReactMouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (!word.example) return;
     triggerHapticImpact('light');
+    if (isSpeakingExample) {
+      stopSpeaking();
+      return;
+    }
     if (onSpeakExample) {
       onSpeakExample(word.example);
     } else {
       speakExample(word.example, accent);
     }
-    setExampleSpeaking(true);
-    if (exampleSpeakingTimerRef.current !== null) {
-      window.clearTimeout(exampleSpeakingTimerRef.current);
-    }
-    exampleSpeakingTimerRef.current = window.setTimeout(() => {
-      setExampleSpeaking(false);
-      exampleSpeakingTimerRef.current = null;
-    }, 900);
   };
   // 移动端可拖拽卡片改用纯 GPU 合成的半透明玻璃表面，避免整卡 WebGL2 大画布导致 120Hz 滑动掉帧与显存瓦片超限
   const useWebGLCard = glass && useGlass && !isMobile;
@@ -414,14 +395,18 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
               </GlassButtonGroupItem>
               <GlassButtonGroupSeparator />
               <GlassButtonGroupItem
-                aria-label="朗读单词"
+                aria-label={isSpeakingWord ? '正在朗读单词' : '朗读单词'}
                 title={`朗读发音 (${speakKey})`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onSpeak?.();
                 }}
               >
-                <Volume2 />
+                {isSpeakingWord ? (
+                  <SpeakingWaveIcon className="h-3.5 w-3.5 text-[var(--accent)]" />
+                ) : (
+                  <Volume2 />
+                )}
               </GlassButtonGroupItem>
             </GlassButtonGroup>
           ) : (
@@ -466,11 +451,19 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
                 e.stopPropagation();
                 onSpeak?.();
               }}
-              aria-label="朗读单词"
+              aria-label={isSpeakingWord ? '正在朗读单词' : '朗读单词'}
               title={`朗读发音 (${speakKey})`}
-              className="inline-flex h-full items-center justify-center px-2.5 text-[var(--text-secondary)] hover:text-[var(--accent)] active:bg-black/5 dark:active:bg-white/10 transition-colors cursor-pointer"
+              className={`inline-flex h-full items-center justify-center px-2.5 active:bg-black/5 dark:active:bg-white/10 transition-colors cursor-pointer ${
+                isSpeakingWord
+                  ? 'text-[var(--accent)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--accent)]'
+              }`}
             >
-              <Volume2 className="h-3.5 w-3.5" />
+              {isSpeakingWord ? (
+                <SpeakingWaveIcon className="h-3.5 w-3.5" />
+              ) : (
+                <Volume2 className="h-3.5 w-3.5" />
+              )}
             </motion.button>
           </div>
         )}
@@ -506,20 +499,19 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
                       type="button"
                       data-drag-passthrough="true"
                       onClick={handleSpeakExample}
-                      title="点击朗读例句"
-                      aria-label={`朗读例句：${word.example}`}
+                      title={isSpeakingExample ? '点击停止朗读' : '点击朗读例句'}
+                      aria-label={isSpeakingExample ? '停止朗读例句' : `朗读例句：${word.example}`}
+                      aria-pressed={isSpeakingExample}
                       className="group flex max-w-full items-start gap-1.5 py-0.5 text-left transition-opacity active:opacity-75 cursor-pointer"
                     >
-                      <Volume2
-                        className={`mt-[3px] md:mt-[4px] h-3.5 w-3.5 shrink-0 transition-all duration-150 ${
-                          exampleSpeaking
-                            ? 'scale-110 text-[var(--accent)]'
-                            : 'text-[var(--text-muted)] group-hover:text-[var(--accent)]'
-                        }`}
-                      />
+                      {isSpeakingExample ? (
+                        <SpeakingWaveIcon className="mt-[3px] md:mt-[4px] h-3.5 w-3.5 text-[var(--accent)]" />
+                      ) : (
+                        <Volume2 className="mt-[3px] md:mt-[4px] h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors" />
+                      )}
                       <span
                         className={`text-[13px] md:text-[14px] italic leading-relaxed line-clamp-2 transition-colors ${
-                          exampleSpeaking
+                          isSpeakingExample
                             ? 'text-[var(--accent)]'
                             : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
                         }`}

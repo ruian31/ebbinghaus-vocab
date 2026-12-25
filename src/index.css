@@ -176,6 +176,34 @@ input[type="number"] {
   animation: settings-tab-in 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+@keyframes speech-wave-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.speech-wave-bar {
+  transform-origin: center bottom;
+  animation: speech-wave-bounce 760ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.speech-wave-bar-1 {
+  animation-delay: 0ms;
+}
+
+.speech-wave-bar-2 {
+  animation-delay: 160ms;
+}
+
+.speech-wave-bar-3 {
+  animation-delay: 320ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -185,6 +213,15 @@ input[type="number"] {
 
   .settings-tab-panel {
     animation: none;
+  }
+
+  .speech-wave-bar {
+    animation: none;
+    transform: scaleY(0.75);
+  }
+
+  .speech-wave-bar-2 {
+    transform: scaleY(1);
   }
 }
 
