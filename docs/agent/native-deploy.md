@@ -69,7 +69,7 @@
 ## Cloudflare Workers 部署（`cloudflare.config.ts`）
 
 - 配置文件：`cloudflare.config.ts`（`worker.name: 'app'`，`entrypoint: './worker/ai-proxy.mjs'`，`assets.notFoundHandling: 'single-page-application'`，`assets.runWorkerFirst: ['/api/*']`，已开启 `observability` 与 `traces`）。
-- 跨域代理：`worker/ai-proxy.mjs` 仅处理 `/api/ai-proxy`（无状态转发，不记录 API Key），内置同源校验（`Origin` / `Referer` / `Sec-Fetch-Site`，支持环境变量 `AI_PROXY_ALLOWED_ORIGINS` 扩展白名单）、AI 接口路径与请求体结构约束（仅放行 `/models`、`/chat/completions`、`/messages`、`:generateContent` 且需携带认证头）、SSRF/特权端口/禁止 3xx 重定向与 1MB 响应上限防护，以及单 IP 30 次/分钟滑动窗口限流；本地开发由 `vite.config.ts` 透传来源头并复用同一处理器。其余静态资源直接走边缘资产托管。
+- 跨域与语音代理：`worker/ai-proxy.mjs` 处理 `/api/ai-proxy`（无状态 AI 转发，内置同源校验、AI 路径与请求体结构约束、SSRF 与 30 次/分钟限流），并挂载 `worker/tts-proxy.mjs` 处理 `/api/tts`（同源防盗链英文例句语音代理，内置 30 天 Cloudflare 边缘缓存与 60 次/分钟限流，区分 `en-GB`/`en-US`）；本地开发由 `vite.config.ts` 复用同一处理器。其余静态资源直接走边缘资产托管。
 - 部署命令：
   ```bash
   npm run deploy    # 等价于 npm run build && node scripts/build-cf-worker.mjs && cf deploy --prebuilt
