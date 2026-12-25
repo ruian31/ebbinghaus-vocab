@@ -1,9 +1,11 @@
 import { QueueStrategy, TextToSpeech } from '@capacitor-community/text-to-speech';
 import type { AccentType, SpeakWordOptions, SpeechSource } from '../types/vocab';
-import { isNativeApp } from './native';
+import { getNativeLiveReloadInfo, isNativeApp } from './native';
 
 const YOUDAO_DICT_VOICE_ENDPOINT = 'https://dict.youdao.com/dictvoice';
+const DEFAULT_REMOTE_TTS_ORIGIN = 'https://app.ebbinghaus-vocab.workers.dev';
 const DEFAULT_ONLINE_AUDIO_TIMEOUT_MS = 2200;
+const DEFAULT_ONLINE_SENTENCE_TIMEOUT_MS = 4000;
 const MAX_AUDIO_CACHE_SIZE = 24;
 const MEDIA_ERROR_COOLDOWN_MS = 5 * 60_000;
 const TIMEOUT_COOLDOWN_MS = 15_000;
@@ -11,7 +13,7 @@ const CIRCUIT_BREAKER_THRESHOLD = 3;
 const CIRCUIT_BREAKER_COOLDOWN_MS = 30_000;
 const MAX_ONLINE_WORD_LENGTH = 48;
 const MAX_ONLINE_WORD_TOKENS = 4;
-const MAX_ONLINE_SENTENCE_LENGTH = 220;
+const MAX_ONLINE_SENTENCE_LENGTH = 240;
 
 // 极短静音 WAV，用于 iOS / 微信 / 小红书 / B 站 WebView 首次手势解锁可复用 Audio 实例
 const SILENT_WAV_DATA_URI =
@@ -38,6 +40,19 @@ interface WeixinJSBridgeLike {
   invoke: (api: string, params: Record<string, unknown>, callback: () => void) => void;
 }
 
+export type SpeechPlaybackKind = 'word' | 'example';
+
+export interface SpeechPlaybackState {
+  isPlaying: boolean;
+  kind: SpeechPlaybackKind | null;
+  text: string;
+  playbackId: number;
+}
+
+export interface SpeechWebCallbacks {
+  onEnd?: () => void;
+}
+
 export interface SpeechRuntimeDeps {
   isNative: () => boolean;
   isOnline: () => boolean;
@@ -47,7 +62,7 @@ export interface SpeechRuntimeDeps {
   createAudio: (url?: string) => SpeechAudioLike | null;
   speakNative: (text: string, accent: AccentType) => Promise<void>;
   stopNative: () => Promise<void>;
-  speakWebSpeech: (text: string, accent: AccentType) => boolean;
+  speakWebSpeech: (text: string, accent: AccentType, callbacks?: SpeechWebCallbacks) => boolean;
   stopWebSpeech: () => void;
   getWeixinJSBridge: () => WeixinJSBridgeLike | null;
   maxCacheSize?: number;
@@ -62,6 +77,8 @@ export interface SpeechController {
   resetNetworkCircuit: () => void;
   clearAudioCache: () => void;
   getLastSpeechSource: () => SpeechSource | null;
+  getPlaybackState: () => SpeechPlaybackState;
+  subscribePlaybackState: (listener: () => void) => () => void;
 }
 
 /**
@@ -108,19 +125,57 @@ export function normalizeExampleForSpeech(text: string): string {
     .trim();
 }
 
+function resolveRemoteTtsOrigin(): string {
+  const candidates = [
+    import.meta.env?.VITE_SITE_URL,
+    import.meta.env?.VITE_DICT_REMOTE_BASE_URL,
+  ];
+  for (const raw of candidates) {
+    const trimmed = typeof raw === 'string' ? raw.trim().replace(/\/+$/, '') : '';
+    if (!trimmed) continue;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin;
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  return DEFAULT_REMOTE_TTS_ORIGIN;
+}
+
 /**
- * 构造无系统 Web Speech API 时的在线英文例句兜底音频地址（如部分内置 WebView）
+ * 构造同源英文例句语音代理地址（/api/tts，区分 en-GB 英音与 en-US 美音）：
+ * - Web 端使用同源相对路径 `/api/tts?...`，自动兼容本地 Vite 开发与 Cloudflare Workers 线上环境
+ * - 原生端作为原生 TTS 失败兜底时拼接线上站点域名，避免请求 https://localhost/api/tts
  */
 export function buildOnlineSentencePronunciationUrl(
   text: string,
-  accent: AccentType
+  accent: AccentType,
+  options?: { baseOrigin?: string }
 ): string | null {
   const cleaned = normalizeExampleForSpeech(text);
   if (!cleaned || cleaned.length > MAX_ONLINE_SENTENCE_LENGTH) return null;
   if (!/[a-zA-Z]/.test(cleaned)) return null;
   if (/[\u4e00-\u9fff]/.test(cleaned)) return null;
-  const voiceType = accent === 'en-GB' ? '1' : '2';
-  return `${YOUDAO_DICT_VOICE_ENDPOINT}?audio=${encodeURIComponent(cleaned)}&type=${voiceType}`;
+  const query = `text=${encodeURIComponent(cleaned)}&accent=${encodeURIComponent(accent)}`;
+  const origin = options?.baseOrigin ? options.baseOrigin.replace(/\/+$/, '') : '';
+  return origin ? `${origin}/api/tts?${query}` : `/api/tts?${query}`;
+}
+
+/**
+ * 判断当前播报状态是否精确匹配指定的单词或例句（自动复用相同的文本规整规则）
+ */
+export function isSpeechMatching(
+  state: SpeechPlaybackState,
+  kind: SpeechPlaybackKind,
+  rawText: string
+): boolean {
+  if (!state.isPlaying || state.kind !== kind) return false;
+  const normalized =
+    kind === 'example' ? normalizeExampleForSpeech(rawText) : rawText.trim().replace(/\s+/g, ' ');
+  return Boolean(normalized) && state.text === normalized;
 }
 
 /**
@@ -147,7 +202,43 @@ export function isInAppWebView(userAgent?: string): boolean {
   return /(MicroMessenger|BiliApp|xhs|discover|QQ\/|Weibo|aweme|BytedanceWebview)/i.test(ua);
 }
 
-function defaultSpeakWithWebSpeech(text: string, accent: AccentType): boolean {
+export interface SpeechVoiceLike {
+  name: string;
+  lang: string;
+  localService: boolean;
+}
+
+/**
+ * 为 Web Speech API 选择最可靠的英文发音人：
+ * - 优先选择同口音的本地语音（兼容 en-GB / en_GB）
+ * - 避免在未安装本地英音包时误选 Chrome 远程 "Google UK English"（在无 Google 服务环境下会静默失败）
+ * - 次选同口音的非 Google 语音，再回退到本地英文语音，确保离线/弱网下稳定发声
+ */
+export function selectWebSpeechVoice<T extends SpeechVoiceLike>(
+  voices: readonly T[],
+  accent: AccentType
+): T | null {
+  if (voices.length === 0) return null;
+  const targetLang = accent.toLowerCase();
+  const normLang = (lang: string) => lang.replace(/_/g, '-').toLowerCase();
+  const isGoogleRemote = (v: SpeechVoiceLike) => !v.localService && /^google\b/i.test(v.name);
+
+  return (
+    voices.find((v) => normLang(v.lang) === targetLang && v.localService) ||
+    voices.find((v) => normLang(v.lang) === targetLang && !isGoogleRemote(v)) ||
+    voices.find((v) => normLang(v.lang).startsWith('en') && v.localService) ||
+    voices.find((v) => normLang(v.lang).startsWith('en') && !isGoogleRemote(v)) ||
+    voices.find((v) => normLang(v.lang) === targetLang) ||
+    voices.find((v) => normLang(v.lang).startsWith('en')) ||
+    null
+  );
+}
+
+function defaultSpeakWithWebSpeech(
+  text: string,
+  accent: AccentType,
+  callbacks?: SpeechWebCallbacks
+): boolean {
   if (
     typeof window === 'undefined' ||
     !('speechSynthesis' in window) ||
@@ -169,16 +260,21 @@ function defaultSpeakWithWebSpeech(text: string, accent: AccentType): boolean {
     utterance.rate = 0.94;
     utterance.pitch = 1;
 
+    let ended = false;
+    const notifyEnd = () => {
+      if (ended) return;
+      ended = true;
+      callbacks?.onEnd?.();
+    };
+    utterance.onend = notifyEnd;
+    utterance.onerror = notifyEnd;
+
     const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
-    if (voices.length > 0) {
-      const targetLang = accent.toLowerCase();
-      const exact = voices.find((v) => v.lang.toLowerCase() === targetLang && v.localService);
-      const fallback =
-        exact ||
-        voices.find((v) => v.lang.toLowerCase() === targetLang) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith('en'));
-      if (fallback) {
-        utterance.voice = fallback;
+    const chosen = selectWebSpeechVoice(voices, accent);
+    if (chosen) {
+      utterance.voice = chosen;
+      if (chosen.lang) {
+        utterance.lang = chosen.lang;
       }
     }
 
@@ -251,6 +347,31 @@ function releaseAudioElement(audio: SpeechAudioLike): void {
   }
 }
 
+const nativeLangSupportCache = new Map<AccentType, boolean>();
+
+async function defaultSpeakNative(text: string, accent: AccentType): Promise<void> {
+  if (!nativeLangSupportCache.has(accent)) {
+    try {
+      const res = await TextToSpeech.isLanguageSupported({ lang: accent });
+      nativeLangSupportCache.set(accent, Boolean(res?.supported));
+    } catch {
+      // 部分设备不支持 isLanguageSupported 查询，保持乐观直接尝试 speak
+    }
+  }
+  if (nativeLangSupportCache.get(accent) === false) {
+    throw new Error(`Native TTS language unsupported: ${accent}`);
+  }
+  await TextToSpeech.speak({
+    text,
+    lang: accent,
+    rate: 0.94,
+    pitch: 1.0,
+    volume: 1.0,
+    category: 'ambient',
+    queueStrategy: QueueStrategy.Flush,
+  });
+}
+
 export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {}): SpeechController {
   const deps: SpeechRuntimeDeps = {
     isNative: isNativeApp,
@@ -259,16 +380,7 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
     setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
     clearTimeout: (id) => globalThis.clearTimeout(id),
     createAudio: defaultCreateAudio,
-    speakNative: (text, accent) =>
-      TextToSpeech.speak({
-        text,
-        lang: accent,
-        rate: 0.94,
-        pitch: 1.0,
-        volume: 1.0,
-        category: 'ambient',
-        queueStrategy: QueueStrategy.Flush,
-      }),
+    speakNative: defaultSpeakNative,
     stopNative: () => TextToSpeech.stop(),
     speakWebSpeech: defaultSpeakWithWebSpeech,
     stopWebSpeech: defaultStopWebSpeech,
@@ -288,11 +400,63 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
   let activeAudio: SpeechAudioLike | null = null;
   let detachActiveListeners: (() => void) | null = null;
   let activeTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
+  let webSpeechSafetyTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
   let sharedAudio: SpeechAudioLike | null = null;
   let sharedAudioUnlocked = false;
   let consecutiveOnlineFailures = 0;
   let circuitOpenUntil = 0;
   let lastSource: SpeechSource | null = null;
+
+  const playbackListeners = new Set<() => void>();
+  let playbackState: SpeechPlaybackState = {
+    isPlaying: false,
+    kind: null,
+    text: '',
+    playbackId: 0,
+  };
+
+  function emitPlaybackState(next: SpeechPlaybackState): void {
+    if (
+      playbackState.isPlaying === next.isPlaying &&
+      playbackState.kind === next.kind &&
+      playbackState.text === next.text &&
+      playbackState.playbackId === next.playbackId
+    ) {
+      return;
+    }
+    playbackState = next;
+    for (const listener of playbackListeners) {
+      listener();
+    }
+  }
+
+  function markPlaying(playbackId: number, kind: SpeechPlaybackKind, text: string): void {
+    if (playbackId !== activePlaybackId) return;
+    emitPlaybackState({ isPlaying: true, kind, text, playbackId });
+  }
+
+  function clearPlaying(expectedPlaybackId?: number): void {
+    if (
+      expectedPlaybackId !== undefined &&
+      playbackState.playbackId !== expectedPlaybackId
+    ) {
+      return;
+    }
+    if (!playbackState.isPlaying) return;
+    emitPlaybackState({
+      isPlaying: false,
+      kind: null,
+      text: '',
+      playbackId: playbackState.playbackId,
+    });
+  }
+
+  function clearWebSpeechSafetyTimer(): void {
+    if (webSpeechSafetyTimer !== null) {
+      deps.clearTimeout(webSpeechSafetyTimer);
+      webSpeechSafetyTimer = null;
+    }
+  }
 
   function clearActiveTimer(): void {
     if (activeTimer !== null) {
@@ -363,12 +527,33 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
     lastSource = 'online-audio';
   }
 
-  function speakFallbackWebSpeech(text: string, accent: AccentType, playbackId: number): boolean {
+  function speakFallbackWebSpeech(
+    text: string,
+    accent: AccentType,
+    playbackId: number,
+    kind: SpeechPlaybackKind
+  ): boolean {
     if (playbackId !== activePlaybackId) return false;
     stopCurrentOnlineAudio();
-    const ok = deps.speakWebSpeech(text, accent);
+    clearWebSpeechSafetyTimer();
+    const ok = deps.speakWebSpeech(text, accent, {
+      onEnd: () => {
+        if (playbackId !== activePlaybackId) return;
+        clearWebSpeechSafetyTimer();
+        clearPlaying(playbackId);
+      },
+    });
     if (ok) {
       lastSource = 'web-speech';
+      markPlaying(playbackId, kind, text);
+      // 兜底超时：防止部分浏览器偶发不触发 SpeechSynthesisUtterance.onend 导致指示器卡死
+      const safetyMs = Math.min(18_000, Math.max(2_400, text.length * 130 + 1_600));
+      webSpeechSafetyTimer = deps.setTimeout(() => {
+        webSpeechSafetyTimer = null;
+        clearPlaying(playbackId);
+      }, safetyMs);
+    } else {
+      clearPlaying(playbackId);
     }
     return ok;
   }
@@ -437,6 +622,7 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
     cleanedText: string,
     accent: AccentType,
     playbackId: number,
+    kind: SpeechPlaybackKind,
     timeoutMs: number,
     retryState: { triedWeixinBridge: boolean; triedSharedAudio: boolean }
   ): boolean {
@@ -446,6 +632,7 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
     activeAudio = audio;
     audio.muted = false;
     audio.volume = 1;
+    markPlaying(playbackId, kind, cleanedText);
 
     if (audio === sharedAudio && audio.src !== url) {
       audio.src = url;
@@ -493,7 +680,7 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
         cacheKey,
         reason === 'timeout' ? TIMEOUT_COOLDOWN_MS : MEDIA_ERROR_COOLDOWN_MS
       );
-      speakFallbackWebSpeech(cleanedText, accent, playbackId);
+      speakFallbackWebSpeech(cleanedText, accent, playbackId, kind);
     };
 
     const handleNotAllowed = () => {
@@ -518,6 +705,7 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
               cleanedText,
               accent,
               playbackId,
+              kind,
               timeoutMs,
               retryState
             );
@@ -538,6 +726,7 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
           cleanedText,
           accent,
           playbackId,
+          kind,
           timeoutMs,
           retryState
         );
@@ -546,7 +735,7 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
 
       // 3. 仍被浏览器自动播放策略拦截时温和尝试系统 Web Speech，不污染失败缓存与熔断计数
       settled = true;
-      speakFallbackWebSpeech(cleanedText, accent, playbackId);
+      speakFallbackWebSpeech(cleanedText, accent, playbackId, kind);
     };
 
     const onPlaying = () => {
@@ -561,6 +750,7 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
       if (activeAudio === audio) {
         activeAudio = null;
       }
+      clearPlaying(playbackId);
     };
 
     const onError = () => {
@@ -611,46 +801,37 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
     cleanedText: string,
     accent: AccentType,
     playbackId: number,
+    kind: SpeechPlaybackKind,
     options: SpeakWordOptions
   ): boolean {
     const preferOnline = options.preferOnline !== false;
-    const timeoutMs = Math.max(200, options.timeoutMs ?? defaultTimeoutMs);
-    const url = buildOnlinePronunciationUrl(cleanedText, accent);
+    const timeoutMs = Math.max(
+      200,
+      options.timeoutMs ??
+        (kind === 'example'
+          ? Math.max(defaultTimeoutMs, DEFAULT_ONLINE_SENTENCE_TIMEOUT_MS)
+          : defaultTimeoutMs)
+    );
+    const url =
+      kind === 'example'
+        ? buildOnlineSentencePronunciationUrl(
+            cleanedText,
+            accent,
+            deps.isNative() && !getNativeLiveReloadInfo()
+              ? { baseOrigin: resolveRemoteTtsOrigin() }
+              : undefined
+          )
+        : buildOnlinePronunciationUrl(cleanedText, accent);
     if (!url) {
-      const spoke = speakFallbackWebSpeech(cleanedText, accent, playbackId);
-      if (spoke) return true;
-      // 若浏览器 / 内置 WebView 完全缺少 Web Speech API，对纯英文例句尝试在线语音兜底
-      const sentenceUrl = buildOnlineSentencePronunciationUrl(cleanedText, accent);
-      if (!sentenceUrl) return false;
-      const sentenceKey = `${accent}:s:${cleanedText.toLowerCase()}`;
-      if (!canUseOnlineAudio(sentenceKey, preferOnline)) return false;
-      let audio = audioCache.get(sentenceKey) ?? null;
-      if (audio) {
-        touchCacheEntry(sentenceKey, audio);
-      } else {
-        audio = deps.createAudio(sentenceUrl);
-        if (!audio) return false;
-        touchCacheEntry(sentenceKey, audio);
-      }
-      return playWithAudioElement(
-        audio,
-        sentenceKey,
-        sentenceUrl,
-        cleanedText,
-        accent,
-        playbackId,
-        timeoutMs,
-        {
-          triedWeixinBridge: false,
-          triedSharedAudio: false,
-        }
-      );
+      return speakFallbackWebSpeech(cleanedText, accent, playbackId, kind);
     }
 
-    const query = normalizeOnlineAudioQuery(cleanedText).toLowerCase();
-    const cacheKey = `${accent}:${query}`;
+    const cacheKey =
+      kind === 'example'
+        ? `${accent}:s:${cleanedText.toLowerCase()}`
+        : `${accent}:${normalizeOnlineAudioQuery(cleanedText).toLowerCase()}`;
     if (!canUseOnlineAudio(cacheKey, preferOnline)) {
-      return speakFallbackWebSpeech(cleanedText, accent, playbackId);
+      return speakFallbackWebSpeech(cleanedText, accent, playbackId, kind);
     }
 
     let audio = audioCache.get(cacheKey) ?? null;
@@ -659,15 +840,61 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
     } else {
       audio = deps.createAudio(url);
       if (!audio) {
-        return speakFallbackWebSpeech(cleanedText, accent, playbackId);
+        return speakFallbackWebSpeech(cleanedText, accent, playbackId, kind);
       }
       touchCacheEntry(cacheKey, audio);
     }
 
-    return playWithAudioElement(audio, cacheKey, url, cleanedText, accent, playbackId, timeoutMs, {
-      triedWeixinBridge: false,
-      triedSharedAudio: false,
-    });
+    return playWithAudioElement(
+      audio,
+      cacheKey,
+      url,
+      cleanedText,
+      accent,
+      playbackId,
+      kind,
+      timeoutMs,
+      {
+        triedWeixinBridge: false,
+        triedSharedAudio: false,
+      }
+    );
+  }
+
+  function startSpeech(
+    cleaned: string,
+    accent: AccentType,
+    kind: SpeechPlaybackKind,
+    options: SpeakWordOptions
+  ): boolean {
+    activePlaybackId += 1;
+    const playbackId = activePlaybackId;
+
+    stopCurrentOnlineAudio();
+    clearWebSpeechSafetyTimer();
+    deps.stopWebSpeech();
+    clearPlaying();
+
+    if (deps.isNative()) {
+      lastSource = 'native-tts';
+      markPlaying(playbackId, kind, cleaned);
+      void deps
+        .speakNative(cleaned, accent)
+        .then(() => {
+          clearPlaying(playbackId);
+        })
+        .catch(() => {
+          if (playbackId !== activePlaybackId) return;
+          // 原生 TTS 引擎缺失英文语音包或调用失败时，先尝试在线真人音频再回退 Web Speech
+          const ok = tryOnlineAudioOrFallback(cleaned, accent, playbackId, kind, options);
+          if (!ok) {
+            clearPlaying(playbackId);
+          }
+        });
+      return true;
+    }
+
+    return tryOnlineAudioOrFallback(cleaned, accent, playbackId, kind, options);
   }
 
   function speakWord(
@@ -677,24 +904,7 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
   ): boolean {
     const cleaned = text.trim().replace(/\s+/g, ' ');
     if (!cleaned) return false;
-
-    activePlaybackId += 1;
-    const playbackId = activePlaybackId;
-
-    stopCurrentOnlineAudio();
-    deps.stopWebSpeech();
-
-    if (deps.isNative()) {
-      lastSource = 'native-tts';
-      void deps.speakNative(cleaned, accent).catch(() => {
-        if (playbackId !== activePlaybackId) return;
-        // 原生 TTS 引擎缺失英文语音包或调用失败时，先尝试在线真人音频再回退 Web Speech
-        tryOnlineAudioOrFallback(cleaned, accent, playbackId, options);
-      });
-      return true;
-    }
-
-    return tryOnlineAudioOrFallback(cleaned, accent, playbackId, options);
+    return startSpeech(cleaned, accent, 'word', options);
   }
 
   function speakExample(
@@ -704,16 +914,18 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
   ): boolean {
     const cleaned = normalizeExampleForSpeech(text);
     if (!cleaned) return false;
-    return speakWord(cleaned, accent, options);
+    return startSpeech(cleaned, accent, 'example', options);
   }
 
   function stopSpeaking(): void {
     activePlaybackId += 1;
     stopCurrentOnlineAudio();
+    clearWebSpeechSafetyTimer();
     if (deps.isNative()) {
       void deps.stopNative().catch(() => {});
     }
     deps.stopWebSpeech();
+    clearPlaying();
   }
 
   function resetNetworkCircuit(): void {
@@ -741,6 +953,13 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
     resetNetworkCircuit,
     clearAudioCache,
     getLastSpeechSource: () => lastSource,
+    getPlaybackState: () => playbackState,
+    subscribePlaybackState: (listener: () => void) => {
+      playbackListeners.add(listener);
+      return () => {
+        playbackListeners.delete(listener);
+      };
+    },
   };
 }
 
@@ -821,6 +1040,14 @@ export function clearSpeechAudioCache(): void {
 
 export function getLastSpeechSource(): SpeechSource | null {
   return defaultController.getLastSpeechSource();
+}
+
+export function getSpeechPlaybackState(): SpeechPlaybackState {
+  return defaultController.getPlaybackState();
+}
+
+export function subscribeSpeechPlaybackState(listener: () => void): () => void {
+  return defaultController.subscribePlaybackState(listener);
 }
 
 // 浏览器环境下提前挂载一次轻量手势解锁与网络恢复监听，避免首次切词自动朗读被 WebView 拦截

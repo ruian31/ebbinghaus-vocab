@@ -5,9 +5,11 @@ import {
   createSpeechController,
   isEligibleForOnlineWordAudio,
   isInAppWebView,
+  isSpeechMatching,
   isWeChatWebView,
   normalizeExampleForSpeech,
   normalizeOnlineAudioQuery,
+  selectWebSpeechVoice,
   type SpeechAudioLike,
 } from '../speech';
 
@@ -533,7 +535,7 @@ describe('createSpeechController', () => {
     expect(nativeFallbackController.getLastSpeechSource()).toBe('web-speech');
   });
 
-  it('normalizes dictionary example glosses and supports sentence fallback when Web Speech is unavailable', async () => {
+  it('normalizes dictionary example glosses, prefers online accent audio for speakExample, and falls back to safe Web Speech voice', async () => {
     expect(
       normalizeExampleForSpeech(
         'The advice reflects the practical experience we have gained (= experience gained by doing something).'
@@ -543,23 +545,46 @@ describe('createSpeechController', () => {
     expect(normalizeExampleForSpeech('   ')).toBe('');
 
     expect(buildOnlineSentencePronunciationUrl('He teaches at that university.', 'en-GB')).toBe(
-      'https://dict.youdao.com/dictvoice?audio=He%20teaches%20at%20that%20university.&type=1'
+      '/api/tts?text=He%20teaches%20at%20that%20university.&accent=en-GB'
+    );
+    expect(
+      buildOnlineSentencePronunciationUrl('Hi, Kelly. How are you?', 'en-GB', {
+        baseOrigin: 'https://app.ebbinghaus-vocab.workers.dev/',
+      })
+    ).toBe(
+      'https://app.ebbinghaus-vocab.workers.dev/api/tts?text=Hi%2C%20Kelly.%20How%20are%20you%3F&accent=en-GB'
     );
     expect(buildOnlineSentencePronunciationUrl('这是中文句子。', 'en-US')).toBeNull();
 
-    // Web Speech 可用时，speakExample 直接使用清洗后的例句朗读而不发在线请求
-    const createdWhenWebSpeechWorks: MockAudio[] = [];
-    const spokenExamples: Array<[string, string]> = [];
-    const normalController = createSpeechController({
+    // selectWebSpeechVoice 在无本地 en-GB 时应避开 Chrome 远程 Google UK English，优先本地英文语音
+    const chromeVoices = [
+      { name: 'Samantha', lang: 'en-US', localService: true },
+      { name: 'Google UK English Female', lang: 'en-GB', localService: false },
+    ];
+    expect(selectWebSpeechVoice(chromeVoices, 'en-GB')?.name).toBe('Samantha');
+
+    // 本地存在 en_GB / en-GB 时优先选用本地英音
+    const voicesWithLocalUk = [
+      { name: 'Samantha', lang: 'en-US', localService: true },
+      { name: 'Daniel', lang: 'en_GB', localService: true },
+      { name: 'Google UK English Female', lang: 'en-GB', localService: false },
+    ];
+    expect(selectWebSpeechVoice(voicesWithLocalUk, 'en-GB')?.name).toBe('Daniel');
+
+    // Web 在线状态下，speakExample 优先使用在线英音/美音句子朗读，避免系统缺失英音包导致静默
+    const createdOnline: MockAudio[] = [];
+    const fallbackCalls: Array<[string, string]> = [];
+    let isOnline = true;
+    const controller = createSpeechController({
       isNative: () => false,
-      isOnline: () => true,
+      isOnline: () => isOnline,
       createAudio: (url) => {
         const audio = new MockAudio(url);
-        createdWhenWebSpeechWorks.push(audio);
+        createdOnline.push(audio);
         return audio;
       },
       speakWebSpeech: (text, accent) => {
-        spokenExamples.push([text, accent]);
+        fallbackCalls.push([text, accent]);
         return true;
       },
       stopWebSpeech: () => {},
@@ -567,35 +592,91 @@ describe('createSpeechController', () => {
     });
 
     expect(
-      normalController.speakExample(
+      controller.speakExample(
         'He teaches Esperanto at that university (= a synthetic language).',
         'en-GB'
       )
     ).toBe(true);
-    expect(spokenExamples).toEqual([['He teaches Esperanto at that university.', 'en-GB']]);
-    expect(createdWhenWebSpeechWorks).toHaveLength(0);
+    await flushMicrotasks();
+    expect(createdOnline).toHaveLength(1);
+    expect(createdOnline[0].src).toBe(
+      '/api/tts?text=He%20teaches%20Esperanto%20at%20that%20university.&accent=en-GB'
+    );
+    expect(controller.getLastSpeechSource()).toBe('online-audio');
+    expect(fallbackCalls).toHaveLength(0);
 
-    // 若内置 WebView 缺少 Web Speech API（返回 false），自动降级在线英文例句发音
-    const createdFallback: MockAudio[] = [];
-    const webViewController = createSpeechController({
-      isNative: () => false,
-      isOnline: () => true,
+    // 离线时平滑回退到 Web Speech
+    isOnline = false;
+    expect(controller.speakExample('He teaches at that university.', 'en-GB')).toBe(true);
+    expect(fallbackCalls).toEqual([['He teaches at that university.', 'en-GB']]);
+    expect(controller.getLastSpeechSource()).toBe('web-speech');
+  });
+
+  it('tracks real-time playback state across online audio, Web Speech onEnd, native TTS, and stopSpeaking', async () => {
+    const created: MockAudio[] = [];
+    let endWebSpeech: (() => void) | undefined;
+    let resolveNative: (() => void) | undefined;
+    let nativeMode = false;
+    let onlineMode = true;
+
+    const controller = createSpeechController({
+      isNative: () => nativeMode,
+      isOnline: () => onlineMode,
       createAudio: (url) => {
         const audio = new MockAudio(url);
-        createdFallback.push(audio);
+        created.push(audio);
         return audio;
       },
-      speakWebSpeech: () => false,
+      speakNative: () =>
+        new Promise<void>((resolve) => {
+          resolveNative = resolve;
+        }),
+      stopNative: async () => {},
+      speakWebSpeech: (_text, _accent, callbacks) => {
+        endWebSpeech = callbacks?.onEnd;
+        return true;
+      },
       stopWebSpeech: () => {},
       getWeixinJSBridge: () => null,
     });
 
-    expect(webViewController.speakExample('He teaches at that university.', 'en-US')).toBe(true);
-    await flushMicrotasks();
-    expect(createdFallback).toHaveLength(1);
-    expect(createdFallback[0].src).toBe(
-      'https://dict.youdao.com/dictvoice?audio=He%20teaches%20at%20that%20university.&type=2'
+    const stateChanges: boolean[] = [];
+    const unsubscribe = controller.subscribePlaybackState(() => {
+      stateChanges.push(controller.getPlaybackState().isPlaying);
+    });
+
+    // 1. Online audio for word: playing until 'ended' fires
+    controller.speakWord('ephemeral', 'en-US');
+    expect(isSpeechMatching(controller.getPlaybackState(), 'word', 'ephemeral')).toBe(true);
+    expect(isSpeechMatching(controller.getPlaybackState(), 'example', 'ephemeral')).toBe(false);
+    created[0].emit('ended');
+    expect(controller.getPlaybackState().isPlaying).toBe(false);
+
+    // 2. Web Speech for offline example sentence: matches cleaned gloss & clears on onEnd
+    onlineMode = false;
+    const rawExample = 'The beauty of cherry blossoms is ephemeral (= lasting for a short time).';
+    controller.speakExample(rawExample, 'en-GB');
+    expect(isSpeechMatching(controller.getPlaybackState(), 'example', rawExample)).toBe(true);
+    endWebSpeech?.();
+    expect(controller.getPlaybackState().isPlaying).toBe(false);
+
+    // 3. Native TTS: stays playing until promise resolves, or clears immediately on stopSpeaking
+    nativeMode = true;
+    onlineMode = true;
+    controller.speakExample('Keep going every day.', 'en-US');
+    expect(isSpeechMatching(controller.getPlaybackState(), 'example', 'Keep going every day.')).toBe(
+      true
     );
-    expect(webViewController.getLastSpeechSource()).toBe('online-audio');
+    resolveNative?.();
+    await flushMicrotasks();
+    expect(controller.getPlaybackState().isPlaying).toBe(false);
+
+    controller.speakWord('resilient', 'en-US');
+    expect(controller.getPlaybackState().isPlaying).toBe(true);
+    controller.stopSpeaking();
+    expect(controller.getPlaybackState().isPlaying).toBe(false);
+
+    unsubscribe();
+    expect(stateChanges.length).toBeGreaterThanOrEqual(6);
   });
 });
