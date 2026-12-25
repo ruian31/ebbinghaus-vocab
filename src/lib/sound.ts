@@ -4,6 +4,7 @@
  */
 
 const SOUND_STORAGE_KEY = 'ebbinghaus-typing-sound-v1';
+const AUTO_ADVANCE_STORAGE_KEY = 'ebbinghaus-spell-auto-advance-v1';
 
 let audioCtx: AudioContext | null = null;
 let noiseBuffer: AudioBuffer | null = null;
@@ -19,8 +20,21 @@ function readInitialEnabled(): boolean {
   }
 }
 
+function readInitialAutoAdvance(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = window.localStorage.getItem(AUTO_ADVANCE_STORAGE_KEY);
+    if (raw === '0' || raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 let typingSoundEnabled = readInitialEnabled();
+let spellAutoAdvanceEnabled = readInitialAutoAdvance();
 const listeners = new Set<() => void>();
+const autoAdvanceListeners = new Set<() => void>();
 
 export function isTypingSoundEnabled(): boolean {
   return typingSoundEnabled;
@@ -43,6 +57,30 @@ export function subscribeTypingSound(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
+  };
+}
+
+export function isSpellAutoAdvanceEnabled(): boolean {
+  return spellAutoAdvanceEnabled;
+}
+
+export function setSpellAutoAdvanceEnabled(next: boolean): void {
+  if (spellAutoAdvanceEnabled === next) return;
+  spellAutoAdvanceEnabled = next;
+  try {
+    window.localStorage.setItem(AUTO_ADVANCE_STORAGE_KEY, next ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+  for (const fn of autoAdvanceListeners) {
+    fn();
+  }
+}
+
+export function subscribeSpellAutoAdvance(listener: () => void): () => void {
+  autoAdvanceListeners.add(listener);
+  return () => {
+    autoAdvanceListeners.delete(listener);
   };
 }
 

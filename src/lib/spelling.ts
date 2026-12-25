@@ -1,7 +1,10 @@
+import type { ReviewRating } from '../types/vocab';
+
 /**
  * 拼写与听音模式纯函数引擎：
  * - 自动保留空格、连字符、撇号等非字母分隔符，学习者仅需专注键入英文字母
  * - 逐字母匹配状态（correct / hinted / cursor / wrong / pending），驱动 120fps 高亮与抖动反馈
+ * - 根据客观拼写表现自动映射艾宾浩斯评分，减少拼写后的手动打分打断
  */
 
 export type SpellingSlotState = 'correct' | 'hinted' | 'cursor' | 'wrong' | 'pending';
@@ -38,10 +41,42 @@ export interface SpellingEvaluation {
 
 export interface SpellingResultSummary {
   wordId: string;
+  editableCount: number;
   mistakes: number;
   hints: number;
   perfect: boolean;
   skipped: boolean;
+  recommendedRating: ReviewRating;
+}
+
+/**
+ * 按客观拼写表现自动推荐艾宾浩斯评分：
+ * - 跳过看答案 -> 1（忘记，进入本轮巩固）
+ * - 0 错 0 提示一次拼对 -> 3（记得，按标准艾宾浩斯推进）
+ * - 错 ≥ 3 次或提示达到/超过词长一半（且 ≥ 2 个字母）-> 1（忘记）
+ * - 轻微失误（1~2 次错误或少量提示）-> 2（模糊，短期巩固 2 次）
+ */
+export function recommendSpellingRating(params: {
+  editableCount: number;
+  mistakes: number;
+  hints: number;
+  skipped: boolean;
+}): ReviewRating {
+  const { editableCount, mistakes, hints, skipped } = params;
+  if (skipped) return 1;
+  if (mistakes <= 0 && hints <= 0) return 3;
+  const heavyHintThreshold = editableCount <= 2 ? editableCount : Math.max(2, Math.ceil(editableCount * 0.5));
+  if (mistakes >= 3 || (editableCount > 0 && hints >= heavyHintThreshold)) {
+    return 1;
+  }
+  return 2;
+}
+
+export function shouldAutoAdvanceSpelling(
+  summary: SpellingResultSummary,
+  autoAdvanceEnabled: boolean
+): boolean {
+  return autoAdvanceEnabled && summary.perfect && !summary.skipped;
 }
 
 const ASCII_LETTER_RE = /^[a-zA-Z]$/;

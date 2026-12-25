@@ -8,7 +8,11 @@ import type { AiMnemonicStyle, ReviewRating, StudyMode, UserSettings } from '../
 import { normalizeAiConfig } from '../lib/aiMnemonic';
 import { previewNextInterval } from '../lib/ebbinghaus';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../lib/shortcuts';
-import type { SpellingResultSummary } from '../lib/spelling';
+import {
+  extractEditableLetters,
+  recommendSpellingRating,
+  type SpellingResultSummary,
+} from '../lib/spelling';
 import { speakWord } from '../lib/speech';
 import {
   SWIPE_HINT_MAX_PASSIVE_RATINGS,
@@ -17,11 +21,13 @@ import {
 } from '../lib/swipeHint';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useMobileKeyboardOpen } from '../hooks/useMobileKeyboardOpen';
 import type { CardDragContext, useStudySession } from '../hooks/useStudySession';
 import { BookSwitchTooltip } from '../components/study/BookSwitchTooltip';
 import { FlashcardDeck } from '../components/study/FlashcardDeck';
 import { RatingBar } from '../components/study/RatingBar';
 import { SessionComplete } from '../components/study/SessionComplete';
+import type { SpellInputBridge } from '../components/study/SpellingPractice';
 import { StudyModeSwitch } from '../components/study/StudyModeSwitch';
 
 const RATING_LABELS: Record<ReviewRating, string> = {
@@ -113,12 +119,16 @@ export const StudyPage = memo(function StudyPage({
 
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
+  const mobileKeyboardOpen = useMobileKeyboardOpen();
   const studyMode: StudyMode = settings.studyMode ?? 'recall';
   const [hoveredRating, setHoveredRating] = useState<ReviewRating | null>(null);
   const [hoveredMaster, setHoveredMaster] = useState(false);
   const [dragPillVisible, setDragPillVisible] = useState(false);
   const [spellingSummary, setSpellingSummary] = useState<SpellingResultSummary | null>(null);
+  const [spellInputFocused, setSpellInputFocused] = useState(false);
   const [swipeHintEligible, setSwipeHintEligible] = useState<boolean>(() => shouldShowSwipeHint());
+  const spellInputRef = useRef<HTMLInputElement | null>(null);
+  const spellCharHandlerRef = useRef<((ch: string) => void) | null>(null);
   const passiveRatingCountRef = useRef(0);
   const revealedRef = useRef(revealed);
   revealedRef.current = revealed;
@@ -288,6 +298,67 @@ export const StudyPage = memo(function StudyPage({
     [handleRevealWithHintDismiss]
   );
 
+  const handleSpellingSkip = useCallback(
+    (summary: SpellingResultSummary) => {
+      setSpellingSummary(summary);
+      handleRevealWithHintDismiss();
+    },
+    [handleRevealWithHintDismiss]
+  );
+
+  const handleSpellingAutoAdvance = useCallback(
+    (summary: SpellingResultSummary) => {
+      setSpellingSummary(null);
+      void handleRateWithSwipeHint(summary.recommendedRating);
+    },
+    [handleRateWithSwipeHint]
+  );
+
+  const handleRevealAction = useCallback(() => {
+    if (studyMode === 'spell' && currentWord && !revealedRef.current) {
+      if (isMobile) {
+        spellInputRef.current?.blur();
+      }
+      const editableCount = extractEditableLetters(currentWord.word).length;
+      setSpellingSummary({
+        wordId: currentWord.id,
+        editableCount,
+        mistakes: 0,
+        hints: 0,
+        perfect: false,
+        skipped: true,
+        recommendedRating: recommendSpellingRating({
+          editableCount,
+          mistakes: 0,
+          hints: 0,
+          skipped: true,
+        }),
+      });
+    }
+    handleRevealWithHintDismiss();
+  }, [studyMode, currentWord, isMobile, handleRevealWithHintDismiss]);
+
+  const spellInputBridge = useMemo<SpellInputBridge>(
+    () => ({
+      focused: spellInputFocused,
+      focus: () => {
+        spellInputRef.current?.focus({ preventScroll: true });
+      },
+      blur: () => {
+        spellInputRef.current?.blur();
+      },
+      registerCharHandler: (handler) => {
+        spellCharHandlerRef.current = handler;
+      },
+    }),
+    [spellInputFocused]
+  );
+
+  const activeSuggestedRating: ReviewRating | null =
+    studyMode === 'spell' && revealed && spellingSummary && spellingSummary.wordId === currentWord?.id
+      ? spellingSummary.recommendedRating
+      : null;
+
   const handleStagePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (!isMobile || loading || !currentWord || revealedRef.current || studyMode === 'spell') return;
@@ -346,7 +417,7 @@ export const StudyPage = memo(function StudyPage({
     revealed,
     canUndo,
     shortcuts: settings.shortcuts,
-    onReveal: handleRevealWithHintDismiss,
+    onReveal: handleRevealAction,
     onSpeak: handleSpeak,
     onUndo: () => {
       void handleUndoWithToast();
@@ -355,6 +426,11 @@ export const StudyPage = memo(function StudyPage({
       void handleMasterWithToast();
     },
     onRate: handleRateWithSwipeHint,
+    onConfirmSuggested: activeSuggestedRating
+      ? () => {
+          void handleRateWithSwipeHint(activeSuggestedRating);
+        }
+      : undefined,
   });
 
   const undoKeyLabel = formatKeyCode((settings.shortcuts ?? DEFAULT_SHORTCUTS).undo);
@@ -376,7 +452,10 @@ export const StudyPage = memo(function StudyPage({
 
   const mobileLayout = settings.mobileRatingLayout ?? 'grid2x2';
   const mobileSticky = settings.mobileRatingSticky ?? true;
-  const useStickyMobileDock = isMobile && mobileSticky && !loading && Boolean(currentWord);
+  const isMobileSpellingKeyboard =
+    isMobile && studyMode === 'spell' && !revealed && !loading && Boolean(currentWord) && mobileKeyboardOpen;
+  const useStickyMobileDock =
+    isMobile && mobileSticky && !loading && Boolean(currentWord) && !isMobileSpellingKeyboard;
   const dailyProgressValue = useMemo(
     () => ({ completed: completedCount, total: totalSessionPlanned }),
     [completedCount, totalSessionPlanned]
@@ -395,6 +474,32 @@ export const StudyPage = memo(function StudyPage({
       onPointerUp={handleStagePointerUp}
       onPointerCancel={handleStagePointerCancel}
     >
+      {/* Persistent hidden input for continuous mobile/desktop spelling without keyboard drop between words */}
+      {studyMode === 'spell' && !loading && Boolean(currentWord) && (
+        <input
+          ref={spellInputRef}
+          type="text"
+          data-spelling-input="true"
+          inputMode="text"
+          autoCapitalize="none"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+          aria-label={currentWord ? `拼写单词：${currentWord.meaning}` : '拼写输入'}
+          onFocus={() => setSpellInputFocused(true)}
+          onBlur={() => setSpellInputFocused(false)}
+          onChange={(e) => {
+            const val = e.target.value;
+            e.target.value = '';
+            if (!val) return;
+            for (const ch of val) {
+              spellCharHandlerRef.current?.(ch);
+            }
+          }}
+          className="sr-only"
+        />
+      )}
+
       {/* Desktop Top Status Header */}
       {glass ? (
         <header className="relative z-40 hidden md:flex h-[58px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-white/45 dark:bg-[#10131a]/45 backdrop-blur-xl px-7">
@@ -526,12 +631,12 @@ export const StudyPage = memo(function StudyPage({
       {/* Main Centered Study Stage */}
       <div
         className={`relative flex flex-1 min-h-0 flex-col items-center overflow-y-auto overflow-x-clip px-5 md:px-8 md:py-10 ${
-          useStickyMobileDock ? 'py-3' : 'justify-center py-4'
+          useStickyMobileDock || isMobileSpellingKeyboard ? 'py-3' : 'justify-center py-4'
         }`}
       >
         <div
           className={`flex w-full max-w-[356px] sm:max-w-[420px] md:max-w-[580px] flex-col items-center ${
-            useStickyMobileDock ? 'my-auto' : ''
+            useStickyMobileDock || isMobileSpellingKeyboard ? 'my-auto' : ''
           }`}
         >
         {/* Mobile Quiet Context Strip (无边框克制顶栏：左词书、右进度与撤销，避免与下方模式切换形成双排胶囊堆叠) */}
@@ -632,6 +737,7 @@ export const StudyPage = memo(function StudyPage({
                 revealed={revealed}
                 studyMode={studyMode}
                 spellingSummary={spellingSummary}
+                spellInputBridge={spellInputBridge}
                 accent={settings.accent}
                 shortcuts={settings.shortcuts}
                 hoveredRating={hoveredRating}
@@ -642,8 +748,10 @@ export const StudyPage = memo(function StudyPage({
                 lastUndoEventId={lastUndoEventId}
                 onExitTransitionComplete={consumeExitTransition}
                 onUndoAnimationComplete={consumeUndoEvent}
-                onReveal={handleRevealWithHintDismiss}
+                onReveal={handleRevealAction}
                 onSpellingComplete={handleSpellingComplete}
+                onSpellingAutoAdvance={handleSpellingAutoAdvance}
+                onSpellingSkip={handleSpellingSkip}
                 onRate={handleRateWithSwipeHint}
                 onMaster={() => {
                   void handleMasterWithToast();
@@ -661,13 +769,14 @@ export const StudyPage = memo(function StudyPage({
                 onOpenAiSettings={onOpenAiSettings}
               />
 
-              {!useStickyMobileDock && (
+              {!useStickyMobileDock && !isMobileSpellingKeyboard && (
                 <RatingBar
                   revealed={revealed}
                   studyMode={studyMode}
+                  suggestedRating={activeSuggestedRating}
                   shortcuts={settings.shortcuts}
                   mobileLayout={mobileLayout}
-                  onReveal={handleRevealWithHintDismiss}
+                  onReveal={handleRevealAction}
                   onRate={handleRateWithSwipeHint}
                   onHoverRating={setHoveredRating}
                 />
@@ -702,9 +811,10 @@ export const StudyPage = memo(function StudyPage({
             <RatingBar
               revealed={revealed}
               studyMode={studyMode}
+              suggestedRating={activeSuggestedRating}
               shortcuts={settings.shortcuts}
               mobileLayout={mobileLayout}
-              onReveal={handleRevealWithHintDismiss}
+              onReveal={handleRevealAction}
               onRate={handleRateWithSwipeHint}
               onHoverRating={setHoveredRating}
             />

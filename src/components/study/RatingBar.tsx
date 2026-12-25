@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Eye } from 'lucide-react';
+import { ArrowRight, Eye, SlidersHorizontal } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import type { MobileRatingLayout, ReviewRating, ShortcutMap, StudyMode } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
@@ -11,6 +11,8 @@ import { triggerHapticSelection } from '../../lib/native';
 interface RatingBarProps {
   revealed: boolean;
   studyMode?: StudyMode;
+  /** 拼写模式停留揭晓时，根据客观拼写表现推荐的评分 */
+  suggestedRating?: ReviewRating | null;
   shortcuts: ShortcutMap;
   mobileLayout?: MobileRatingLayout;
   onReveal: () => void;
@@ -256,6 +258,7 @@ function MobileRatingSlider({
 export function RatingBar({
   revealed,
   studyMode = 'recall',
+  suggestedRating = null,
   shortcuts,
   mobileLayout = 'grid2x2',
   onReveal,
@@ -264,7 +267,14 @@ export function RatingBar({
 }: RatingBarProps) {
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
+  const [manualOverride, setManualOverride] = useState(false);
   const safe = shortcuts ?? DEFAULT_SHORTCUTS;
+
+  useEffect(() => {
+    if (!revealed || !suggestedRating) {
+      setManualOverride(false);
+    }
+  }, [revealed, suggestedRating]);
   const revealKey = studyMode === 'spell' ? 'Enter' : formatKeyCode(safe.reveal);
   const desktopRevealLabel =
     studyMode === 'listen'
@@ -349,6 +359,99 @@ export function RatingBar({
   );
 
   const renderRatingControls = () => {
+    if (suggestedRating && !manualOverride) {
+      const btn = BUTTON_BY_RATING[suggestedRating];
+      const actionText =
+        suggestedRating === 1
+          ? `记为「${btn.label}」· 加入巩固`
+          : `记为「${btn.label}」· 下一词`;
+
+      return (
+        <div
+          className={`flex w-full items-center gap-2.5 ${
+            isMobile ? 'h-full' : ''
+          }`}
+        >
+          {glass ? (
+            <>
+              <GlassButton
+                size="lg"
+                material="tinted"
+                onMouseEnter={() => onHoverRating?.(suggestedRating)}
+                onMouseLeave={() => onHoverRating?.(null)}
+                onBlur={() => onHoverRating?.(null)}
+                onClick={() => handleRateClick(suggestedRating)}
+                className={`flex-1 ${btn.tintClass} ${isMobile ? '!h-[50px] !rounded-2xl' : ''}`}
+              >
+                <span className="inline-flex items-center gap-2 leading-none">
+                  <span className="text-trim">{actionText}</span>
+                  <ArrowRight className="h-4 w-4 shrink-0 opacity-90" />
+                  <span className="hidden md:inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-md bg-white/22 px-1.5 text-[11px] font-mono leading-none text-white">
+                    <span className="text-trim">Enter</span>
+                  </span>
+                </span>
+              </GlassButton>
+              <GlassButton
+                size="lg"
+                material="clear"
+                icon={<SlidersHorizontal />}
+                iconPosition="start"
+                onClick={() => {
+                  onHoverRating?.(null);
+                  setManualOverride(true);
+                }}
+                title="展开全部 4 档评分手动改评"
+                className={`shrink-0 ${isMobile ? '!h-[50px] !rounded-2xl !px-3.5' : '!px-3.5'}`}
+              >
+                <span className="text-trim">改评</span>
+              </GlassButton>
+            </>
+          ) : (
+            <>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onMouseEnter={() => onHoverRating?.(suggestedRating)}
+                onMouseLeave={() => onHoverRating?.(null)}
+                onBlur={() => onHoverRating?.(null)}
+                onClick={() => handleRateClick(suggestedRating)}
+                className={`flex flex-1 items-center justify-center gap-2 border font-semibold leading-none transition-colors cursor-pointer select-none ${
+                  isMobile
+                    ? 'h-[50px] rounded-2xl px-4 text-[15px]'
+                    : 'h-[48px] rounded-xl px-4 text-[14.5px]'
+                } ${btn.classicStyleClass}`}
+              >
+                <span className="text-trim">{actionText}</span>
+                <ArrowRight className="h-4 w-4 shrink-0 opacity-85" />
+                <span
+                  className={`hidden md:inline-flex h-[22px] min-w-[22px] items-center justify-center rounded px-1.5 text-[11px] font-mono ${btn.classicBadgeClass}`}
+                >
+                  <span className="text-trim">Enter</span>
+                </span>
+              </motion.button>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => {
+                  onHoverRating?.(null);
+                  setManualOverride(true);
+                }}
+                title="展开全部 4 档评分手动改评"
+                className={`inline-flex shrink-0 items-center justify-center gap-1.5 border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer select-none ${
+                  isMobile
+                    ? 'h-[50px] rounded-2xl px-3.5 text-[14px]'
+                    : 'h-[48px] rounded-xl px-3.5 text-[13.5px]'
+                }`}
+              >
+                <SlidersHorizontal className="h-4 w-4 shrink-0" />
+                <span className="text-trim">改评</span>
+              </motion.button>
+            </>
+          )}
+        </div>
+      );
+    }
+
     // Desktop always keeps the classic 4-column bar with keyboard shortcut badges
     if (!isMobile || mobileLayout === 'row4') {
       return (
@@ -539,7 +642,14 @@ export function RatingBar({
           )
         ) : (
           <motion.div
-            key={`rating-actions-${isMobile ? mobileLayout : 'desktop'}`}
+            key={`rating-actions-${
+              suggestedRating && !manualOverride
+                ? `suggested-${suggestedRating}`
+                : isMobile
+                ? mobileLayout
+                : 'desktop'
+            }`}
+            className={isMobile && suggestedRating && !manualOverride ? 'flex h-full items-center' : undefined}
             initial={isMobile ? { opacity: 0, scale: 0.975 } : { opacity: 0, y: 4 }}
             animate={
               isMobile

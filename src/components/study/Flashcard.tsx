@@ -32,7 +32,7 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { SpeakingWaveIcon, useSpeechPlaybackState } from '../ui/SpeakingWaveIcon';
 import { ListeningPrompt } from './ListeningPrompt';
 import { MnemonicBox } from './MnemonicBox';
-import { SpellingPractice } from './SpellingPractice';
+import { SpellingPractice, type SpellInputBridge } from './SpellingPractice';
 
 export type CardTone = 'error' | 'warn' | 'info' | 'success';
 export type CardBorderEmphasis = 'active' | 'hover';
@@ -181,6 +181,7 @@ export interface FlashcardProps
   revealed: boolean;
   studyMode?: StudyMode;
   spellingSummary?: SpellingResultSummary | null;
+  spellInputBridge?: SpellInputBridge;
   accent: AccentType;
   shortcuts: ShortcutMap;
   interactive?: boolean;
@@ -197,6 +198,8 @@ export interface FlashcardProps
   style?: CSSProperties;
   onReveal?: () => void;
   onSpellingComplete?: (summary: SpellingResultSummary) => void;
+  onSpellingAutoAdvance?: (summary: SpellingResultSummary) => void;
+  onSpellingSkip?: (summary: SpellingResultSummary) => void;
   onMaster?: () => void;
   onHoverMaster?: (hovering: boolean) => void;
   onSpeak?: () => void;
@@ -221,6 +224,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     revealed,
     studyMode = 'recall',
     spellingSummary = null,
+    spellInputBridge,
     accent,
     shortcuts,
     interactive = true,
@@ -237,6 +241,8 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     style,
     onReveal,
     onSpellingComplete,
+    onSpellingAutoAdvance,
+    onSpellingSkip,
     onMaster,
     onHoverMaster,
     onSpeak,
@@ -522,8 +528,16 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
             key={`spell-${word.id}-${word.reviewCount}`}
             word={word}
             interactive={interactive}
+            spellInputBridge={spellInputBridge}
             onComplete={(summary) => onSpellingComplete?.(summary)}
-            onRevealAnswer={() => onReveal?.()}
+            onAutoAdvance={(summary) => onSpellingAutoAdvance?.(summary)}
+            onSkipReveal={(summary) => {
+              if (onSpellingSkip) {
+                onSpellingSkip(summary);
+              } else {
+                onReveal?.();
+              }
+            }}
             onSpeak={onSpeak}
           />
         </>

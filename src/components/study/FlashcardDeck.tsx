@@ -14,6 +14,7 @@ import { triggerHapticSelection } from '../../lib/native';
 import type { SpellingResultSummary } from '../../lib/spelling';
 import type { CardDragContext, CardExitTransition } from '../../hooks/useStudySession';
 import { Flashcard, type CardBorderEmphasis, type CardTone } from './Flashcard';
+import type { SpellInputBridge } from './SpellingPractice';
 import { SwipeGestureHint, type SwipeHintDirection } from './SwipeGestureHint';
 
 interface FlashcardDeckProps {
@@ -23,6 +24,7 @@ interface FlashcardDeckProps {
   revealed: boolean;
   studyMode?: StudyMode;
   spellingSummary?: SpellingResultSummary | null;
+  spellInputBridge?: SpellInputBridge;
   accent: AccentType;
   shortcuts: ShortcutMap;
   hoveredRating: ReviewRating | null;
@@ -35,6 +37,8 @@ interface FlashcardDeckProps {
   onUndoAnimationComplete?: (eventId: number) => void;
   onReveal: () => void;
   onSpellingComplete?: (summary: SpellingResultSummary) => void;
+  onSpellingAutoAdvance?: (summary: SpellingResultSummary) => void;
+  onSpellingSkip?: (summary: SpellingResultSummary) => void;
   onRate: (rating: ReviewRating, dragContext?: CardDragContext) => Promise<void>;
   onMaster?: () => void;
   onHoverMaster?: (hovering: boolean) => void;
@@ -365,6 +369,7 @@ export function FlashcardDeck({
   revealed,
   studyMode = 'recall',
   spellingSummary = null,
+  spellInputBridge,
   accent,
   shortcuts,
   hoveredRating,
@@ -377,6 +382,8 @@ export function FlashcardDeck({
   onUndoAnimationComplete,
   onReveal,
   onSpellingComplete,
+  onSpellingAutoAdvance,
+  onSpellingSkip,
   onRate,
   onMaster,
   onHoverMaster,
@@ -1205,6 +1212,7 @@ export function FlashcardDeck({
                 revealed={revealed}
                 studyMode={studyMode}
                 spellingSummary={spellingSummary}
+                spellInputBridge={spellInputBridge}
                 accent={accent}
                 shortcuts={shortcuts}
                 interactive={true}
@@ -1220,6 +1228,8 @@ export function FlashcardDeck({
                 onPointerCancel={(e) => finishPointer(e, true)}
                 onReveal={onReveal}
                 onSpellingComplete={onSpellingComplete}
+                onSpellingAutoAdvance={onSpellingAutoAdvance}
+                onSpellingSkip={onSpellingSkip}
                 onMaster={onMaster}
                 onHoverMaster={onHoverMaster}
                 onSpeak={onSpeak}

@@ -16,6 +16,7 @@ import { toast } from '@/components/ui/Toast';
 import type { TabKey, ThemeMode } from '../../types/vocab';
 import type { SyncStatus } from '../../hooks/useSync';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
+import { useMobileKeyboardOpen } from '../../hooks/useMobileKeyboardOpen';
 import { GITHUB_REPO_URL } from '../../lib/appInstall';
 import { SPRING_SNAPPY } from '../../lib/motion';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
@@ -86,6 +87,7 @@ export function AppShell({
   const isDark = theme === 'dark';
   const internalMainRef = useRef<HTMLElement | null>(null);
   const pwaInstall = usePwaInstall();
+  const mobileKeyboardOpen = useMobileKeyboardOpen();
   const [installModalOpen, setInstallModalOpen] = useState(false);
 
   const handleOneClickInstallFromShell = async () => {
@@ -737,20 +739,22 @@ export function AppShell({
         {children}
       </main>
 
-      {/* Mobile Bottom 4-Tab Bar (Liquid Glass Traveling Lens) */}
-      <nav
-        aria-label="底部导航"
-        className="md:hidden sticky bottom-0 z-20 flex items-center justify-center border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 backdrop-blur-md px-3 pt-2 safe-bottom"
-      >
-        <GlassTabs
+      {/* Mobile Bottom 4-Tab Bar (Liquid Glass Traveling Lens; hidden while soft keyboard is open) */}
+      {!mobileKeyboardOpen && (
+        <nav
           aria-label="底部导航"
-          size="md"
-          value={activeTab}
-          onValueChange={onTabChange}
-          options={mobileNavOptions}
-          className="w-full justify-between"
-        />
-      </nav>
+          className="md:hidden sticky bottom-0 z-20 flex items-center justify-center border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 backdrop-blur-md px-3 pt-2 safe-bottom"
+        >
+          <GlassTabs
+            aria-label="底部导航"
+            size="md"
+            value={activeTab}
+            onValueChange={onTabChange}
+            options={mobileNavOptions}
+            className="w-full justify-between"
+          />
+        </nav>
+      )}
       {installModal}
     </div>
   );

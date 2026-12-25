@@ -15,6 +15,8 @@ interface StudyShortcutHandlers {
   onUndo: () => void;
   onMaster: () => void;
   onRate: (rating: ReviewRating) => void;
+  /** 拼写模式揭晓后按 Enter 一键确认系统推荐评分 */
+  onConfirmSuggested?: () => void;
 }
 
 export function useKeyboardShortcuts({
@@ -29,6 +31,7 @@ export function useKeyboardShortcuts({
   onUndo,
   onMaster,
   onRate,
+  onConfirmSuggested,
 }: StudyShortcutHandlers) {
   useEffect(() => {
     if (!enabled) return;
@@ -106,6 +109,16 @@ export function useKeyboardShortcuts({
         return;
       }
 
+      if (
+        revealed &&
+        onConfirmSuggested &&
+        (e.code === 'Enter' || e.code === 'NumpadEnter')
+      ) {
+        e.preventDefault();
+        onConfirmSuggested();
+        return;
+      }
+
       const rateChecks: Array<[string, ReviewRating]> = [
         [activeShortcuts.rate1, 1],
         [activeShortcuts.rate2, 2],
@@ -138,5 +151,6 @@ export function useKeyboardShortcuts({
     onUndo,
     onMaster,
     onRate,
+    onConfirmSuggested,
   ]);
 }

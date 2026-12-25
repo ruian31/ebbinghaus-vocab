@@ -5,6 +5,8 @@ import {
   getListeningMaskSegments,
   isEditableSpellChar,
   matchNextSpellingChar,
+  recommendSpellingRating,
+  shouldAutoAdvanceSpelling,
 } from '../spelling';
 
 describe('spelling engine', () => {
@@ -78,5 +80,57 @@ describe('spelling engine', () => {
       segments: [8],
       totalLetters: 8,
     });
+  });
+
+  it('recommends Ebbinghaus rating accurately from objective spelling performance', () => {
+    expect(
+      recommendSpellingRating({ editableCount: 8, mistakes: 0, hints: 0, skipped: false })
+    ).toBe(3);
+
+    expect(
+      recommendSpellingRating({ editableCount: 8, mistakes: 1, hints: 0, skipped: false })
+    ).toBe(2);
+
+    expect(
+      recommendSpellingRating({ editableCount: 8, mistakes: 0, hints: 2, skipped: false })
+    ).toBe(2);
+
+    expect(
+      recommendSpellingRating({ editableCount: 8, mistakes: 3, hints: 0, skipped: false })
+    ).toBe(1);
+
+    expect(
+      recommendSpellingRating({ editableCount: 6, mistakes: 0, hints: 3, skipped: false })
+    ).toBe(1);
+
+    expect(
+      recommendSpellingRating({ editableCount: 8, mistakes: 0, hints: 0, skipped: true })
+    ).toBe(1);
+  });
+
+  it('only auto-advances on perfect non-skipped spellings when enabled', () => {
+    const perfectSummary = {
+      wordId: 'w1',
+      editableCount: 8,
+      mistakes: 0,
+      hints: 0,
+      perfect: true,
+      skipped: false,
+      recommendedRating: 3 as const,
+    };
+    expect(shouldAutoAdvanceSpelling(perfectSummary, true)).toBe(true);
+    expect(shouldAutoAdvanceSpelling(perfectSummary, false)).toBe(false);
+    expect(
+      shouldAutoAdvanceSpelling(
+        { ...perfectSummary, mistakes: 1, perfect: false, recommendedRating: 2 },
+        true
+      )
+    ).toBe(false);
+    expect(
+      shouldAutoAdvanceSpelling(
+        { ...perfectSummary, skipped: true, perfect: false, recommendedRating: 1 },
+        true
+      )
+    ).toBe(false);
   });
 });
