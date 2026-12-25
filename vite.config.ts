@@ -7,6 +7,8 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 // @ts-expect-error worker/ai-proxy.mjs 为 Cloudflare Worker 与 Vite 共用的纯 ESM 模块
 import { handleAiProxyRequest } from './worker/ai-proxy.mjs';
+// @ts-expect-error worker/tts-proxy.mjs 为 Cloudflare Worker 与 Vite 共用的纯 ESM 模块
+import { handleTtsProxyRequest } from './worker/tts-proxy.mjs';
 
 function aiProxyDevPlugin(): Plugin {
   const attachMiddleware = (
@@ -52,6 +54,40 @@ function aiProxyDevPlugin(): Plugin {
           res.statusCode = 500;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ error: { message: '本地代理服务异常' } }));
+        }
+      })();
+    });
+
+    middlewares.use('/api/tts', (req, res) => {
+      void (async () => {
+        try {
+          const reqHost = String(req.headers.host || 'localhost:5173');
+          const reqUrl = String(req.url || '');
+          const queryPart = reqUrl.includes('?') ? reqUrl.slice(reqUrl.indexOf('?')) : '';
+          const forwardedHeaders = new Headers();
+          for (const key of ['origin', 'referer', 'sec-fetch-site', 'x-forwarded-for', 'range'] as const) {
+            const val = req.headers[key];
+            if (typeof val === 'string' && val.trim()) {
+              forwardedHeaders.set(key, val);
+            }
+          }
+          const webReq = new Request(`http://${reqHost}/api/tts${queryPart}`, {
+            method: req.method || 'GET',
+            headers: forwardedHeaders,
+          });
+          const webRes: Response = await handleTtsProxyRequest(webReq, {
+            allowLocalhost: true,
+          });
+          res.statusCode = webRes.status;
+          webRes.headers.forEach((value, key) => {
+            res.setHeader(key, value);
+          });
+          const buf = Buffer.from(await webRes.arrayBuffer());
+          res.end(buf);
+        } catch {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ error: { message: '本地语音代理服务异常' } }));
         }
       })();
     });

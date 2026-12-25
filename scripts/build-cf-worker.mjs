@@ -13,6 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const distDir = path.join(rootDir, 'dist');
 const workerSource = path.join(rootDir, 'worker', 'ai-proxy.mjs');
+const ttsWorkerSource = path.join(rootDir, 'worker', 'tts-proxy.mjs');
 
 async function buildCloudflareOutput() {
   await cleanBuildOutputDir(rootDir);
@@ -32,6 +33,7 @@ async function buildCloudflareOutput() {
   const bundleDir = getWorkerBundleDir(rootDir);
   await mkdir(bundleDir, { recursive: true });
   await cp(workerSource, path.join(bundleDir, 'index.mjs'));
+  await cp(ttsWorkerSource, path.join(bundleDir, 'tts-proxy.mjs'));
 
   await writeAssets({
     root: rootDir,
@@ -64,11 +66,14 @@ async function buildCloudflareOutput() {
       mainModule: 'index.mjs',
       modules: {
         'index.mjs': { type: 'esm' },
+        'tts-proxy.mjs': { type: 'esm' },
       },
     },
   });
 
-  console.log('[build-cf-worker] Generated .cloudflare/output/v1/ with SPA assets + /api/ai-proxy Worker');
+  console.log(
+    '[build-cf-worker] Generated .cloudflare/output/v1/ with SPA assets + /api/ai-proxy & /api/tts Worker'
+  );
 }
 
 buildCloudflareOutput().catch((err) => {

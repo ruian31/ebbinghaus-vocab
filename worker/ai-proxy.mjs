@@ -1,3 +1,5 @@
+import { handleTtsProxyRequest } from './tts-proxy.mjs';
+
 const MAX_REQUEST_BYTES = 64 * 1024;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const UPSTREAM_TIMEOUT_MS = 28_000;
@@ -529,12 +531,19 @@ export async function handleAiProxyRequest(request, options = {}) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/api/ai-proxy') {
       return handleAiProxyRequest(request, {
         allowLocalhost: false,
         allowedOrigins: env?.AI_PROXY_ALLOWED_ORIGINS,
+      });
+    }
+    if (url.pathname === '/api/tts') {
+      return handleTtsProxyRequest(request, {
+        allowLocalhost: false,
+        allowedOrigins: env?.AI_PROXY_ALLOWED_ORIGINS,
+        ctx,
       });
     }
     if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {
