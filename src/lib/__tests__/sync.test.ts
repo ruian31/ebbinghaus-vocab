@@ -320,6 +320,33 @@ describe('mergePlacementResult', () => {
   });
 });
 
+describe('mergeBookState with unselected (none) initial state', () => {
+  it('adopts remote book when a brand-new device starts at activeBookId=none and logs into an existing account', () => {
+    const mergedWithLegacyStarter = mergeBookState(
+      { installedBookIds: ['starter-core'], activeBookId: 'none', bookStateUpdatedAt: 0 },
+      { installedBookIds: ['starter-core'], activeBookId: 'starter-core', bookStateUpdatedAt: 0 }
+    );
+    expect(mergedWithLegacyStarter.activeBookId).toBe('starter-core');
+    expect(mergedWithLegacyStarter.installedBookIds).not.toContain('none');
+
+    const mergedWithCet4 = mergeBookState(
+      { installedBookIds: ['starter-core'], activeBookId: 'none', bookStateUpdatedAt: 0 },
+      { installedBookIds: ['starter-core', 'cet4-core'], activeBookId: 'cet4-core', bookStateUpdatedAt: 5000 }
+    );
+    expect(mergedWithCet4.activeBookId).toBe('cet4-core');
+    expect(mergedWithCet4.installedBookIds).toContain('cet4-core');
+  });
+
+  it('preserves none without polluting installedBookIds when both devices have not picked a book yet', () => {
+    const merged = mergeBookState(
+      { installedBookIds: ['starter-core'], activeBookId: 'none', bookStateUpdatedAt: 0 },
+      { installedBookIds: ['starter-core'], activeBookId: 'none', bookStateUpdatedAt: 0 }
+    );
+    expect(merged.activeBookId).toBe('none');
+    expect(merged.installedBookIds).toEqual(['starter-core']);
+  });
+});
+
 describe('fetchWithTimeout', () => {
   afterEach(() => {
     vi.unstubAllGlobals();

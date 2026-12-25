@@ -5,6 +5,11 @@ import { createSeedData } from '../data/seedWords';
 import { getWordMnemonics, mergeMnemonicCandidates } from './mnemonics';
 
 export const STARTER_BOOK_ID = 'starter-core';
+export const NO_BOOK_ID = 'none';
+
+export function isNoBookSelected(activeBookId: string | undefined): boolean {
+  return (activeBookId || '').trim() === NO_BOOK_ID;
+}
 
 export interface PreviewWordEntry {
   word: string;
@@ -493,19 +498,21 @@ export function getWordBookIds(word: WordItem): string[] {
 
 /**
  * 解析 activeBookId：
+ * - 'none' -> []（尚未选择词书，新用户初始态）
  * - 空字符串或 'all' -> null（表示全部已选词书）
  * - 单本 'cet4-core' -> ['cet4-core']
  * - 多选 'cet4-core,ielts-core' -> ['cet4-core', 'ielts-core']
  */
 export function parseActiveBookIds(activeBookId: string | undefined): string[] | null {
   const raw = (activeBookId || '').trim();
+  if (raw === NO_BOOK_ID) return [];
   if (!raw || raw === 'all') return null;
   const ids = Array.from(
     new Set(
       raw
         .split(',')
         .map((id) => id.trim())
-        .filter(Boolean)
+        .filter((id) => Boolean(id) && id !== NO_BOOK_ID)
     )
   );
   if (ids.length === 0 || ids.includes('all')) return null;
@@ -517,7 +524,11 @@ export function parseActiveBookIds(activeBookId: string | undefined): string[] |
  */
 export function serializeActiveBookIds(bookIds: string[]): string {
   const unique = Array.from(
-    new Set(bookIds.map((id) => id.trim()).filter((id) => Boolean(id) && id !== 'all'))
+    new Set(
+      bookIds
+        .map((id) => id.trim())
+        .filter((id) => Boolean(id) && id !== 'all' && id !== NO_BOOK_ID)
+    )
   );
   if (unique.length === 0) return STARTER_BOOK_ID;
   if (unique.length === 1) return unique[0];

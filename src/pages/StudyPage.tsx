@@ -4,7 +4,14 @@ import { BookMarked, ChevronDown, ListChecks, Undo2 } from 'lucide-react';
 import { GlassButton, GlassCounter } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
 import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
-import type { AiMnemonicStyle, ReviewRating, StudyMode, UserSettings } from '../types/vocab';
+import type {
+  AiMnemonicStyle,
+  PlacementResult,
+  ReviewRating,
+  StudyMode,
+  UserSettings,
+} from '../types/vocab';
+import { isNoBookSelected } from '../lib/dictLoader';
 import { normalizeAiConfig } from '../lib/aiMnemonic';
 import { previewNextInterval } from '../lib/ebbinghaus';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../lib/shortcuts';
@@ -24,6 +31,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useMobileKeyboardOpen } from '../hooks/useMobileKeyboardOpen';
 import type { CardDragContext, useStudySession } from '../hooks/useStudySession';
 import { BookSwitchTooltip } from '../components/study/BookSwitchTooltip';
+import { EmptyBookWelcome } from '../components/study/EmptyBookWelcome';
 import { FLASHCARD_HEIGHT_CLASS } from '../components/study/Flashcard';
 import { FlashcardDeck } from '../components/study/FlashcardDeck';
 import { RatingBar } from '../components/study/RatingBar';
@@ -64,9 +72,12 @@ interface StudyPageProps {
   session: ReturnType<typeof useStudySession>;
   activeBookName: string;
   bookCount?: number;
+  placementResult?: PlacementResult | null;
   showBookHint?: boolean;
   onDismissBookHint?: () => void;
   onOpenBookSelector: () => void;
+  onOpenPlacementTest: (mode: 'intro' | 'result') => void;
+  onTryStarterBook: () => void;
   onOpenDailyReview: () => void;
   onOpenCheckinPoster?: () => void;
   onOpenAiSettings?: () => void;
@@ -79,9 +90,12 @@ export const StudyPage = memo(function StudyPage({
   session,
   activeBookName,
   bookCount = 0,
+  placementResult = null,
   showBookHint = false,
   onDismissBookHint,
   onOpenBookSelector,
+  onOpenPlacementTest,
+  onTryStarterBook,
   onOpenDailyReview,
   onOpenCheckinPoster,
   onOpenAiSettings,
@@ -441,8 +455,13 @@ export const StudyPage = memo(function StudyPage({
       : `撤销上次评分：「${lastUndoAction.word}」（原评分：${RATING_LABELS[lastUndoAction.rating]}）· ${undoKeyLabel} / Ctrl+Z`
     : `暂无可撤销的操作（${undoKeyLabel} / Ctrl+Z）`;
 
+  const noBookSelected = isNoBookSelected(settings.activeBookId);
+  const showFloatingBookHint = showBookHint && !noBookSelected;
+
   const headerStageTitle = loading
     ? '正在加载...'
+    : noBookSelected
+    ? '选择词书开始学习'
     : currentWord
     ? currentWord.inSessionRetry
       ? previewNextInterval(currentWord, settings.intervalsHours)
@@ -524,7 +543,7 @@ export const StudyPage = memo(function StudyPage({
                 </span>
               </GlassButton>
               <AnimatePresence>
-                {showBookHint && onDismissBookHint && (
+                {showFloatingBookHint && onDismissBookHint && (
                   <BookSwitchTooltip
                     bookCount={bookCount}
                     onDismiss={onDismissBookHint}
@@ -583,7 +602,7 @@ export const StudyPage = memo(function StudyPage({
                 <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
               </button>
               <AnimatePresence>
-                {showBookHint && onDismissBookHint && (
+                {showFloatingBookHint && onDismissBookHint && (
                   <BookSwitchTooltip
                     bookCount={bookCount}
                     onDismiss={onDismissBookHint}
@@ -659,7 +678,7 @@ export const StudyPage = memo(function StudyPage({
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
             </button>
             <AnimatePresence>
-              {showBookHint && onDismissBookHint && (
+              {showFloatingBookHint && onDismissBookHint && (
                 <BookSwitchTooltip
                   bookCount={bookCount}
                   placement="top"
@@ -729,6 +748,14 @@ export const StudyPage = memo(function StudyPage({
             <div className={`flex ${FLASHCARD_HEIGHT_CLASS} w-full items-center justify-center text-[13.5px] text-[var(--text-muted)]`}>
               正在准备今日复习计划...
             </div>
+          ) : noBookSelected ? (
+            <EmptyBookWelcome
+              bookCount={bookCount}
+              placementResult={placementResult}
+              onOpenPlacementTest={onOpenPlacementTest}
+              onOpenBookSelector={handleOpenBookSelectorWithHintDismiss}
+              onTryStarterBook={onTryStarterBook}
+            />
           ) : currentWord ? (
             <>
               <FlashcardDeck

@@ -51,7 +51,7 @@ export function PlacementEntryBanner({
               </span>
             </div>
             <p className="mt-0.5 truncate text-[11.5px] text-[var(--text-muted)]">
-              点击查看专属推荐词书，或重新测一次
+              查看推荐词书或重测
             </p>
           </div>
         </button>
@@ -110,11 +110,11 @@ export function PlacementEntryBanner({
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
-              不知道选哪本？1 分钟测水平选书
+              不知道选哪本？测一下词汇量
             </span>
           </div>
           <p className="mt-0.5 truncate text-[11.5px] text-[var(--text-muted)]">
-            自适应 20 题起 · 精准评估词汇量，不污染学习进度
+            1 分钟自适应测验 · 智能推荐词书
           </p>
         </div>
       </div>

@@ -10,13 +10,13 @@ import {
 } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'motion/react';
-import { BookMarked, Plus, Search, Upload, X } from 'lucide-react';
+import { BookMarked, Compass, Plus, Search, Upload, X } from 'lucide-react';
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import { toast } from '@/components/ui/Toast';
 import type { AccentType, WordItem } from '../types/vocab';
 import { db, notifyLocalDataChanged } from '../lib/db';
-import { isWordInBook, parseActiveBookIds } from '../lib/dictLoader';
+import { isNoBookSelected, isWordInBook, parseActiveBookIds } from '../lib/dictLoader';
 import {
   markWordAsMastered,
   restoreWordProgressFromSnapshot,
@@ -61,6 +61,7 @@ interface VocabPageProps {
   onConsumeRestorePreset?: () => void;
   snapshotRef?: MutableRefObject<VocabViewSnapshot | null>;
   onOpenBookSelector: () => void;
+  onOpenPlacementTest?: (mode: 'intro' | 'result') => void;
   onStartLapsedPractice: (words: WordItem[]) => void;
 }
 
@@ -86,6 +87,7 @@ export const VocabPage = memo(function VocabPage({
   onConsumeRestorePreset,
   snapshotRef,
   onOpenBookSelector,
+  onOpenPlacementTest,
   onStartLapsedPractice,
 }: VocabPageProps) {
   const glass = useLiquidGlassEnabled();
@@ -711,29 +713,69 @@ export const VocabPage = memo(function VocabPage({
       )}
 
       {/* Paginated Memoized Word List (isolated from modal open/close state) */}
-      <VocabWordList
-        glass={glass}
-        isMobile={isMobile}
-        accent={accent}
-        filter={filter}
-        filterKey={filterKey}
-        hasFilterChanged={hasFilterChanged}
-        loadingWords={loadingWords}
-        query={deferredQuery}
-        visibleItems={visibleItems}
-        totalFilteredCount={filtered.length}
-        visibleCount={visibleCount}
-        lapsedEntryMap={lapsedEntryMap}
-        lapsedTotalUnmastered={lapsedSummary.totalUnmastered}
-        lapsedTotalMastered={lapsedSummary.totalMastered}
-        maskLapsedMeaning={maskLapsedMeaning}
-        revealedLapsedIds={revealedLapsedIds}
-        onToggleRevealWord={handleToggleRevealWord}
-        onToggleMasterWord={handleToggleMasterWord}
-        onEditWord={handleEditWord}
-        onDeleteWord={handleDelete}
-        onLoadMore={handleLoadMore}
-      />
+      {isNoBookSelected(activeBookId) && !loadingWords && activeWords.length === 0 ? (
+        <div
+          className={`rounded-2xl border px-6 py-10 text-center ${
+            glass
+              ? 'border-black/8 bg-white/60 dark:border-white/12 dark:bg-white/[0.04]'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+          }`}
+        >
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--accent)]/12 text-[var(--accent)]">
+            <BookMarked className="h-5 w-5" />
+          </div>
+          <h3 className="text-[16px] font-semibold text-[var(--text-primary)]">
+            还没选词书
+          </h3>
+          <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+            选好词书后在这里查看词表
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            {onOpenPlacementTest && (
+              <button
+                type="button"
+                onClick={() => onOpenPlacementTest('intro')}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-[13px] font-semibold text-white hover:opacity-92 active:scale-95 transition cursor-pointer"
+              >
+                <Compass className="h-3.5 w-3.5" />
+                <span>测词汇量选书</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenBookSelector}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--accent)] active:scale-95 transition cursor-pointer"
+            >
+              <BookMarked className="h-3.5 w-3.5" />
+              <span>选择词书</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <VocabWordList
+          glass={glass}
+          isMobile={isMobile}
+          accent={accent}
+          filter={filter}
+          filterKey={filterKey}
+          hasFilterChanged={hasFilterChanged}
+          loadingWords={loadingWords}
+          query={deferredQuery}
+          visibleItems={visibleItems}
+          totalFilteredCount={filtered.length}
+          visibleCount={visibleCount}
+          lapsedEntryMap={lapsedEntryMap}
+          lapsedTotalUnmastered={lapsedSummary.totalUnmastered}
+          lapsedTotalMastered={lapsedSummary.totalMastered}
+          maskLapsedMeaning={maskLapsedMeaning}
+          revealedLapsedIds={revealedLapsedIds}
+          onToggleRevealWord={handleToggleRevealWord}
+          onToggleMasterWord={handleToggleMasterWord}
+          onEditWord={handleEditWord}
+          onDeleteWord={handleDelete}
+          onLoadMore={handleLoadMore}
+        />
+      )}
 
       <AnimatePresence>
         {showAddModal && (

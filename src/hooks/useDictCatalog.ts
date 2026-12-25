@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DictBookMeta, UserSettings } from '../types/vocab';
 import { notifyLocalDataChanged } from '../lib/db';
 import {
+  NO_BOOK_ID,
   STARTER_BOOK,
   STARTER_BOOK_ID,
   backfillBookMetadataInDB,
   fetchDictCatalog,
   installBookIntoDB,
+  isNoBookSelected,
   parseActiveBookIds,
   refreshRemoteDictCatalog,
   serializeActiveBookIds,
@@ -44,6 +46,16 @@ export function useDictCatalog(
   );
 
   const activeBook = useMemo(() => {
+    if (isNoBookSelected(settings.activeBookId)) {
+      return {
+        id: NO_BOOK_ID,
+        name: '选择词书',
+        category: '未选择',
+        description: '挑选词书或先测词汇水平智能推荐',
+        count: 0,
+        file: '',
+      } as DictBookMeta;
+    }
     const selectedIds = parseActiveBookIds(settings.activeBookId);
     if (!selectedIds) {
       return {

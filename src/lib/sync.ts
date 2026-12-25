@@ -11,6 +11,7 @@ import { isValidPlacementResult } from './placement';
 
 const GIST_FILENAME = 'ebbinghaus-vocab-sync.json';
 const STARTER_BOOK_ID = 'starter-core';
+const NO_BOOK_ID = 'none';
 export const SYNC_REQUEST_TIMEOUT_MS = 15_000;
 
 export async function fetchWithTimeout(
@@ -120,7 +121,9 @@ export function extractSyncableWords(words: WordItem[]): WordItem[] {
 }
 
 function normalizeBookIds(ids?: string[]): string[] {
-  const cleaned = (ids || []).map((id) => String(id || '').trim()).filter((id) => Boolean(id) && id !== 'all');
+  const cleaned = (ids || [])
+    .map((id) => String(id || '').trim())
+    .filter((id) => Boolean(id) && id !== 'all' && id !== NO_BOOK_ID);
   return Array.from(new Set([STARTER_BOOK_ID, ...cleaned]));
 }
 
@@ -135,6 +138,8 @@ function normalizeBookState(
 
   if (!rawActive) {
     normalizedActive = STARTER_BOOK_ID;
+  } else if (rawActive === NO_BOOK_ID) {
+    normalizedActive = NO_BOOK_ID;
   } else if (rawActive === 'all') {
     normalizedActive = 'all';
   } else {
@@ -143,10 +148,12 @@ function normalizeBookState(
         rawActive
           .split(',')
           .map((id) => id.trim())
-          .filter(Boolean)
+          .filter((id) => Boolean(id) && id !== NO_BOOK_ID)
       )
     );
-    if (parts.length === 0 || parts.includes('all')) {
+    if (parts.length === 0) {
+      normalizedActive = NO_BOOK_ID;
+    } else if (parts.includes('all')) {
       normalizedActive = 'all';
     } else {
       normalizedActive = parts.length === 1 ? parts[0] : parts.sort().join(',');
@@ -168,7 +175,7 @@ function normalizeBookState(
 /**
  * 词书状态 LWW 合并（基于 bookStateUpdatedAt）：
  * - 任一设备选用/切换/卸载词书时更新 bookStateUpdatedAt，较新的一侧胜出（支持跨端同步卸载）
- * - 兼容旧版未携带 bookStateUpdatedAt 的云端快照：若远端含非默认词书配置且本机尚未主动修改，优先采纳远端
+ * - 兼容旧版未携带 bookStateUpdatedAt 的云端快照，以及新设备默认 'none'（未选词书）登录老账号的平滑接管
  */
 export function mergeBookState(
   local: BookSyncState,
@@ -186,14 +193,16 @@ export function mergeBookState(
 
   const remoteInstalled = normalizeBookIds(remote.installedBookIds);
   const remoteActive = (remote.activeBookId || '').trim() || STARTER_BOOK_ID;
+  const remoteHasChosenBook = remoteActive !== NO_BOOK_ID;
   const remoteHasNonDefault =
-    remoteInstalled.some((id) => id !== STARTER_BOOK_ID) || remoteActive !== STARTER_BOOK_ID;
+    remoteInstalled.some((id) => id !== STARTER_BOOK_ID) ||
+    (remoteHasChosenBook && remoteActive !== STARTER_BOOK_ID);
 
   const localTs = normLocal.bookStateUpdatedAt;
   const remoteTs =
     typeof remote.bookStateUpdatedAt === 'number' && remote.bookStateUpdatedAt > 0
       ? remote.bookStateUpdatedAt
-      : remoteHasNonDefault
+      : remoteHasNonDefault || (normLocal.activeBookId === NO_BOOK_ID && remoteHasChosenBook)
       ? Math.max(1, remote.exportedAt || 1)
       : 0;
 
@@ -205,11 +214,15 @@ export function mergeBookState(
     return normLocal;
   }
 
-  // 双端均为 0（极早期旧数据且无时间戳）：取词书并集，优先保留非默认激活词书
+  // 双端均为 0（极早期旧数据或新装未操作）：优先保留任意一端已选中的真实词书
   if (localTs === 0 && remoteTs === 0) {
     const unionBooks = normalizeBookIds([...normLocal.installedBookIds, ...remoteInstalled]);
     const active =
-      normLocal.activeBookId !== STARTER_BOOK_ID ? normLocal.activeBookId : remoteActive;
+      normLocal.activeBookId !== NO_BOOK_ID && normLocal.activeBookId !== STARTER_BOOK_ID
+        ? normLocal.activeBookId
+        : remoteHasChosenBook
+        ? remoteActive
+        : normLocal.activeBookId;
     return normalizeBookState(unionBooks, active, 0);
   }
 

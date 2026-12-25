@@ -240,6 +240,18 @@ export function ensureInitialized(options?: { requestDemo?: boolean }): Promise<
             key: ONBOARDING_STATUS_KEY,
             value: settingsRow ? 'completed' : 'pending',
           });
+          // 全新用户默认不预选词书，引导其先做水平测试或自主挑书（同时仍预置 36 词供一键试背体验）
+          if (!settingsRow) {
+            await db.meta.put({
+              key: SETTINGS_KEY,
+              value: {
+                ...DEFAULT_SETTINGS,
+                activeBookId: 'none',
+                installedBookIds: ['starter-core'],
+                bookStateUpdatedAt: 0,
+              },
+            });
+          }
         });
 
         return {

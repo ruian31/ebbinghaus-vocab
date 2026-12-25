@@ -6,6 +6,7 @@ import {
   ensureInitialized,
   markOnboardingCompleted,
 } from './lib/db';
+import { STARTER_BOOK, isNoBookSelected } from './lib/dictLoader';
 import { hasDemoQueryParam, stripDemoQueryParam } from './lib/demoMode';
 import { dispatchBackIntercept } from './lib/backInterceptor';
 import { isLiquidGlassEnabled } from './lib/liquidGlassMode';
@@ -388,6 +389,8 @@ export function App() {
         if (requestDemo) {
           toast.info('已进入演示模式（云同步已自动暂停）');
         }
+      } else if (initResult.isFirstLaunch) {
+        await reloadSettings();
       }
       if (initResult.pendingDemoConfirm) {
         setShowDemoConfirm(true);
@@ -515,10 +518,21 @@ export function App() {
     [dict.selectBooks, showOnboarding]
   );
 
+  const handleTryStarterBook = useCallback(() => {
+    void handleSelectBookFromModal(STARTER_BOOK);
+  }, [handleSelectBookFromModal]);
+
   const handleDismissBookHint = useCallback(() => {
     void markOnboardingCompleted();
     setShowOnboarding(false);
   }, []);
+
+  useEffect(() => {
+    if (showOnboarding && !isNoBookSelected(settings.activeBookId) && settings.bookStateUpdatedAt > 0) {
+      void markOnboardingCompleted();
+      setShowOnboarding(false);
+    }
+  }, [showOnboarding, settings.activeBookId, settings.bookStateUpdatedAt]);
 
   const prevCompletedRef = useRef<number | null>(null);
   useEffect(() => {
@@ -653,9 +667,12 @@ export function App() {
                     session={session}
                     activeBookName={dict.activeBook.name}
                     bookCount={Math.max(dict.catalog.length - 1, 0)}
+                    placementResult={placement.result}
                     showBookHint={showOnboarding}
                     onDismissBookHint={handleDismissBookHint}
                     onOpenBookSelector={handleOpenBookSelector}
+                    onOpenPlacementTest={handleOpenPlacementTest}
+                    onTryStarterBook={handleTryStarterBook}
                     onOpenDailyReview={handleOpenTodayReview}
                     onOpenCheckinPoster={openCheckinPoster}
                     onOpenAiSettings={handleOpenAiSettings}
@@ -680,6 +697,7 @@ export function App() {
                     onConsumeRestorePreset={handleConsumeVocabRestorePreset}
                     snapshotRef={vocabSnapshotRef}
                     onOpenBookSelector={handleOpenBookSelector}
+                    onOpenPlacementTest={handleOpenPlacementTest}
                     onStartLapsedPractice={handleStartLapsedPractice}
                   />
                 )}

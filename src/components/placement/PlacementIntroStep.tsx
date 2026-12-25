@@ -46,13 +46,13 @@ export function PlacementIntroStep({
     <div className="flex h-full flex-col overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
       <div className="mb-4">
         <p className="text-[12px] font-semibold tracking-wide text-[var(--accent)]">
-          第一步 · 选择你的学习方向
+          选择学习方向
         </p>
         <h4 className="mt-1 text-[18px] sm:text-[19px] font-bold tracking-tight text-[var(--text-primary)]">
-          你目前主要想往哪个方向提升？
+          你想往哪个方向提升？
         </h4>
-        <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--text-muted)]">
-          选完立即开始自适应测验（约 20–30 题，1.5 分钟）。测验记录完全独立，不会影响你的词库与复习进度。
+        <p className="mt-1 text-[12.5px] text-[var(--text-muted)]">
+          点选即开测（约 20–30 题），不影响词库进度
         </p>
       </div>
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { DictBookMeta, WordItem } from '../../types/vocab';
 import {
+  NO_BOOK_ID,
   STARTER_BOOK_ID,
+  isNoBookSelected,
   isWordInBook,
   mergeDictCatalogs,
   parseActiveBookIds,
@@ -171,5 +173,9 @@ describe('multi-book activeBookId helpers', () => {
     expect(isWordInBook(ieltsWord, multi)).toBe(true);
     expect(isWordInBook(kaoyanWord, multi)).toBe(false);
     expect(isWordInBook(kaoyanWord, 'all')).toBe(true);
+    expect(isWordInBook(cet4Word, NO_BOOK_ID)).toBe(false);
+    expect(parseActiveBookIds(NO_BOOK_ID)).toEqual([]);
+    expect(isNoBookSelected(NO_BOOK_ID)).toBe(true);
+    expect(isNoBookSelected('all')).toBe(false);
   });
 });

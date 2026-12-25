@@ -511,6 +511,7 @@ export interface PersistedExtraQueue {
 
 function belongsToActiveBook(word: WordItem, activeBookId: string): boolean {
   const raw = (activeBookId || '').trim();
+  if (raw === 'none') return false;
   if (!raw || raw === 'all') return true;
   const ids =
     word.bookIds && word.bookIds.length > 0
@@ -522,7 +523,7 @@ function belongsToActiveBook(word: WordItem, activeBookId: string): boolean {
   const selected = raw
     .split(',')
     .map((id) => id.trim())
-    .filter(Boolean);
+    .filter((id) => Boolean(id) && id !== 'none');
   if (selected.length === 0 || selected.includes('all')) return true;
   return selected.some((id) => ids.includes(id));
 }
