@@ -13,7 +13,7 @@
 | **3** | **P0** | `/api/ai-proxy` 公网防滥用加固（同源校验与防护） | 已完成 | `worker/ai-proxy.mjs`、`vite.config.ts` |
 | **4** | **P0** | 社交分享 OG 元信息与 PWA PNG 图标补齐 | 已完成 | `index.html`、`vite.config.ts`、`public/` |
 | **5** | **P1** | 一键「标熟 / 斩词」（直接标记已掌握 + 支持撤销） | 待实现 | `src/lib/ebbinghaus.ts`、`src/hooks/useStudySession.ts`、`RatingBar.tsx` |
-| **6** | **P1** | 例句点击朗读 | 待实现 | `src/components/study/Flashcard.tsx`、`src/lib/speech.ts` |
+| **6** | **P1** | 例句点击朗读 | 已完成 | `src/components/study/Flashcard.tsx`、`src/components/study/DailyReviewModal.tsx`、`src/lib/speech.ts`、`src/hooks/useStudySession.ts` |
 | **7** | **P1** | 轻量学习模式切换（认词 / 听音 / 拼写默写） | 待实现 | `src/pages/StudyPage.tsx`、`Flashcard.tsx`、`FlashcardDeck.tsx` |
 | **8** | **P1** | Web 端引导安装 PWA 与下载 Android APK 入口 | 已完成 | `src/lib/appInstall.ts`、`src/hooks/usePwaInstall.ts`、`AppInstallAboutCard.tsx`、`InstallAppGuideModal.tsx`、`SettingsPage.tsx`、`AppShell.tsx` |
 | **9** | **P2** | 「今日打卡 / 成就海报」一键生成与分享 | 已完成 | `src/lib/qrMatrix.ts`、`src/lib/checkinPoster.ts`、`src/lib/posterShare.ts`、`CheckinPosterModal.tsx`、`SessionComplete.tsx`、`StatsPage.tsx` |
