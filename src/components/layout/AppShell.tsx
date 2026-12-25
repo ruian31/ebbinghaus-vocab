@@ -506,7 +506,7 @@ export function AppShell({
   }));
 
   return (
-    <div className="glass-ambient-canvas flex h-full w-full flex-col md:flex-row text-[var(--text-primary)] overflow-hidden">
+    <div className="glass-ambient-canvas relative flex h-full w-full flex-col md:flex-row text-[var(--text-primary)] overflow-hidden">
       {/* Desktop Left Sidebar (Liquid Glass) */}
       <aside className="hidden md:flex md:w-[228px] md:shrink-0 md:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/78 backdrop-blur-md select-none">
         <div className="flex h-[58px] items-center gap-2 px-5">
@@ -732,28 +732,47 @@ export function AppShell({
         ref={assignMainRef}
         className={`relative flex-1 flex flex-col min-w-0 ${
           activeTab === 'study'
-            ? 'overflow-hidden'
+            ? `overflow-hidden ${
+                !mobileKeyboardOpen
+                  ? 'pb-[calc(3.25rem+max(0.625rem,env(safe-area-inset-bottom)))] md:pb-0'
+                  : ''
+              }`
             : 'overflow-y-auto overflow-x-hidden scroll-stable'
         }`}
       >
         {children}
+        {activeTab !== 'study' && !mobileKeyboardOpen && (
+          <div
+            aria-hidden="true"
+            className="md:hidden shrink-0 h-[calc(4.25rem+max(0.625rem,env(safe-area-inset-bottom)))]"
+          />
+        )}
       </main>
 
-      {/* Mobile Bottom 4-Tab Bar (Liquid Glass Traveling Lens; hidden while soft keyboard is open) */}
+      {/* Mobile Bottom 4-Tab Bar (Floating Liquid Glass Capsule; hidden while soft keyboard is open) */}
       {!mobileKeyboardOpen && (
-        <nav
-          aria-label="底部导航"
-          className="md:hidden sticky bottom-0 z-20 flex items-center justify-center border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 backdrop-blur-md px-3 pt-2 safe-bottom"
-        >
-          <GlassTabs
+        <>
+          {activeTab !== 'study' && (
+            <div
+              aria-hidden="true"
+              className="md:hidden pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[calc(5.25rem+max(0.625rem,env(safe-area-inset-bottom)))] bg-gradient-to-t from-[var(--bg-canvas)]/90 via-[var(--bg-canvas)]/45 to-transparent"
+            />
+          )}
+          <nav
             aria-label="底部导航"
-            size="md"
-            value={activeTab}
-            onValueChange={onTabChange}
-            options={mobileNavOptions}
-            className="w-full justify-between"
-          />
-        </nav>
+            className="md:hidden pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center justify-center px-4 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+          >
+            <GlassTabs
+              aria-label="底部导航"
+              size="md"
+              value={activeTab}
+              onValueChange={onTabChange}
+              options={mobileNavOptions}
+              highlightClassName="bg-white shadow-[0_2px_6px_rgba(15,23,42,0.12),0_0_0_0.5px_rgba(15,23,42,0.05)] dark:bg-[#323d52] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_2px_8px_rgba(0,0,0,0.3)]"
+              className="pointer-events-auto w-full max-w-[400px] !p-[5px] [&_[role=radio]]:flex-1 [&_[role=radio]]:h-9 [&_[role=radio]]:px-2 border border-white/80 !bg-[#e8edf5]/78 backdrop-blur-xl shadow-[0_10px_28px_-8px_rgba(15,23,42,0.16),0_2px_8px_-2px_rgba(15,23,42,0.06),0_0_0_0.5px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.92)] dark:border-white/[0.15] dark:!bg-[#161b26]/74 dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.58),0_2px_10px_-2px_rgba(0,0,0,0.34),inset_0_1px_0_rgba(255,255,255,0.16)]"
+            />
+          </nav>
+        </>
       )}
       {installModal}
     </div>
