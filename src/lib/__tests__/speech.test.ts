@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildOnlinePronunciationUrl,
+  buildOnlineSentencePronunciationUrl,
   createSpeechController,
   isEligibleForOnlineWordAudio,
   isInAppWebView,
   isWeChatWebView,
+  normalizeExampleForSpeech,
   normalizeOnlineAudioQuery,
   type SpeechAudioLike,
 } from '../speech';
@@ -529,5 +531,71 @@ describe('createSpeechController', () => {
     failingAudio.emit('error');
     expect(webSpeechCalls).toEqual(['lastresort']);
     expect(nativeFallbackController.getLastSpeechSource()).toBe('web-speech');
+  });
+
+  it('normalizes dictionary example glosses and supports sentence fallback when Web Speech is unavailable', async () => {
+    expect(
+      normalizeExampleForSpeech(
+        'The advice reflects the practical experience we have gained (= experience gained by doing something).'
+      )
+    ).toBe('The advice reflects the practical experience we have gained.');
+    expect(normalizeExampleForSpeech('She is resilient（有韧性的） .')).toBe('She is resilient.');
+    expect(normalizeExampleForSpeech('   ')).toBe('');
+
+    expect(buildOnlineSentencePronunciationUrl('He teaches at that university.', 'en-GB')).toBe(
+      'https://dict.youdao.com/dictvoice?audio=He%20teaches%20at%20that%20university.&type=1'
+    );
+    expect(buildOnlineSentencePronunciationUrl('这是中文句子。', 'en-US')).toBeNull();
+
+    // Web Speech 可用时，speakExample 直接使用清洗后的例句朗读而不发在线请求
+    const createdWhenWebSpeechWorks: MockAudio[] = [];
+    const spokenExamples: Array<[string, string]> = [];
+    const normalController = createSpeechController({
+      isNative: () => false,
+      isOnline: () => true,
+      createAudio: (url) => {
+        const audio = new MockAudio(url);
+        createdWhenWebSpeechWorks.push(audio);
+        return audio;
+      },
+      speakWebSpeech: (text, accent) => {
+        spokenExamples.push([text, accent]);
+        return true;
+      },
+      stopWebSpeech: () => {},
+      getWeixinJSBridge: () => null,
+    });
+
+    expect(
+      normalController.speakExample(
+        'He teaches Esperanto at that university (= a synthetic language).',
+        'en-GB'
+      )
+    ).toBe(true);
+    expect(spokenExamples).toEqual([['He teaches Esperanto at that university.', 'en-GB']]);
+    expect(createdWhenWebSpeechWorks).toHaveLength(0);
+
+    // 若内置 WebView 缺少 Web Speech API（返回 false），自动降级在线英文例句发音
+    const createdFallback: MockAudio[] = [];
+    const webViewController = createSpeechController({
+      isNative: () => false,
+      isOnline: () => true,
+      createAudio: (url) => {
+        const audio = new MockAudio(url);
+        createdFallback.push(audio);
+        return audio;
+      },
+      speakWebSpeech: () => false,
+      stopWebSpeech: () => {},
+      getWeixinJSBridge: () => null,
+    });
+
+    expect(webViewController.speakExample('He teaches at that university.', 'en-US')).toBe(true);
+    await flushMicrotasks();
+    expect(createdFallback).toHaveLength(1);
+    expect(createdFallback[0].src).toBe(
+      'https://dict.youdao.com/dictvoice?audio=He%20teaches%20at%20that%20university.&type=2'
+    );
+    expect(webViewController.getLastSpeechSource()).toBe('online-audio');
   });
 });

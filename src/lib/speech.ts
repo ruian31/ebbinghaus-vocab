@@ -11,6 +11,7 @@ const CIRCUIT_BREAKER_THRESHOLD = 3;
 const CIRCUIT_BREAKER_COOLDOWN_MS = 30_000;
 const MAX_ONLINE_WORD_LENGTH = 48;
 const MAX_ONLINE_WORD_TOKENS = 4;
+const MAX_ONLINE_SENTENCE_LENGTH = 220;
 
 // 极短静音 WAV，用于 iOS / 微信 / 小红书 / B 站 WebView 首次手势解锁可复用 Audio 实例
 const SILENT_WAV_DATA_URI =
@@ -55,6 +56,7 @@ export interface SpeechRuntimeDeps {
 
 export interface SpeechController {
   speakWord: (text: string, accent?: AccentType, options?: SpeakWordOptions) => boolean;
+  speakExample: (text: string, accent?: AccentType, options?: SpeakWordOptions) => boolean;
   stopSpeaking: () => void;
   unlockSharedAudio: () => void;
   resetNetworkCircuit: () => void;
@@ -88,6 +90,37 @@ export function isEligibleForOnlineWordAudio(text: string): boolean {
   if (/[\u4e00-\u9fff?!。！？；;,\n]/.test(query)) return false;
   const tokens = query.split(/\s+/).filter(Boolean);
   return tokens.length >= 1 && tokens.length <= MAX_ONLINE_WORD_TOKENS;
+}
+
+/**
+ * 清洗待朗读的英文例句：
+ * - 剥离词典中常见的释义补充注释（如 `(= ...)`、`（...）`）
+ * - 规整空白与标点前多余空格，保留自然停顿标点以维持 TTS 语调
+ */
+export function normalizeExampleForSpeech(text: string): string {
+  const collapsed = text.trim().replace(/\s+/g, ' ');
+  if (!collapsed) return '';
+  return collapsed
+    .replace(/\(\s*=[^)]*\)/g, ' ')
+    .replace(/（[^）]*）/g, ' ')
+    .replace(/\s+([.,!?;:])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * 构造无系统 Web Speech API 时的在线英文例句兜底音频地址（如部分内置 WebView）
+ */
+export function buildOnlineSentencePronunciationUrl(
+  text: string,
+  accent: AccentType
+): string | null {
+  const cleaned = normalizeExampleForSpeech(text);
+  if (!cleaned || cleaned.length > MAX_ONLINE_SENTENCE_LENGTH) return null;
+  if (!/[a-zA-Z]/.test(cleaned)) return null;
+  if (/[\u4e00-\u9fff]/.test(cleaned)) return null;
+  const voiceType = accent === 'en-GB' ? '1' : '2';
+  return `${YOUDAO_DICT_VOICE_ENDPOINT}?audio=${encodeURIComponent(cleaned)}&type=${voiceType}`;
 }
 
 /**
@@ -584,7 +617,34 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
     const timeoutMs = Math.max(200, options.timeoutMs ?? defaultTimeoutMs);
     const url = buildOnlinePronunciationUrl(cleanedText, accent);
     if (!url) {
-      return speakFallbackWebSpeech(cleanedText, accent, playbackId);
+      const spoke = speakFallbackWebSpeech(cleanedText, accent, playbackId);
+      if (spoke) return true;
+      // 若浏览器 / 内置 WebView 完全缺少 Web Speech API，对纯英文例句尝试在线语音兜底
+      const sentenceUrl = buildOnlineSentencePronunciationUrl(cleanedText, accent);
+      if (!sentenceUrl) return false;
+      const sentenceKey = `${accent}:s:${cleanedText.toLowerCase()}`;
+      if (!canUseOnlineAudio(sentenceKey, preferOnline)) return false;
+      let audio = audioCache.get(sentenceKey) ?? null;
+      if (audio) {
+        touchCacheEntry(sentenceKey, audio);
+      } else {
+        audio = deps.createAudio(sentenceUrl);
+        if (!audio) return false;
+        touchCacheEntry(sentenceKey, audio);
+      }
+      return playWithAudioElement(
+        audio,
+        sentenceKey,
+        sentenceUrl,
+        cleanedText,
+        accent,
+        playbackId,
+        timeoutMs,
+        {
+          triedWeixinBridge: false,
+          triedSharedAudio: false,
+        }
+      );
     }
 
     const query = normalizeOnlineAudioQuery(cleanedText).toLowerCase();
@@ -637,6 +697,16 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
     return tryOnlineAudioOrFallback(cleaned, accent, playbackId, options);
   }
 
+  function speakExample(
+    text: string,
+    accent: AccentType = 'en-US',
+    options: SpeakWordOptions = {}
+  ): boolean {
+    const cleaned = normalizeExampleForSpeech(text);
+    if (!cleaned) return false;
+    return speakWord(cleaned, accent, options);
+  }
+
   function stopSpeaking(): void {
     activePlaybackId += 1;
     stopCurrentOnlineAudio();
@@ -665,6 +735,7 @@ export function createSpeechController(overrides: Partial<SpeechRuntimeDeps> = {
 
   return {
     speakWord,
+    speakExample,
     stopSpeaking,
     unlockSharedAudio,
     resetNetworkCircuit,
@@ -726,6 +797,18 @@ export function speakWord(
 ): boolean {
   ensureBrowserSpeechHooks();
   return defaultController.speakWord(text, accent, options);
+}
+
+/**
+ * 朗读英文例句：自动清洗词典括号释义注释并遵循当前美/英音设置
+ */
+export function speakExample(
+  text: string,
+  accent: AccentType = 'en-US',
+  options?: SpeakWordOptions
+): boolean {
+  ensureBrowserSpeechHooks();
+  return defaultController.speakExample(text, accent, options);
 }
 
 export function stopSpeaking(): void {
