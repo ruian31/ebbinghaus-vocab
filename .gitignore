@@ -5,6 +5,7 @@ dist/
 *.local
 .cloudflare/
 .git-commit-message.txt
+scripts/.cache/
 android/.gradle/
 android/build/
 android/app/build/

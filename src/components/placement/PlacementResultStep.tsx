@@ -98,6 +98,13 @@ export function PlacementResultStep({
                 </span>
                 <span className="text-[13.5px] font-medium text-[var(--text-secondary)]">词</span>
               </div>
+              {typeof result.vocabLow === 'number' &&
+                typeof result.vocabHigh === 'number' &&
+                result.vocabHigh > result.vocabLow && (
+                  <p className="mt-1 text-[11.5px] tabular-nums text-[var(--text-muted)]">
+                    95% 置信区间：{result.vocabLow.toLocaleString()} – {result.vocabHigh.toLocaleString()} 词
+                  </p>
+                )}
             </div>
 
             <div className="text-right text-[11.5px] text-[var(--text-muted)] space-y-0.5">

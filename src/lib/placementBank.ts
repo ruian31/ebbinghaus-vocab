@@ -4,7 +4,9 @@ import { resolveRemoteDictBaseUrl } from './dictLoader';
 import type { PlacementBankData } from './placement';
 
 const PLACEMENT_BANK_PATH = '/dicts/placement-bank.json';
-const PLACEMENT_BANK_CACHE_META_KEY = 'placement_bank_cache_v1';
+const PLACEMENT_BANK_CACHE_META_KEY = 'placement_bank_cache_v2';
+const RECENT_WORDS_STORAGE_KEY = 'ebbinghaus-placement-recent-words-v1';
+const MAX_RECENT_WORDS = 160;
 
 let memoryCache: PlacementBankData | null = null;
 let inflightPromise: Promise<PlacementBankData> | null = null;
@@ -14,13 +16,56 @@ function isValidPlacementBank(raw: unknown): raw is PlacementBankData {
   const candidate = raw as Partial<PlacementBankData>;
   return (
     typeof candidate.version === 'string' &&
+    candidate.schemaVersion === 2 &&
     Array.isArray(candidate.bands) &&
-    candidate.bands.length > 0 &&
+    candidate.bands.length === 16 &&
     candidate.bands.every(
       (b) => typeof b.band === 'number' && Array.isArray(b.words) && b.words.length > 0
     ) &&
     Boolean(candidate.bookProfiles && typeof candidate.bookProfiles === 'object')
   );
+}
+
+/**
+ * 读取本地最近几次测验出现过的单词（滚动保留 160 词，避免连续重测反复撞词）
+ */
+export function loadRecentPlacementWords(): Set<string> {
+  try {
+    const raw = localStorage.getItem(RECENT_WORDS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(
+      parsed
+        .filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
+        .map((w) => w.trim().toLowerCase())
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+export function recordRecentPlacementWords(words: string[]): void {
+  if (words.length === 0) return;
+  try {
+    const existing = Array.from(loadRecentPlacementWords());
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    // 最新的词放末尾，超出上限时淘汰最早测过的词
+    for (const w of [...existing, ...words.map((x) => x.trim().toLowerCase())]) {
+      if (!w) continue;
+      if (seen.has(w)) {
+        const idx = merged.indexOf(w);
+        if (idx >= 0) merged.splice(idx, 1);
+      }
+      seen.add(w);
+      merged.push(w);
+    }
+    const trimmed = merged.slice(-MAX_RECENT_WORDS);
+    localStorage.setItem(RECENT_WORDS_STORAGE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 async function fetchJson(url: string, timeoutMs = 8000): Promise<unknown> {

@@ -52,7 +52,7 @@ export function PlacementIntroStep({
           你想往哪个方向提升？
         </h4>
         <p className="mt-1 text-[12.5px] text-[var(--text-muted)]">
-          点选即开测（约 20–30 题），不影响词库进度
+          逐级探测与回退校验，精度达标后可随时看结果
         </p>
       </div>
 

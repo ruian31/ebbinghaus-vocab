@@ -3,136 +3,144 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const DICTS_DIR = path.resolve(process.cwd(), 'public/dicts');
+const CACHE_DIR = path.resolve(process.cwd(), 'scripts/.cache');
+const FREQ_CACHE_FILE = path.join(CACHE_DIR, 'en_50k.txt');
+const FREQ_SOURCE_URLS = [
+  'https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt',
+  'https://cdn.jsdelivr.net/gh/hermitdave/FrequencyWords@master/content/2018/en/en_50k.txt',
+];
 const OUTPUT_FILENAME = 'placement-bank.json';
 
 /**
- * 8 级词汇难度阶梯定义（供自适应测试与词汇量估算共用）
+ * 16 级细粒度词汇难度频段（覆盖 0 ~ 20,000 词，总宽 = 20,000）：
+ * - 供两阶段自适应爬坡 + 贝叶斯词汇量积分 + 词书真实生词率点积共用
  */
 export const PLACEMENT_BAND_META = [
-  { band: 1, label: '小学入门', vocabEstimate: 500 },
-  { band: 2, label: '初中基础', vocabEstimate: 1600 },
-  { band: 3, label: '高中核心', vocabEstimate: 3500 },
-  { band: 4, label: '大学四级', vocabEstimate: 4800 },
-  { band: 5, label: '六级 · 考研', vocabEstimate: 6500 },
-  { band: 6, label: '专四 · 雅思', vocabEstimate: 8500 },
-  { band: 7, label: '托福 · SAT', vocabEstimate: 11000 },
-  { band: 8, label: '专八 · GRE', vocabEstimate: 14500 },
+  { band: 1, label: '启蒙核心', vocabCeil: 500, width: 500 },
+  { band: 2, label: '小学基础', vocabCeil: 1000, width: 500 },
+  { band: 3, label: '初中入门', vocabCeil: 1600, width: 600 },
+  { band: 4, label: '中考核心', vocabCeil: 2300, width: 700 },
+  { band: 5, label: '高中基础', vocabCeil: 3100, width: 800 },
+  { band: 6, label: '高考核心', vocabCeil: 4000, width: 900 },
+  { band: 7, label: '四级核心', vocabCeil: 5000, width: 1000 },
+  { band: 8, label: '四级进阶', vocabCeil: 6000, width: 1000 },
+  { band: 9, label: '六级 · 考研', vocabCeil: 7200, width: 1200 },
+  { band: 10, label: '专四 · 雅思基础', vocabCeil: 8500, width: 1300 },
+  { band: 11, label: '雅思核心', vocabCeil: 10000, width: 1500 },
+  { band: 12, label: '托福核心', vocabCeil: 11500, width: 1500 },
+  { band: 13, label: '学术进阶', vocabCeil: 13200, width: 1700 },
+  { band: 14, label: '专八核心', vocabCeil: 15000, width: 1800 },
+  { band: 15, label: 'GRE 核心', vocabCeil: 17500, width: 2500 },
+  { band: 16, label: 'GRE 高阶', vocabCeil: 20000, width: 2500 },
 ];
 
 /**
- * 已知锚点词书的词条定级整数档（Band 1~8），用于建立跨词书的客观词频/难度标尺；
- * 后续新增任意未登记词书时，将自动根据其词表分布推算难度画像与轨道。
+ * 已知锚点词书在 16 级标尺下的参考段位（仅作词频校准锚点；未来新增词书全自动根据词频分布定级）
  */
-const ANCHOR_BOOK_BAND = {
+const ANCHOR_BOOK_BAND_16 = {
   'pep-grade-1': 1,
   'pep-grade-2': 1,
-  'pep-grade-3': 1,
-  'pep-grade-4': 1,
-  'pep-grade-5': 1,
-  'pep-grade-6': 1,
-  'pep-junior-7': 2,
-  'pep-junior-8': 2,
-  'pep-junior-9': 2,
-  'zhongkao-core': 2,
-  'nce-1': 2,
-  'cambridge-ket': 2,
-  'pep-senior-1': 3,
-  'pep-senior-2': 3,
-  'pep-senior-3': 3,
-  'gaokao-core': 3,
-  'gaokao-3500': 3,
-  'nce-2': 3,
-  'cambridge-pet': 3,
-  'oxford-3000': 3,
-  'cet4-core': 4,
-  'cet4-full': 4,
-  'nce-3': 4,
-  'cet6-core': 5,
-  'cet6-full': 5,
-  'kaoyan-core': 5,
-  'bec-business': 5,
-  'it-coder': 5,
-  'tem-4': 6,
-  'ielts-core': 6,
-  'nce-4': 6,
-  'toefl-core': 7,
-  'sat-core': 7,
-  'tem-8': 8,
-  'gre-3000': 8,
+  'pep-grade-3': 1.5,
+  'pep-grade-4': 2,
+  'pep-grade-5': 2.2,
+  'pep-grade-6': 2.5,
+  'pep-junior-7': 3,
+  'pep-junior-8': 3.5,
+  'pep-junior-9': 4,
+  'zhongkao-core': 4,
+  'nce-1': 3.2,
+  'cambridge-ket': 3.5,
+  'pep-senior-1': 5,
+  'pep-senior-2': 5.5,
+  'pep-senior-3': 6,
+  'gaokao-core': 6,
+  'gaokao-3500': 6,
+  'nce-2': 5.2,
+  'cambridge-pet': 5.5,
+  'oxford-3000': 5.5,
+  'cet4-core': 7.5,
+  'cet4-full': 7.8,
+  'nce-3': 8,
+  'cet6-core': 9.2,
+  'cet6-full': 9.5,
+  'kaoyan-core': 9.5,
+  'bec-business': 9.2,
+  'it-coder': 8.8,
+  'tem-4': 10.5,
+  'ielts-core': 10.8,
+  'nce-4': 11,
+  'toefl-core': 12.2,
+  'sat-core': 12.8,
+  'tem-8': 14.5,
+  'gre-3000': 15.5,
 };
 
 /**
- * 已知分级教材/系列书的细分目标难度（用于区分同大类下的递进年级与核/全版本）
+ * 真实英文语料词频排名（1..50,000）到 16 级难度标尺的平滑映射锚点
  */
-const FINE_TARGET_BAND = {
-  'pep-grade-1': 0.8,
-  'pep-grade-2': 0.9,
-  'pep-grade-3': 1.0,
-  'pep-grade-4': 1.2,
-  'pep-grade-5': 1.3,
-  'pep-grade-6': 1.5,
-  'pep-junior-7': 1.8,
-  'pep-junior-8': 2.0,
-  'pep-junior-9': 2.3,
-  'zhongkao-core': 2.4,
-  'pep-senior-1': 2.8,
-  'pep-senior-2': 3.1,
-  'pep-senior-3': 3.3,
-  'gaokao-core': 3.4,
-  'gaokao-3500': 3.5,
-  'cet4-core': 4.0,
-  'cet4-full': 4.2,
-  'cet6-core': 5.0,
-  'cet6-full': 5.2,
-  'kaoyan-core': 5.3,
-  'tem-4': 6.0,
-  'tem-8': 7.8,
-  'ielts-core': 6.0,
-  'toefl-core': 6.8,
-  'sat-core': 7.2,
-  'gre-3000': 8.0,
-  'nce-1': 1.9,
-  'cambridge-ket': 2.1,
-  'nce-2': 3.0,
-  'cambridge-pet': 3.2,
-  'nce-3': 4.3,
-  'nce-4': 6.0,
-  'oxford-3000': 3.1,
-  'it-coder': 4.7,
-  'bec-business': 5.0,
-};
+const FREQ_RANK_TO_BAND = [
+  [1, 1.0],
+  [350, 1.4],
+  [800, 2.2],
+  [1500, 3.2],
+  [2400, 4.2],
+  [3600, 5.2],
+  [5200, 6.3],
+  [7200, 7.4],
+  [9500, 8.5],
+  [12500, 9.6],
+  [16000, 10.8],
+  [20000, 12.0],
+  [25000, 13.1],
+  [31000, 14.2],
+  [39000, 15.2],
+  [50000, 16.0],
+];
 
-const TARGET_WORDS_PER_BAND = 50;
+const TARGET_WORDS_PER_BAND = 120;
 
 const POS_PREFIX_RE =
   /^(?:(?:n|v|vt|vi|adj|adv|prep|conj|pron|num|int|interj|art|aux|det|modal)\.\s*(?:\/\s*(?:n|v|vt|vi|adj|adv|prep|conj|pron|num|int|interj|art|aux|det|modal)\.\s*)*)+/i;
 
-function extractPosFromMeaning(rawMeaning, existingPos) {
-  const cleanedPos = String(existingPos || '').trim();
-  if (cleanedPos) return cleanedPos;
-  const match = String(rawMeaning || '').trim().match(POS_PREFIX_RE);
-  if (!match) return '';
-  const first = match[0].match(/(?:n|v|vt|vi|adj|adv|prep|conj|pron|num|int|interj|art|aux|det|modal)\./i);
-  return first ? first[0].toLowerCase() : '';
+function normalizePosTag(rawPos, rawMeaning) {
+  let pos = String(rawPos || '').trim().toLowerCase();
+  if (!pos) {
+    const match = String(rawMeaning || '').trim().match(POS_PREFIX_RE);
+    if (match) {
+      const first = match[0].match(/(?:n|v|vt|vi|adj|adv|prep|conj|pron|num|int|interj|art|aux|det|modal)\./i);
+      pos = first ? first[0].toLowerCase() : '';
+    }
+  }
+  if (pos === 'vt.' || pos === 'vi.' || pos === 'v.' || pos === 'vt' || pos === 'vi' || pos === 'v') {
+    return 'v.';
+  }
+  if (pos === 'n.' || pos === 'n') return 'n.';
+  if (pos === 'adj.' || pos === 'adj' || pos === 'a.') return 'adj.';
+  if (pos === 'adv.' || pos === 'adv' || pos === 'ad.') return 'adv.';
+
+  // 从中文释义形态做轻量词性兜底（仅识别清晰单一词性，避免误标）
+  const m = String(rawMeaning || '').trim();
+  if (/地$|地[；;，,]/.test(m)) return 'adv.';
+  if (/的$|的[；;，,]/.test(m) && !/的人|的事|的东西/.test(m)) return 'adj.';
+  return '';
 }
 
 /**
- * 清理释义文本，生成统一、简洁、不泄露词形也不含冗余括注的选项中文释义
+ * 清理释义文本，控制长度与格式一致性，避免从长短或词性标记泄露答案
  */
 function sanitizeMeaningForQuiz(rawMeaning, word) {
   let text = String(rawMeaning || '').trim();
   if (!text) return '';
 
-  // 去掉开头的词性标记（例如 "n. / vt. "）以及分号后重复的词性标记
   text = text.replace(POS_PREFIX_RE, '').trim();
-  text = text.replace(/([；;]\s*)(?:n|v|vt|vi|adj|adv|prep|conj|pron|num|int|interj|art|aux|det|modal)\.\s*/gi, '$1');
-
-  // 去掉括注（如 "(过去式...)"、"（复数...）"）以及多余前缀符号
-  text = text.replace(/[（(][^（）()]{0,30}[）)]/g, '').trim();
+  text = text.replace(
+    /([；;]\s*)(?:n|v|vt|vi|adj|adv|prep|conj|pron|num|int|interj|art|aux|det|modal)\.\s*/gi,
+    '$1'
+  );
+  text = text.replace(/[（(][^（）()]{0,36}[）)]/g, '').trim();
   text = text.replace(/^[[【][^\]】]{0,12}[\]】]\s*/g, '').trim();
   text = text.replace(/^[◎●•·\s]+/, '').trim();
 
-  // 取前 1~2 个分号/逗号分隔的核心义项，控制选项紧凑易读
   const segments = text
     .split(/[；;\n]+/)
     .map((s) => s.trim())
@@ -141,77 +149,53 @@ function sanitizeMeaningForQuiz(rawMeaning, word) {
   if (segments.length === 0) return '';
 
   let picked = segments[0];
-  if (picked.length < 7 && segments.length > 1 && picked.length + segments[1].length <= 18) {
+  if (picked.length < 5 && segments.length > 1 && picked.length + segments[1].length <= 14) {
     picked = `${picked}；${segments[1]}`;
   }
-  if (picked.length > 22) {
+  if (picked.length > 16) {
     const subParts = picked.split(/[，,、]+/).map((s) => s.trim()).filter(Boolean);
-    picked = subParts[0] || picked.slice(0, 20);
-    if (picked.length < 6 && subParts[1] && picked.length + subParts[1].length <= 18) {
+    picked = subParts[0] || picked.slice(0, 15);
+    if (picked.length < 5 && subParts[1] && picked.length + subParts[1].length <= 14) {
       picked = `${picked}，${subParts[1]}`;
     }
   }
 
   picked = picked.replace(/[，,；;、。.\s]+$/g, '').trim();
 
-  // 过滤无中文、过短/过长、或包含英文原词（防止泄露答案）的释义
-  if (picked.length < 2 || picked.length > 24) return '';
+  if (picked.length < 2 || picked.length > 18) return '';
   if (!/[\u4e00-\u9fff]/.test(picked)) return '';
-  if (/[a-zA-Z]{3,}/.test(picked)) return '';
+  if (/[a-zA-Z]{2,}/.test(picked)) return '';
   if (word && picked.toLowerCase().includes(word.toLowerCase())) return '';
-  // 过滤纯语法变体说明（例如 "xxx的过去式" / "xxx的复数"）
-  if (/(?:过去式|过去分词|现在分词|第三人称单数|比较级|最高级|复数形式|的复数)/.test(picked)) {
+  if (
+    /(?:过去式|过去分词|现在分词|第三人称单数|比较级|最高级|复数形式|的复数|人名|地名|缩写|简称)/.test(
+      picked
+    )
+  ) {
     return '';
   }
 
   return picked;
 }
 
-/**
- * 根据词书 ID / 分类 / 名称自动推断学习方向轨道（对未来新增的任意词书零配置兼容）
- */
 export function inferBookTrack(book) {
   const id = String(book.id || '').toLowerCase();
   const cat = String(book.category || '');
   const name = String(book.name || '');
   const hay = `${id} ${cat} ${name}`.toLowerCase();
 
-  if (
-    /小学|初中|高中|中考|高考|pep-|zhongkao|gaokao|grade|junior|senior/.test(hay)
-  ) {
+  if (/小学|初中|高中|中考|高考|pep-|zhongkao|gaokao|grade|junior|senior/.test(hay)) {
     return 'school';
   }
-  if (
-    /雅思|托福|ielts|toefl|gre|sat|gmat|act|出国|留学|pte|duolingo/.test(hay)
-  ) {
+  if (/雅思|托福|ielts|toefl|gre|sat|gmat|act|出国|留学|pte|duolingo/.test(hay)) {
     return 'abroad';
   }
-  if (
-    /四级|六级|四六级|考研|专四|专八|cet|kaoyan|tem-|大学英语|考博/.test(hay)
-  ) {
+  if (/四级|六级|四六级|考研|专四|专八|cet|kaoyan|tem-|大学英语|考博/.test(hay)) {
     return 'college';
   }
-  if (
-    /编程|计算机|程序员|商务|职场|bec|coder|it-|business|toeic|托业|金融|医学|法律/.test(hay)
-  ) {
+  if (/编程|计算机|程序员|商务|职场|bec|coder|it-|business|toeic|托业|金融|医学|法律/.test(hay)) {
     return 'practical';
   }
-  if (
-    /新概念|剑桥|牛津|朗文|nce|cambridge|ket|pet|fce|oxford|coca|高频|核心|日常|口语/.test(hay)
-  ) {
-    return 'general';
-  }
   return 'general';
-}
-
-/**
- * 基于锚点配置或分类关键词推断初始锚点难度（对新增未知词书返回 null，交由词表分布自动测算）
- */
-function resolveAnchorBand(book) {
-  if (Object.prototype.hasOwnProperty.call(ANCHOR_BOOK_BAND, book.id)) {
-    return ANCHOR_BOOK_BAND[book.id];
-  }
-  return null;
 }
 
 function inferBookTier(book) {
@@ -225,22 +209,65 @@ function inferBookTier(book) {
   return 'standard';
 }
 
-function quantile(sortedAsc, q) {
-  if (sortedAsc.length === 0) return 3.5;
-  const idx = Math.min(
-    sortedAsc.length - 1,
-    Math.max(0, Math.floor((sortedAsc.length - 1) * q))
-  );
-  return sortedAsc[idx];
-}
-
-function round1(n) {
-  return Math.round(n * 10) / 10;
+function mapFreqRankToBand(rank) {
+  if (!rank || rank <= 0) return null;
+  const clamped = Math.max(1, Math.min(50000, rank));
+  for (let i = 0; i < FREQ_RANK_TO_BAND.length - 1; i++) {
+    const [r0, b0] = FREQ_RANK_TO_BAND[i];
+    const [r1, b1] = FREQ_RANK_TO_BAND[i + 1];
+    if (clamped >= r0 && clamped <= r1) {
+      const logRatio = (Math.log(clamped) - Math.log(r0)) / (Math.log(r1) - Math.log(r0));
+      return b0 + logRatio * (b1 - b0);
+    }
+  }
+  return 16.0;
 }
 
 /**
- * 确定性伪随机哈希，保证相同词库输入生成的 placement-bank.json 字节稳定（不产生无意义 diff）
+ * 加载开源英文词频表（优先读取本地 scripts/.cache/en_50k.txt，缺失时拉取并缓存；完全离线时安全回退）
  */
+async function loadCorpusFrequencyMap() {
+  let rawText = '';
+  try {
+    rawText = await fs.readFile(FREQ_CACHE_FILE, 'utf8');
+  } catch {
+    for (const url of FREQ_SOURCE_URLS) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (res.ok) {
+          rawText = await res.text();
+          if (rawText.length > 50000) {
+            await fs.mkdir(CACHE_DIR, { recursive: true });
+            await fs.writeFile(FREQ_CACHE_FILE, rawText, 'utf8');
+            break;
+          }
+        }
+      } catch {
+        // 尝试下一个镜像源或静默回退
+      }
+    }
+  }
+
+  const rankMap = new Map();
+  if (!rawText) return rankMap;
+
+  const lines = rawText.split(/\r?\n/);
+  let rank = 0;
+  for (const line of lines) {
+    const spaceIdx = line.indexOf(' ');
+    if (spaceIdx <= 0) continue;
+    const word = line.slice(0, spaceIdx).trim().toLowerCase();
+    if (!/^[a-z]{2,20}$/.test(word)) continue;
+    if (rankMap.has(word)) continue;
+    rank++;
+    rankMap.set(word, rank);
+  }
+  return rankMap;
+}
+
 function deterministicHash(str) {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -267,20 +294,31 @@ function hasMeaningOverlap(meaningA, meaningB) {
   if (meaningA.includes(meaningB) || meaningB.includes(meaningA)) return true;
   const a = getCjkBigrams(meaningA);
   const b = getCjkBigrams(meaningB);
-  let sharedTwoChar = 0;
   for (const token of a) {
-    if (token.length === 2 && b.has(token)) {
-      sharedTwoChar++;
-    }
+    if (token.length === 2 && b.has(token)) return true;
   }
-  return sharedTwoChar >= 1;
+  return false;
+}
+
+function quantile(sortedAsc, q) {
+  if (sortedAsc.length === 0) return 7.0;
+  const idx = Math.min(sortedAsc.length - 1, Math.max(0, Math.floor((sortedAsc.length - 1) * q)));
+  return sortedAsc[idx];
+}
+
+function round1(n) {
+  return Math.round(n * 10) / 10;
+}
+
+function clamp(n, min, max) {
+  return Math.min(max, Math.max(min, n));
 }
 
 /**
- * 扫描 public/dicts/*.json：
- * 1. 为所有词条计算跨词书的客观首次出现难度段（Band 1~8）
- * 2. 每段精选 ~50 个高质量代表词生成轻量 placement-bank.json
- * 3. 为 index.json 中的每一本词书（包含未来新增的任意新书）自动测算难度画像与轨道
+ * 扫描 public/dicts/*.json + 开源真实语料词频：
+ * 1. 构建 16 级细粒度客观词频标尺（0 ~ 20,000 词）
+ * 2. 每档精选 ~120 个带规范词性（n./v./adj./adv.）的高质量测试词（共 ~1,900 词）
+ * 3. 为 index.json 中每本词书（含未来新增词书）计算真实 16 频段分布直方图与推荐画像
  */
 export async function buildPlacementBank(dictsDir = DICTS_DIR) {
   const indexPath = path.join(dictsDir, 'index.json');
@@ -291,7 +329,10 @@ export async function buildPlacementBank(dictsDir = DICTS_DIR) {
     throw new Error('public/dicts/index.json 格式无效：根节点必须是数组');
   }
 
-  // 1. 读取全部词书词条
+  const corpusRankMap = await loadCorpusFrequencyMap();
+  const hasCorpusFreq = corpusRankMap.size > 10000;
+
+  // 1. 加载全部词书
   const loadedBooks = [];
   for (const book of catalog) {
     const fileName = path.basename(String(book.file || ''));
@@ -304,100 +345,123 @@ export async function buildPlacementBank(dictsDir = DICTS_DIR) {
         loadedBooks.push({ book, entries });
       }
     } catch {
-      // 跳过不存在或无法解析的文件
+      // ignore missing/corrupt files
     }
   }
 
-  // 2. 用锚点词书建立全词表客观难度标尺（每个词取最早出现的锚点难度段）
+  // 2. 聚合全词表元数据（跨词书出现次数、最早锚点段位、规范词性与精炼释义）
   const wordMeta = new Map();
 
   for (const { book, entries } of loadedBooks) {
-    const anchorBand = resolveAnchorBand(book);
-    if (anchorBand === null) continue;
+    const anchorBand = Object.prototype.hasOwnProperty.call(ANCHOR_BOOK_BAND_16, book.id)
+      ? ANCHOR_BOOK_BAND_16[book.id]
+      : null;
 
     for (const entry of entries) {
       const rawWord = String(entry.w || '').trim();
       if (!rawWord) continue;
       const lower = rawWord.toLowerCase();
 
+      const cleanedMeaning = sanitizeMeaningForQuiz(entry.m, rawWord);
+      const normPos = normalizePosTag(entry.s, entry.m);
+      const phonetic = String(entry.p || '').trim();
+
       const existing = wordMeta.get(lower);
       if (!existing) {
         wordMeta.set(lower, {
           word: rawWord,
           lower,
-          minBand: anchorBand,
-          bandBookCounts: new Map([[anchorBand, 1]]),
+          minBookBand: anchorBand,
           totalBooks: 1,
-          bestMeaning: sanitizeMeaningForQuiz(entry.m, rawWord),
-          bestPos: extractPosFromMeaning(entry.m, entry.s),
-          phonetic: String(entry.p || '').trim(),
+          bestMeaning: cleanedMeaning,
+          bestPos: normPos,
+          phonetic,
           hasExample: Boolean(entry.e),
         });
       } else {
         existing.totalBooks++;
-        existing.bandBookCounts.set(
-          anchorBand,
-          (existing.bandBookCounts.get(anchorBand) || 0) + 1
-        );
-        if (anchorBand < existing.minBand) {
-          existing.minBand = anchorBand;
+        if (anchorBand !== null && (existing.minBookBand === null || anchorBand < existing.minBookBand)) {
+          existing.minBookBand = anchorBand;
         }
-        const candidateMeaning = sanitizeMeaningForQuiz(entry.m, rawWord);
-        if (
-          candidateMeaning &&
-          (!existing.bestMeaning ||
-            (existing.bestMeaning.length < 4 && candidateMeaning.length >= 4 && candidateMeaning.length <= 16))
-        ) {
-          existing.bestMeaning = candidateMeaning;
-          existing.bestPos = extractPosFromMeaning(entry.m, entry.s) || existing.bestPos;
+        // 优先保留同时带规范词性与适中长度释义的词条
+        const currScore =
+          (existing.bestMeaning ? 10 : 0) +
+          (existing.bestPos ? 8 : 0) +
+          (existing.bestMeaning.length >= 3 && existing.bestMeaning.length <= 12 ? 4 : 0);
+        const nextScore =
+          (cleanedMeaning ? 10 : 0) +
+          (normPos ? 8 : 0) +
+          (cleanedMeaning.length >= 3 && cleanedMeaning.length <= 12 ? 4 : 0);
+        if (nextScore > currScore) {
+          existing.bestMeaning = cleanedMeaning;
+          existing.bestPos = normPos;
+        } else if (!existing.bestPos && normPos) {
+          existing.bestPos = normPos;
         }
-        if (!existing.phonetic && entry.p) {
-          existing.phonetic = String(entry.p).trim();
-        }
-        if (!existing.hasExample && entry.e) {
-          existing.hasExample = true;
-        }
+        if (!existing.phonetic && phonetic) existing.phonetic = phonetic;
+        if (!existing.hasExample && entry.e) existing.hasExample = true;
       }
     }
   }
 
-  // 3. 为每一本词书（含未来任意新书）计算难度画像 bookProfiles
+  // 3. 为全词表计算 16 级客观难度分与所属频段（融合真实语料词频 + 教材大纲锚点）
+  for (const info of wordMeta.values()) {
+    const rank = corpusRankMap.get(info.lower) || 0;
+    const freqBand = mapFreqRankToBand(rank);
+    const bookBand = info.minBookBand;
+
+    let rawDiff;
+    if (freqBand !== null && bookBand !== null) {
+      // 60% 真实语料词频 + 40% 教材大纲首次出现段，并限制双向偏差避免字幕口语或教材遗漏失真
+      const blended = freqBand * 0.6 + bookBand * 0.4;
+      rawDiff = clamp(blended, Math.max(1, bookBand - 3.5), Math.min(16, bookBand + 3.0));
+    } else if (freqBand !== null) {
+      rawDiff = freqBand;
+    } else if (bookBand !== null) {
+      // 不在 50k 常见口语词频中的大纲词（如 GRE/学术低频词），保持在偏高段位
+      rawDiff = hasCorpusFreq ? Math.max(bookBand, Math.min(16, bookBand + 1.4)) : bookBand;
+    } else {
+      rawDiff = 13.0;
+    }
+
+    // 跨大量词书高频复现的基础词略微下调难度
+    if (info.totalBooks >= 8) rawDiff -= 0.4;
+    else if (info.totalBooks >= 5) rawDiff -= 0.2;
+
+    info.difficulty = clamp(rawDiff, 1.0, 16.0);
+    info.band = clamp(Math.round(info.difficulty), 1, 16);
+  }
+
+  // 4. 为每一本词书计算真实 16 频段直方图 bandCounts 与综合难度画像
   const bookProfiles = {};
 
   for (const { book, entries } of loadedBooks) {
-    const anchorBand = resolveAnchorBand(book);
-    const wordBands = [];
-    let unknownCount = 0;
+    const bandCounts = new Array(16).fill(0);
+    const diffs = [];
 
     for (const entry of entries) {
       const lower = String(entry.w || '').trim().toLowerCase();
       if (!lower) continue;
       const info = wordMeta.get(lower);
-      if (info) {
-        wordBands.push(info.minBand);
-      } else {
-        // 仅出现在新书中的超纲词，默认视作偏高难度词（约 Band 6.5）
-        unknownCount++;
-        wordBands.push(6.5);
-      }
+      const band = info ? info.band : 13;
+      const diff = info ? info.difficulty : 13.0;
+      bandCounts[band - 1] += 1;
+      diffs.push(diff);
     }
 
-    wordBands.sort((a, b) => a - b);
-    const p25 = quantile(wordBands, 0.25);
-    const p50 = quantile(wordBands, 0.5);
-    const p75 = quantile(wordBands, 0.75);
-    const empiricalTarget = wordBands.length > 0 ? p50 * 0.35 + p75 * 0.65 : 3.5;
+    diffs.sort((a, b) => a - b);
+    const p25 = quantile(diffs, 0.25);
+    const p50 = quantile(diffs, 0.5);
+    const p75 = quantile(diffs, 0.75);
+    const empiricalTarget = diffs.length > 0 ? p50 * 0.35 + p75 * 0.65 : 7.0;
+    const anchor = Object.prototype.hasOwnProperty.call(ANCHOR_BOOK_BAND_16, book.id)
+      ? ANCHOR_BOOK_BAND_16[book.id]
+      : null;
 
-    const fineAnchor = Object.prototype.hasOwnProperty.call(FINE_TARGET_BAND, book.id)
-      ? FINE_TARGET_BAND[book.id]
-      : anchorBand;
-
-    // 锚点词书融合细化锚点（80%）与实际词表分布（20%），保证分级单调且贴近真实难度；
-    // 未来新书完全依靠实际词表分布自动定级，无需手工硬编码！
     const targetBand =
-      fineAnchor !== null
-        ? round1(fineAnchor * 0.8 + empiricalTarget * 0.2)
-        : round1(Math.min(8.2, Math.max(1.0, empiricalTarget + (unknownCount / Math.max(1, wordBands.length)) * 0.6)));
+      anchor !== null
+        ? round1(anchor * 0.65 + empiricalTarget * 0.35)
+        : round1(clamp(empiricalTarget, 1.0, 16.0));
 
     bookProfiles[book.id] = {
       targetBand,
@@ -405,34 +469,33 @@ export async function buildPlacementBank(dictsDir = DICTS_DIR) {
       maxBand: round1(Math.max(p75, targetBand)),
       track: inferBookTrack(book),
       tier: inferBookTier(book),
+      bandCounts,
     };
   }
 
-  // 4. 为每个难度段（1~8）筛选高区分度、高质量的测试词
+  // 5. 为 16 个频段各精选 ~120 个高质量测试词（均衡词性、去重近义词、保证干扰项充足）
   const candidatesByBand = new Map();
-  for (let b = 1; b <= 8; b++) {
+  for (let b = 1; b <= 16; b++) {
     candidatesByBand.set(b, []);
   }
 
   for (const info of wordMeta.values()) {
-    // 只挑选纯小写单英文词（3~16 字母），排除缩写、专有名词、短语与连字符词
     if (!/^[a-z]{3,16}$/.test(info.word)) continue;
-    if (!info.bestMeaning) continue;
-    // 过滤明显衍生屈折词尾（如 -ies/-ing/-ed），优先选词干代表词
-    if (info.word.length >= 6 && /(?:ing|ied|ies|ness|ment)$/.test(info.word) && info.minBand <= 3) {
+    if (!info.bestMeaning || !info.bestPos) continue;
+    // 过滤低阶明显屈折衍生形式
+    if (info.word.length >= 6 && /(?:ing|ied|ies)$/.test(info.word) && info.band <= 6) {
       continue;
     }
 
-    const sameBandCount = info.bandBookCounts.get(info.minBand) || 1;
+    const closenessToBandCenter = 1 - Math.abs(info.difficulty - info.band);
     const score =
-      sameBandCount * 10 +
-      Math.min(info.totalBooks, 6) * 2 +
+      closenessToBandCenter * 12 +
+      Math.min(info.totalBooks, 8) * 2.5 +
       (info.phonetic ? 5 : 0) +
-      (info.bestPos ? 3 : 0) +
       (info.hasExample ? 2 : 0) +
-      (info.bestMeaning.length >= 4 && info.bestMeaning.length <= 14 ? 4 : 0);
+      (info.bestMeaning.length >= 3 && info.bestMeaning.length <= 10 ? 4 : 0);
 
-    candidatesByBand.get(info.minBand)?.push({
+    candidatesByBand.get(info.band)?.push({
       ...info,
       score,
       tieBreaker: deterministicHash(info.lower),
@@ -450,31 +513,51 @@ export async function buildPlacementBank(dictsDir = DICTS_DIR) {
     for (const item of pool) {
       if (selected.length >= TARGET_WORDS_PER_BAND) break;
 
-      // 避免同词根/近义词在同一难度段扎堆（防止干扰项歧义）
       const stem = item.lower.slice(0, Math.min(5, item.lower.length));
-      if (usedStems.has(stem) && item.lower.length >= 5) continue;
+      if (usedStems.has(stem) && item.lower.length >= 6 && selected.length < 90) continue;
 
-      const overlaps = selected.some((picked) => hasMeaningOverlap(picked.m, item.bestMeaning));
-      if (overlaps) continue;
+      if (selected.some((picked) => hasMeaningOverlap(picked.m, item.bestMeaning))) {
+        continue;
+      }
 
       usedStems.add(stem);
       selected.push({
         w: item.word,
         p: item.phonetic || '',
-        s: item.bestPos || '',
+        s: item.bestPos,
         m: item.bestMeaning,
       });
+    }
+
+    // 若极端情况下某低频段词数不足 90，放宽同词干限制补齐
+    if (selected.length < Math.min(TARGET_WORDS_PER_BAND, pool.length)) {
+      const pickedWords = new Set(selected.map((s) => s.w.toLowerCase()));
+      for (const item of pool) {
+        if (selected.length >= TARGET_WORDS_PER_BAND) break;
+        if (pickedWords.has(item.lower)) continue;
+        if (selected.some((picked) => hasMeaningOverlap(picked.m, item.bestMeaning))) continue;
+        pickedWords.add(item.lower);
+        selected.push({
+          w: item.word,
+          p: item.phonetic || '',
+          s: item.bestPos,
+          m: item.bestMeaning,
+        });
+      }
     }
 
     bands.push({
       band: meta.band,
       label: meta.label,
-      vocabEstimate: meta.vocabEstimate,
+      vocabCeil: meta.vocabCeil,
+      width: meta.width,
       words: selected,
     });
   }
 
   const body = {
+    schemaVersion: 2,
+    corpusCalibrated: hasCorpusFreq,
     bands,
     bookProfiles,
   };
@@ -498,6 +581,7 @@ export async function buildPlacementBank(dictsDir = DICTS_DIR) {
   return {
     outputPath,
     version,
+    corpusCalibrated: hasCorpusFreq,
     totalItems,
     bookCount: Object.keys(bookProfiles).length,
     bytes,
@@ -511,7 +595,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       const kb = (res.bytes / 1024).toFixed(1);
       const dist = res.perBand.map((b) => `B${b.band}:${b.count}`).join(' ');
       console.log(
-        `✓ 已生成选书测验题库 (${res.totalItems} 词, ${res.bookCount} 本词书画像, ${kb} KB, v:${res.version}) -> public/dicts/${OUTPUT_FILENAME}\n  分档题量：${dist}`
+        `✓ 已生成 16 频段选书测验题库 (${res.totalItems} 词, ${res.bookCount} 本词书画像, ${kb} KB, 语料词频校准:${res.corpusCalibrated ? '是' : '回退'}, v:${res.version}) -> public/dicts/${OUTPUT_FILENAME}\n  分档题量：${dist}`
       );
     })
     .catch((err) => {

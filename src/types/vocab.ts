@@ -41,10 +41,16 @@ export interface PlacementBandStat {
 
 export interface PlacementResult {
   version: 1;
+  /** 标尺分档上限（v2 为 16 频段真实语料标尺；缺省表示旧版 8 档标尺，自动兼容换算） */
+  scaleMax?: 8 | 16;
   testedAt: number;
   track: PlacementTrackId;
   theta: number;
   estimatedVocab: number;
+  /** 95% 置信区间下界（词汇量） */
+  vocabLow?: number;
+  /** 95% 置信区间上界（词汇量） */
+  vocabHigh?: number;
   levelLabel: string;
   levelSummary: string;
   questionCount: number;

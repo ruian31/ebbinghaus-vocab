@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, HelpCircle, Volume2, X } from 'lucide-react';
+import { Check, CheckCircle2, HelpCircle, Volume2, X } from 'lucide-react';
 import type { AccentType } from '../../types/vocab';
 import {
-  PLACEMENT_MAX_QUESTIONS,
-  PLACEMENT_MIN_QUESTIONS,
   type AbilityEstimate,
   type PlacementAnswerOutcome,
   type PlacementOptionItem,
   type PlacementQuestion,
+  type PlacementReadiness,
 } from '../../lib/placement';
 import { speakWord } from '../../lib/speech';
 import { triggerHapticSelection } from '../../lib/native';
@@ -18,9 +17,11 @@ interface PlacementQuizStepProps {
   question: PlacementQuestion;
   answeredCount: number;
   estimate: AbilityEstimate;
+  readiness: PlacementReadiness;
   accent: AccentType;
   autoSpeak: boolean;
   onAnswer: (outcome: PlacementAnswerOutcome) => void;
+  onFinishEarly: () => void;
 }
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
@@ -32,9 +33,11 @@ export function PlacementQuizStep({
   question,
   answeredCount,
   estimate,
+  readiness,
   accent,
   autoSpeak,
   onAnswer,
+  onFinishEarly,
 }: PlacementQuizStepProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<PlacementAnswerOutcome | null>(null);
@@ -147,12 +150,18 @@ export function PlacementQuizStep({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [question, accent, submitChoice, flushPendingAnswer]);
 
-  const progressPercent = Math.min(
-    98,
-    Math.max(4, Math.round(Math.max((answeredCount / PLACEMENT_MIN_QUESTIONS) * 70, estimate.confidencePercent)))
-  );
+  const progressPercent = Math.min(98, Math.max(4, estimate.confidencePercent));
 
   const isLocked = outcome !== null;
+
+  const phaseBadge =
+    question.phase === 'backtracking'
+      ? '回退校验'
+      : question.phase === 'accelerating'
+      ? '加速探测'
+      : question.isLookAheadProbe
+      ? '前置探针'
+      : question.bandLabel;
 
   return (
     <div
@@ -164,35 +173,56 @@ export function PlacementQuizStep({
       {/* Top Progress Strip */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 text-[12px]">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold tabular-nums text-[var(--text-primary)]">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 font-semibold tabular-nums text-[var(--text-primary)]">
               第 {answeredCount + 1} 题
             </span>
-            <span className="text-[var(--text-muted)]">
-              {answeredCount < PLACEMENT_MIN_QUESTIONS
-                ? `预计 ${PLACEMENT_MIN_QUESTIONS}~30 题`
-                : `精细校准中（上限 ${PLACEMENT_MAX_QUESTIONS} 题）`}
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                question.phase === 'backtracking'
+                  ? 'bg-amber-500/14 text-amber-700 dark:text-amber-300'
+                  : question.isLookAheadProbe
+                  ? 'bg-blue-500/12 text-blue-600 dark:text-blue-300'
+                  : glass
+                  ? 'bg-black/[0.06] text-[var(--text-secondary)] dark:bg-white/[0.1]'
+                  : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {phaseBadge}
             </span>
           </div>
-          <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-              glass
-                ? 'bg-black/[0.06] text-[var(--text-secondary)] dark:bg-white/[0.1]'
-                : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-            }`}
-          >
-            {question.bandLabel}
-          </span>
+
+          {readiness.canFinishEarly ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onFinishEarly();
+              }}
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-emerald-600 px-2.5 text-[11.5px] font-semibold text-white hover:bg-emerald-500 active:scale-95 transition cursor-pointer"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              <span>查看结果</span>
+            </button>
+          ) : (
+            <span className="shrink-0 tabular-nums text-[11.5px] text-[var(--text-muted)]">
+              精度 {estimate.confidencePercent}%
+            </span>
+          )}
         </div>
 
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/[0.1]">
           <motion.div
-            className="h-full rounded-full bg-[var(--accent)]"
+            className={`h-full rounded-full ${
+              readiness.canFinishEarly ? 'bg-emerald-500' : 'bg-[var(--accent)]'
+            }`}
             initial={false}
             animate={{ width: `${progressPercent}%` }}
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
           />
         </div>
+
+        <p className="truncate text-[11px] text-[var(--text-muted)]">{readiness.statusHint}</p>
       </div>
 
       {/* Main Question Stage */}

@@ -13,16 +13,20 @@ import { getWordBookIds, parseActiveBookIds } from '../../lib/dictLoader';
 import {
   buildPlacementResult,
   estimateAbility,
+  evaluatePlacementReadiness,
   pickNextPlacementQuestion,
   recommendBooks,
-  shouldStopPlacement,
   type BookProgressHint,
   type PlacementAnswerOutcome,
   type PlacementAnswerRecord,
   type PlacementBankData,
   type PlacementQuestion,
 } from '../../lib/placement';
-import { loadPlacementBank } from '../../lib/placementBank';
+import {
+  loadPlacementBank,
+  loadRecentPlacementWords,
+  recordRecentPlacementWords,
+} from '../../lib/placementBank';
 import { refreshNestedGlass } from '../../lib/motion';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
@@ -83,6 +87,7 @@ export function PlacementTestModal({
   const [currentQuestion, setCurrentQuestion] = useState<PlacementQuestion | null>(null);
   const [sessionResult, setSessionResult] = useState<PlacementResult | null>(savedResult);
   const [previewBook, setPreviewBook] = useState<DictBookMeta | null>(null);
+  const recentWordsRef = useRef<Set<string>>(new Set());
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
@@ -162,8 +167,21 @@ export function PlacementTestModal({
   }, [activeBookId, installedSet]);
 
   const currentEstimate = useMemo(
-    () => estimateAbility(answers, track),
-    [answers, track]
+    () => estimateAbility(answers, track, bank),
+    [answers, track, bank]
+  );
+
+  const availableBands = useMemo(() => {
+    if (!bank) return [];
+    const asked = new Set(answers.map((a) => a.word.toLowerCase()));
+    return bank.bands
+      .filter((b) => b.words.some((w) => !asked.has(w.w.toLowerCase())))
+      .map((b) => b.band);
+  }, [bank, answers]);
+
+  const currentReadiness = useMemo(
+    () => evaluatePlacementReadiness(answers, currentEstimate, availableBands),
+    [answers, currentEstimate, availableBands]
   );
 
   const displayedResult = sessionResult ?? savedResult;
@@ -172,6 +190,7 @@ export function PlacementTestModal({
     if (!displayedResult) return [];
     return recommendBooks({
       theta: displayedResult.theta,
+      scaleMax: displayedResult.scaleMax ?? 8,
       track: displayedResult.track,
       catalog,
       bookProfiles: bank?.bookProfiles,
@@ -179,10 +198,44 @@ export function PlacementTestModal({
     });
   }, [displayedResult, catalog, bank?.bookProfiles, progressByBook]);
 
+  const finalizeSession = useCallback(
+    (finalAnswers: PlacementAnswerRecord[], finalTrack: PlacementTrackId) => {
+      if (!bank || finalAnswers.length === 0) return;
+      const finalEstimate = estimateAbility(finalAnswers, finalTrack, bank);
+      const recs = recommendBooks({
+        theta: finalEstimate.theta,
+        scaleMax: 16,
+        track: finalTrack,
+        catalog,
+        bookProfiles: bank.bookProfiles,
+        progressByBook,
+      });
+      const built = buildPlacementResult({
+        answers: finalAnswers,
+        track: finalTrack,
+        recommendations: recs,
+        bank,
+      });
+      recordRecentPlacementWords(finalAnswers.map((a) => a.word));
+      setSessionResult(built);
+      setCurrentQuestion(null);
+      setStage('result');
+      void onSaveResult(built);
+    },
+    [bank, catalog, progressByBook, onSaveResult]
+  );
+
   const handleStartTrack = useCallback(
     (selectedTrack: PlacementTrackId) => {
       if (!bank) return;
-      const firstQuestion = pickNextPlacementQuestion(bank, [], selectedTrack);
+      recentWordsRef.current = loadRecentPlacementWords();
+      const firstQuestion = pickNextPlacementQuestion(
+        bank,
+        [],
+        selectedTrack,
+        Math.random,
+        recentWordsRef.current
+      );
       if (!firstQuestion) return;
       setTrack(selectedTrack);
       setAnswers([]);
@@ -205,36 +258,32 @@ export function PlacementTestModal({
       ];
       setAnswers(nextAnswers);
 
-      const nextEstimate = estimateAbility(nextAnswers, track);
-      const shouldFinish = shouldStopPlacement(nextAnswers, nextEstimate);
+      const nextEstimate = estimateAbility(nextAnswers, track, bank);
+      const nextReadiness = evaluatePlacementReadiness(nextAnswers, nextEstimate, availableBands);
 
-      if (!shouldFinish) {
-        const nextQ = pickNextPlacementQuestion(bank, nextAnswers, track);
+      if (!nextReadiness.shouldAutoFinish) {
+        const nextQ = pickNextPlacementQuestion(
+          bank,
+          nextAnswers,
+          track,
+          Math.random,
+          recentWordsRef.current
+        );
         if (nextQ) {
           setCurrentQuestion(nextQ);
           return;
         }
       }
 
-      const recs = recommendBooks({
-        theta: nextEstimate.theta,
-        track,
-        catalog,
-        bookProfiles: bank.bookProfiles,
-        progressByBook,
-      });
-      const built = buildPlacementResult({
-        answers: nextAnswers,
-        track,
-        recommendations: recs,
-      });
-      setSessionResult(built);
-      setCurrentQuestion(null);
-      setStage('result');
-      void onSaveResult(built);
+      finalizeSession(nextAnswers, track);
     },
-    [bank, currentQuestion, answers, track, catalog, progressByBook, onSaveResult]
+    [bank, currentQuestion, answers, track, availableBands, finalizeSession]
   );
+
+  const handleFinishEarly = useCallback(() => {
+    if (!currentReadiness.canFinishEarly) return;
+    finalizeSession(answers, track);
+  }, [currentReadiness.canFinishEarly, finalizeSession, answers, track]);
 
   const handleChooseRecommended = useCallback(
     async (book: DictBookMeta) => {
@@ -359,9 +408,11 @@ export function PlacementTestModal({
                 question={currentQuestion}
                 answeredCount={answers.length}
                 estimate={currentEstimate}
+                readiness={currentReadiness}
                 accent={accent}
                 autoSpeak={autoSpeak}
                 onAnswer={handleAnswer}
+                onFinishEarly={handleFinishEarly}
               />
             ) : displayedResult ? (
               <PlacementResultStep
