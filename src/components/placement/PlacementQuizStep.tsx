@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, CheckCircle2, HelpCircle, Volume2, X } from 'lucide-react';
+import { Check, HelpCircle, Volume2, X } from 'lucide-react';
+import { GlassButton } from '@/components/liquid-glass';
 import type { AccentType } from '../../types/vocab';
 import {
   type AbilityEstimate,
@@ -14,30 +15,41 @@ import { triggerHapticSelection } from '../../lib/native';
 
 interface PlacementQuizStepProps {
   glass: boolean;
+  isMobile: boolean;
+  useWebGLModal: boolean;
   question: PlacementQuestion;
   answeredCount: number;
   estimate: AbilityEstimate;
   readiness: PlacementReadiness;
   accent: AccentType;
   autoSpeak: boolean;
+  hasSavedResult: boolean;
+  shortcutsPaused?: boolean;
   onAnswer: (outcome: PlacementAnswerOutcome) => void;
-  onFinishEarly: () => void;
+  onRequestFinishEarly: () => void;
+  onViewSavedResult: () => void;
+  onClose: () => void;
 }
 
-const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
 const CORRECT_DELAY_MS = 400;
 const WRONG_DELAY_MS = 820;
 
 export function PlacementQuizStep({
   glass,
+  isMobile,
+  useWebGLModal,
   question,
   answeredCount,
   estimate,
   readiness,
   accent,
   autoSpeak,
+  hasSavedResult,
+  shortcutsPaused = false,
   onAnswer,
-  onFinishEarly,
+  onRequestFinishEarly,
+  onViewSavedResult,
+  onClose,
 }: PlacementQuizStepProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<PlacementAnswerOutcome | null>(null);
@@ -52,7 +64,6 @@ export function PlacementQuizStep({
     }
   }, []);
 
-  // 切题时复位状态并按偏好发音
   useEffect(() => {
     clearAdvanceTimer();
     committedRef.current = false;
@@ -100,8 +111,9 @@ export function PlacementQuizStep({
     [flushPendingAnswer]
   );
 
-  // 桌面快捷键：1-4 选答案、Space/0 选「不认识」、R 重播发音；反馈期按 Space/Enter 立即跳下一题
+  // 桌面快捷键：1-4 选答案、Space/0 点「不认识」、R 重播发音；反馈期按 Space/Enter 立即切题
   useEffect(() => {
+    if (shortcutsPaused) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
@@ -148,19 +160,16 @@ export function PlacementQuizStep({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [question, accent, submitChoice, flushPendingAnswer]);
+  }, [question, accent, shortcutsPaused, submitChoice, flushPendingAnswer]);
 
   const progressPercent = Math.min(98, Math.max(4, estimate.confidencePercent));
-
   const isLocked = outcome !== null;
 
-  const phaseBadge =
+  const centerStageLabel =
     question.phase === 'backtracking'
-      ? '回退校验'
-      : question.phase === 'accelerating'
-      ? '加速探测'
+      ? '基础校验'
       : question.isLookAheadProbe
-      ? '前置探针'
+      ? '探针'
       : question.bandLabel;
 
   return (
@@ -168,91 +177,121 @@ export function PlacementQuizStep({
       onClick={() => {
         if (isLocked) flushPendingAnswer();
       }}
-      className="flex h-full flex-col justify-between overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
+      className="flex h-full flex-col overflow-hidden"
     >
-      {/* Top Progress Strip */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2 text-[12px]">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 font-semibold tabular-nums text-[var(--text-primary)]">
-              第 {answeredCount + 1} 题
-            </span>
-            <span
-              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                question.phase === 'backtracking'
-                  ? 'bg-amber-500/14 text-amber-700 dark:text-amber-300'
-                  : question.isLookAheadProbe
-                  ? 'bg-blue-500/12 text-blue-600 dark:text-blue-300'
-                  : glass
-                  ? 'bg-black/[0.06] text-[var(--text-secondary)] dark:bg-white/[0.1]'
-                  : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-              }`}
-            >
-              {phaseBadge}
-            </span>
-          </div>
+      {/* Top 3px Hairline Progress Bar */}
+      <div className="h-[3px] w-full shrink-0 overflow-hidden bg-black/[0.06] dark:bg-white/[0.08]">
+        <motion.div
+          className="h-full bg-[var(--accent)]"
+          initial={false}
+          animate={{ width: `${progressPercent}%` }}
+          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+        />
+      </div>
 
-          {readiness.canFinishEarly ? (
+      {/* Unified Single Minimal Top Navigation */}
+      <div
+        className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-3 pb-1 sm:px-5 sm:pt-3.5"
+        style={isMobile ? { paddingTop: 'max(0.75rem, env(safe-area-inset-top))' } : undefined}
+      >
+        {/* Left: Quiet link to previous report if user is retaking on question 1..3 */}
+        <div className="flex items-center justify-start">
+          {hasSavedResult && answeredCount === 0 && (
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onFinishEarly();
+                onViewSavedResult();
               }}
-              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-emerald-600 px-2.5 text-[11.5px] font-semibold text-white hover:bg-emerald-500 active:scale-95 transition cursor-pointer"
+              className="rounded-full px-2 py-1 text-[12px] font-medium text-[var(--text-muted)] hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.08] transition cursor-pointer"
             >
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              <span>查看结果</span>
+              上次报告
             </button>
-          ) : (
-            <span className="shrink-0 tabular-nums text-[11.5px] text-[var(--text-muted)]">
-              精度 {estimate.confidencePercent}%
-            </span>
           )}
         </div>
 
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/[0.1]">
-          <motion.div
-            className={`h-full rounded-full ${
-              readiness.canFinishEarly ? 'bg-emerald-500' : 'bg-[var(--accent)]'
+        {/* Center: Clean question count + stage */}
+        <div className="flex min-w-0 items-center justify-center gap-2 text-[12.5px]">
+          <span className="font-semibold tabular-nums text-[var(--text-primary)]">
+            {answeredCount + 1} 题
+          </span>
+          <span className="opacity-30">·</span>
+          <span
+            className={`truncate ${
+              question.phase === 'backtracking'
+                ? 'font-medium text-amber-600 dark:text-amber-400'
+                : 'text-[var(--text-muted)]'
             }`}
-            initial={false}
-            animate={{ width: `${progressPercent}%` }}
-            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          />
+          >
+            {centerStageLabel}
+          </span>
         </div>
 
-        <p className="truncate text-[11px] text-[var(--text-muted)]">{readiness.statusHint}</p>
+        {/* Right: Quiet secondary "提前结算" (only after rigorous readiness) + Close */}
+        <div className="flex items-center justify-end gap-1.5">
+          {readiness.canFinishEarly && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRequestFinishEarly();
+              }}
+              className={`inline-flex h-7.5 items-center rounded-full border px-2.5 text-[11.5px] font-medium active:scale-95 transition cursor-pointer ${
+                glass
+                  ? 'border-black/10 bg-black/[0.03] text-[var(--text-secondary)] hover:bg-black/[0.07] hover:text-[var(--text-primary)] dark:border-white/14 dark:bg-white/[0.05] dark:hover:bg-white/[0.1]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              提前结算
+            </button>
+          )}
+          {useWebGLModal ? (
+            <GlassButton
+              size="sm"
+              material="clear"
+              icon={<X />}
+              onClick={onClose}
+              aria-label="关闭"
+              className="w-8 !px-0"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClose();
+              }}
+              aria-label="关闭"
+              className={`flex h-8 w-8 items-center justify-center rounded-full active:scale-90 transition-[background-color,color,transform] cursor-pointer ${
+                glass
+                  ? 'text-[var(--text-secondary)] hover:bg-black/[0.06] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.1]'
+                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Main Question Stage */}
-      <div className="my-auto py-4 sm:py-5">
+      {/* Main Centered Word & 2×2 Options Stage */}
+      <div className="flex flex-1 flex-col justify-center overflow-y-auto px-5 sm:px-8">
         <AnimatePresence mode="wait">
           <motion.div
             key={`${question.index}-${question.word}`}
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
+            exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-5"
+            className="w-full"
           >
-            {/* Word Header */}
-            <div className="flex flex-col items-center text-center">
-              <h2 className="text-[30px] sm:text-[36px] font-bold tracking-tight text-[var(--text-primary)] select-text">
+            {/* Spacious Word Centerpiece */}
+            <div className="py-5 sm:py-8 text-center">
+              <h2 className="text-[34px] sm:text-[44px] font-bold leading-[1.08] tracking-[-0.03em] text-[var(--text-primary)] select-text">
                 {question.word}
               </h2>
 
-              <div className="mt-2 flex items-center justify-center gap-2">
-                {question.phonetic && (
-                  <span className="font-mono text-[13.5px] text-[var(--text-muted)]">
-                    {question.phonetic}
-                  </span>
-                )}
-                {question.pos && (
-                  <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-                    {question.pos}
-                  </span>
-                )}
+              <div className="mt-3 flex justify-center">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -261,19 +300,24 @@ export function PlacementQuizStep({
                   }}
                   title="播放发音 (R)"
                   aria-label="播放发音"
-                  className={`inline-flex h-7 w-7 items-center justify-center rounded-full active:scale-90 transition-[background-color,color,transform] cursor-pointer ${
+                  className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px] text-[var(--text-secondary)] active:scale-95 transition-[background-color,color,transform] cursor-pointer ${
                     glass
-                      ? 'bg-black/[0.06] text-[var(--text-secondary)] hover:bg-[var(--accent)]/15 hover:text-[var(--accent)] dark:bg-white/[0.1]'
-                      : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--accent)]'
+                      ? 'bg-black/[0.045] hover:bg-black/[0.08] dark:bg-white/[0.08] dark:hover:bg-white/[0.13]'
+                      : 'bg-[var(--bg-subtle)]/80 hover:bg-[var(--bg-subtle)]'
                   }`}
                 >
-                  <Volume2 className="h-3.5 w-3.5" />
+                  {question.phonetic && (
+                    <span className="font-mono text-[12.5px]">{question.phonetic}</span>
+                  )}
+                  {question.phonetic && question.pos && <span className="opacity-35">·</span>}
+                  {question.pos && <span className="font-medium">{question.pos}</span>}
+                  <Volume2 className="h-3.5 w-3.5 text-[var(--accent)]" />
                 </button>
               </div>
             </div>
 
-            {/* 4 Multiple Choice Options */}
-            <div className="grid grid-cols-1 gap-2.5">
+            {/* 2×2 Tactile Options Grid */}
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
               {question.options.map((opt, idx) => {
                 const isSelected = selectedId === opt.id;
                 const showCorrect = isLocked && opt.isCorrect;
@@ -282,17 +326,17 @@ export function PlacementQuizStep({
                 let stateClass: string;
                 if (showCorrect) {
                   stateClass =
-                    'border-emerald-500/70 bg-emerald-500/[0.13] text-emerald-700 dark:border-emerald-400/70 dark:bg-emerald-500/[0.18] dark:text-emerald-200';
+                    'border-emerald-500/75 bg-emerald-500/[0.12] text-emerald-700 dark:border-emerald-400/75 dark:bg-emerald-500/[0.18] dark:text-emerald-200';
                 } else if (showWrong) {
                   stateClass =
-                    'border-rose-500/70 bg-rose-500/[0.12] text-rose-700 dark:border-rose-400/70 dark:bg-rose-500/[0.18] dark:text-rose-200';
+                    'border-rose-500/75 bg-rose-500/[0.11] text-rose-700 dark:border-rose-400/75 dark:bg-rose-500/[0.18] dark:text-rose-200';
                 } else if (isLocked) {
                   stateClass = glass
-                    ? 'border-black/6 bg-white/35 text-[var(--text-muted)] opacity-60 dark:border-white/8 dark:bg-white/[0.03]'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/40 text-[var(--text-muted)] opacity-60';
+                    ? 'border-black/6 bg-white/30 text-[var(--text-muted)] opacity-45 dark:border-white/8 dark:bg-white/[0.025]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/35 text-[var(--text-muted)] opacity-45';
                 } else {
                   stateClass = glass
-                    ? 'border-black/8 bg-white/65 text-[var(--text-primary)] hover:border-blue-500/45 hover:bg-white/90 dark:border-white/12 dark:bg-white/[0.06] dark:hover:border-blue-400/45 dark:hover:bg-white/[0.11]'
+                    ? 'border-black/8 bg-white/62 text-[var(--text-primary)] hover:border-blue-500/50 hover:bg-white/92 dark:border-white/12 dark:bg-white/[0.055] dark:hover:border-blue-400/50 dark:hover:bg-white/[0.11]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 text-[var(--text-primary)] hover:border-[var(--accent)]/60 hover:bg-[var(--bg-canvas)]';
                 }
 
@@ -305,37 +349,31 @@ export function PlacementQuizStep({
                       e.stopPropagation();
                       submitChoice(opt);
                     }}
-                    className={`flex min-h-[50px] w-full items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-left active:scale-[0.985] transition-[background-color,border-color,color,opacity,transform] ${
+                    className={`flex min-h-[54px] sm:min-h-[62px] w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left active:scale-[0.975] transition-[background-color,border-color,color,opacity,transform] ${
                       isLocked ? 'cursor-default' : 'cursor-pointer'
                     } ${stateClass}`}
                   >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span
-                        className={`flex h-6.5 w-6.5 shrink-0 items-center justify-center rounded-lg text-[12px] font-semibold ${
-                          showCorrect
-                            ? 'bg-emerald-500 text-white'
-                            : showWrong
-                            ? 'bg-rose-500 text-white'
-                            : glass
-                            ? 'bg-black/[0.06] text-[var(--text-secondary)] dark:bg-white/[0.1]'
-                            : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-                        }`}
-                      >
-                        {showCorrect ? (
-                          <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
-                        ) : showWrong ? (
-                          <X className="h-3.5 w-3.5" strokeWidth={2.8} />
-                        ) : (
-                          OPTION_LETTERS[idx]
-                        )}
-                      </span>
-                      <span className="text-[14.5px] font-medium leading-snug">
-                        {opt.meaning}
-                      </span>
-                    </div>
-
-                    <span className="hidden sm:inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded bg-black/[0.05] px-1 font-mono text-[10.5px] text-[var(--text-muted)] dark:bg-white/[0.08]">
-                      {idx + 1}
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums ${
+                        showCorrect
+                          ? 'bg-emerald-500 text-white'
+                          : showWrong
+                          ? 'bg-rose-500 text-white'
+                          : glass
+                          ? 'bg-black/[0.06] text-[var(--text-secondary)] dark:bg-white/[0.11]'
+                          : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {showCorrect ? (
+                        <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
+                      ) : showWrong ? (
+                        <X className="h-3.5 w-3.5" strokeWidth={2.8} />
+                      ) : (
+                        idx + 1
+                      )}
+                    </span>
+                    <span className="text-[14.5px] font-medium leading-snug">
+                      {opt.meaning}
                     </span>
                   </button>
                 );
@@ -345,8 +383,11 @@ export function PlacementQuizStep({
         </AnimatePresence>
       </div>
 
-      {/* Bottom Explicit "I don't know" Action */}
-      <div className="pt-1 space-y-2">
+      {/* Prominent Yet Balanced "Don't Know / Skip" Action Pill */}
+      <div
+        className="flex shrink-0 flex-col items-center gap-2 px-5 pt-3 pb-5 sm:px-8"
+        style={isMobile ? { paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' } : undefined}
+      >
         <button
           type="button"
           disabled={isLocked}
@@ -354,28 +395,26 @@ export function PlacementQuizStep({
             e.stopPropagation();
             submitChoice('unknown');
           }}
-          className={`flex h-11 w-full items-center justify-center gap-2 rounded-2xl border text-[13.5px] font-medium active:scale-[0.99] transition-[background-color,border-color,color,opacity,transform] ${
+          className={`inline-flex h-10 min-w-[180px] items-center justify-center gap-2 rounded-full border px-5 text-[13px] font-medium active:scale-[0.97] transition-[background-color,border-color,color,opacity,transform] ${
             selectedId === '__unknown__'
-              ? 'border-amber-500/50 bg-amber-500/12 text-amber-700 dark:text-amber-300'
+              ? 'border-amber-500/55 bg-amber-500/14 text-amber-700 dark:text-amber-300'
               : isLocked
-              ? 'border-transparent bg-transparent text-[var(--text-muted)] opacity-50 cursor-default'
+              ? 'border-transparent bg-transparent text-[var(--text-muted)] opacity-40 cursor-default'
               : glass
-              ? 'border-black/8 bg-black/[0.035] text-[var(--text-secondary)] hover:bg-black/[0.065] hover:text-[var(--text-primary)] dark:border-white/10 dark:bg-white/[0.05] dark:hover:bg-white/[0.09] cursor-pointer'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]/65 text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] cursor-pointer'
+              ? 'border-black/12 bg-black/[0.045] text-[var(--text-primary)]/85 hover:border-black/22 hover:bg-black/[0.08] dark:border-white/15 dark:bg-white/[0.07] dark:hover:border-white/25 dark:hover:bg-white/[0.12] cursor-pointer'
+              : 'border-[var(--border-strong)] bg-[var(--bg-subtle)]/80 text-[var(--text-primary)]/85 hover:border-[var(--accent)]/45 hover:bg-[var(--bg-subtle)] cursor-pointer'
           }`}
         >
-          <HelpCircle className="h-4 w-4 shrink-0" />
-          <span>不认识，跳过这题</span>
-          <span className="hidden sm:inline-flex rounded bg-black/[0.06] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--text-muted)] dark:bg-white/[0.1]">
+          <HelpCircle className="h-4 w-4 shrink-0 opacity-75" />
+          <span>不认识，跳过</span>
+          <span className="hidden sm:inline-flex rounded-md bg-black/[0.07] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--text-muted)] dark:bg-white/[0.12]">
             Space
           </span>
         </button>
 
-        <p className="text-center text-[11.5px] text-[var(--text-muted)] min-h-[16px]">
-          {outcome === 'wrong' || outcome === 'unknown'
-            ? '已标出正确释义，轻点任意处可立即进入下一题'
-            : '如实点击「不认识」比盲猜更能测出准确水平'}
-        </p>
+        <div className="min-h-[16px] text-center text-[11px] text-[var(--text-muted)]">
+          {outcome === 'wrong' || outcome === 'unknown' ? '轻点任意处立即下一题' : ''}
+        </div>
       </div>
     </div>
   );

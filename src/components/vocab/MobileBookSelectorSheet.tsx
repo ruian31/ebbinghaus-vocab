@@ -8,14 +8,13 @@ import {
   type RefObject,
 } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, CheckSquare, Loader2, Search, Trash2, X } from 'lucide-react';
+import { Check, CheckSquare, Compass, Loader2, Search, Trash2, X } from 'lucide-react';
 import type { AccentType, DictBookMeta, PlacementResult } from '../../types/vocab';
 import { STARTER_BOOK_ID, parseActiveBookIds } from '../../lib/dictLoader';
 import { SHEET_EXIT_TRANSITION } from '../../lib/motion';
 import { useMobileResizableSheet } from '../../hooks/useMobileResizableSheet';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 import { BookPreviewView } from './BookPreviewView';
-import { PlacementEntryBanner } from '../placement/PlacementEntryBanner';
 
 interface CategoryVisual {
   railLabel: string;
@@ -49,7 +48,7 @@ export interface MobileBookSelectorSheetProps {
   batchProgress?: { done: number; total: number } | null;
   error: string | null;
   placementResult?: PlacementResult | null;
-  onOpenPlacementTest?: (mode: 'intro' | 'result') => void;
+  onOpenPlacementTest?: (mode: 'quiz' | 'result') => void;
   previewBook: DictBookMeta | null;
   listRef: RefObject<HTMLDivElement | null>;
   onQueryChange: (val: string) => void;
@@ -365,6 +364,20 @@ export function MobileBookSelectorSheet({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
+                  {onOpenPlacementTest && !multiSelectMode && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenPlacementTest(placementResult ? 'result' : 'quiz');
+                      }}
+                      className="inline-flex h-7.5 items-center gap-1 rounded-full bg-black/[0.05] px-2.5 text-[12px] font-medium text-[var(--text-primary)] active:scale-95 transition-[background-color,color,transform] dark:bg-white/[0.09] cursor-pointer"
+                    >
+                      <Compass className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                      <span>{placementResult ? '看推荐' : '测水平'}</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={toggleMultiMode}
@@ -401,7 +414,7 @@ export function MobileBookSelectorSheet({
             </div>
 
             {/* Compact Search Bar */}
-            <div className="shrink-0 space-y-2 px-4 pb-2.5">
+            <div className="shrink-0 px-4 pb-2.5">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
                 <input
@@ -425,15 +438,6 @@ export function MobileBookSelectorSheet({
                   </button>
                 )}
               </div>
-
-              {onOpenPlacementTest && !multiSelectMode && !query.trim() && (
-                <PlacementEntryBanner
-                  savedResult={placementResult}
-                  glass={glass}
-                  compact
-                  onOpenTest={onOpenPlacementTest}
-                />
-              )}
             </div>
 
             {error && (

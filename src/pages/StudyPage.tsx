@@ -76,7 +76,7 @@ interface StudyPageProps {
   showBookHint?: boolean;
   onDismissBookHint?: () => void;
   onOpenBookSelector: () => void;
-  onOpenPlacementTest: (mode: 'intro' | 'result') => void;
+  onOpenPlacementTest: (mode: 'quiz' | 'result') => void;
   onTryStarterBook: () => void;
   onOpenDailyReview: () => void;
   onOpenCheckinPoster?: () => void;

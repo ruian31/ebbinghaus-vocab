@@ -8,7 +8,7 @@ import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 interface EmptyBookWelcomeProps {
   bookCount: number;
   placementResult?: PlacementResult | null;
-  onOpenPlacementTest: (mode: 'intro' | 'result') => void;
+  onOpenPlacementTest: (mode: 'quiz' | 'result') => void;
   onOpenBookSelector: () => void;
   onTryStarterBook: () => void;
 }
@@ -24,7 +24,7 @@ export function EmptyBookWelcome({
   const countLabel = bookCount > 0 ? `${bookCount} 本` : '多本';
 
   const primaryLabel = placementResult ? '查看推荐词书' : '测词汇量选书';
-  const primaryMode: 'intro' | 'result' = placementResult ? 'result' : 'intro';
+  const primaryMode: 'quiz' | 'result' = placementResult ? 'result' : 'quiz';
 
   const headerBlock = (
     <>

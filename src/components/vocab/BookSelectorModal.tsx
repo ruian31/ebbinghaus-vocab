@@ -5,6 +5,7 @@ import {
   Check,
   CheckSquare,
   ChevronRight,
+  Compass,
   Download,
   Layers,
   Loader2,
@@ -25,7 +26,6 @@ import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 import { BookPreviewView } from './BookPreviewView';
 import { MobileBookSelectorSheet } from './MobileBookSelectorSheet';
-import { PlacementEntryBanner } from '../placement/PlacementEntryBanner';
 
 interface BookSelectorModalProps {
   catalog: DictBookMeta[];
@@ -36,7 +36,7 @@ interface BookSelectorModalProps {
   batchProgress?: { done: number; total: number } | null;
   error: string | null;
   placementResult?: PlacementResult | null;
-  onOpenPlacementTest?: (mode: 'intro' | 'result') => void;
+  onOpenPlacementTest?: (mode: 'quiz' | 'result') => void;
   onSelect: (book: DictBookMeta) => Promise<void>;
   onSelectBooks?: (books: DictBookMeta[]) => Promise<void>;
   onRemove: (bookId: string) => Promise<void>;
@@ -248,29 +248,38 @@ export function BookSelectorModal({
               previewBook ? 'pointer-events-none select-none' : ''
             }`}
           >
-            <div className="flex shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
               <h3 className="flex items-center gap-2 text-[16.5px] font-semibold">
                 <BookMarked className="h-4.5 w-4.5 text-[var(--accent)]" />
                 选择词书（共 {catalog.length} 本）
               </h3>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="关闭"
-                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] active:scale-90 transition-[background-color,color,transform] cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                {onOpenPlacementTest && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPlacementTest(placementResult ? 'result' : 'quiz')}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-[12.5px] font-medium text-[var(--text-primary)] hover:border-[var(--accent)]/55 hover:text-[var(--accent)] active:scale-95 transition-[background-color,border-color,color,transform] cursor-pointer"
+                  >
+                    <Compass className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                    <span className="tabular-nums">
+                      {placementResult
+                        ? `约 ${placementResult.estimatedVocab.toLocaleString()} 词 · 看推荐`
+                        : '测词汇量选书'}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="关闭"
+                  className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] active:scale-90 transition-[background-color,color,transform] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             <div className="shrink-0 space-y-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 px-5 py-3.5">
-              {onOpenPlacementTest && !multiSelectMode && (
-                <PlacementEntryBanner
-                  savedResult={placementResult}
-                  glass={false}
-                  onOpenTest={onOpenPlacementTest}
-                />
-              )}
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <div className="relative flex-1">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
@@ -587,30 +596,40 @@ export function BookSelectorModal({
                 className="col-start-1 row-start-1 z-10 flex h-full w-full flex-col overflow-hidden"
               >
                 {/* Header */}
-                <div className="flex shrink-0 items-center justify-between border-b border-black/8 dark:border-white/10 px-5 py-4">
+                <div className="flex shrink-0 items-center justify-between gap-3 border-b border-black/8 dark:border-white/10 px-5 py-3.5">
                   <h3 className="flex items-center gap-2 text-[16.5px] font-semibold">
                     <BookMarked className="h-4.5 w-4.5 text-[var(--accent)]" />
                     选择词书（共 {catalog.length} 本）
                   </h3>
-                  <GlassButton
-                    size="sm"
-                    material="clear"
-                    icon={<X />}
-                    onClick={onClose}
-                    aria-label="关闭"
-                    className="w-8 !px-0"
-                  />
+                  <div className="flex items-center gap-2">
+                    {onOpenPlacementTest && (
+                      <GlassButton
+                        size="sm"
+                        material="clear"
+                        icon={<Compass className="text-[var(--accent)]" />}
+                        iconPosition="start"
+                        onClick={() => onOpenPlacementTest(placementResult ? 'result' : 'quiz')}
+                      >
+                        <span className="tabular-nums">
+                          {placementResult
+                            ? `约 ${placementResult.estimatedVocab.toLocaleString()} 词 · 看推荐`
+                            : '测词汇量选书'}
+                        </span>
+                      </GlassButton>
+                    )}
+                    <GlassButton
+                      size="sm"
+                      material="clear"
+                      icon={<X />}
+                      onClick={onClose}
+                      aria-label="关闭"
+                      className="w-8 !px-0"
+                    />
+                  </div>
                 </div>
 
                 {/* Search & Category Tabs */}
                 <div className="shrink-0 space-y-3 border-b border-black/8 dark:border-white/10 px-5 py-3.5">
-                  {onOpenPlacementTest && !multiSelectMode && (
-                    <PlacementEntryBanner
-                      savedResult={placementResult}
-                      glass
-                      onOpenTest={onOpenPlacementTest}
-                    />
-                  )}
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
                     <GlassInput
                       size="md"

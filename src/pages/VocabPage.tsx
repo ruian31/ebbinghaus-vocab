@@ -61,7 +61,7 @@ interface VocabPageProps {
   onConsumeRestorePreset?: () => void;
   snapshotRef?: MutableRefObject<VocabViewSnapshot | null>;
   onOpenBookSelector: () => void;
-  onOpenPlacementTest?: (mode: 'intro' | 'result') => void;
+  onOpenPlacementTest?: (mode: 'quiz' | 'result') => void;
   onStartLapsedPractice: (words: WordItem[]) => void;
 }
 
@@ -734,7 +734,7 @@ export const VocabPage = memo(function VocabPage({
             {onOpenPlacementTest && (
               <button
                 type="button"
-                onClick={() => onOpenPlacementTest('intro')}
+                onClick={() => onOpenPlacementTest('quiz')}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-[13px] font-semibold text-white hover:opacity-92 active:scale-95 transition cursor-pointer"
               >
                 <Compass className="h-3.5 w-3.5" />

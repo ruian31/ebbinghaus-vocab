@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, Compass, Loader2, RefreshCw, X } from 'lucide-react';
-import { GlassButton, GlassCard } from '@/components/liquid-glass';
+import { Loader2, RefreshCw, X } from 'lucide-react';
+import { GlassCard } from '@/components/liquid-glass';
 import type {
   AccentType,
   DictBookMeta,
@@ -11,6 +11,7 @@ import type {
 import { db } from '../../lib/db';
 import { getWordBookIds, parseActiveBookIds } from '../../lib/dictLoader';
 import {
+  PLACEMENT_AUTO_STOP_MIN_QUESTIONS,
   buildPlacementResult,
   estimateAbility,
   evaluatePlacementReadiness,
@@ -35,14 +36,13 @@ import { useIsMobile } from '../../hooks/useIsMobile';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 import { BookPreviewView } from '../vocab/BookPreviewView';
-import { PlacementIntroStep } from './PlacementIntroStep';
 import { PlacementQuizStep } from './PlacementQuizStep';
 import { PlacementResultStep } from './PlacementResultStep';
 
-type PlacementStage = 'intro' | 'quiz' | 'result';
+type PlacementStage = 'quiz' | 'result';
 
 interface PlacementTestModalProps {
-  initialView: 'intro' | 'result';
+  initialView: 'quiz' | 'result';
   savedResult: PlacementResult | null;
   catalog: DictBookMeta[];
   activeBookId: string;
@@ -75,18 +75,21 @@ export function PlacementTestModal({
   const useWebGLModal = glass && !isMobile;
 
   const [stage, setStage] = useState<PlacementStage>(() =>
-    initialView === 'result' && savedResult ? 'result' : 'intro'
+    initialView === 'result' && savedResult ? 'result' : 'quiz'
   );
   const [bank, setBank] = useState<PlacementBankData | null>(null);
   const [bankLoading, setBankLoading] = useState(true);
   const [bankError, setBankError] = useState<string | null>(null);
   const [progressByBook, setProgressByBook] = useState<Record<string, BookProgressHint>>({});
 
-  const [track, setTrack] = useState<PlacementTrackId>(savedResult?.track ?? 'any');
+  const [selectedTrack, setSelectedTrack] = useState<PlacementTrackId>(
+    savedResult?.track ?? 'any'
+  );
   const [answers, setAnswers] = useState<PlacementAnswerRecord[]>([]);
   const [currentQuestion, setCurrentQuestion] = useState<PlacementQuestion | null>(null);
   const [sessionResult, setSessionResult] = useState<PlacementResult | null>(savedResult);
   const [previewBook, setPreviewBook] = useState<DictBookMeta | null>(null);
+  const [showEarlyFinishConfirm, setShowEarlyFinishConfirm] = useState(false);
   const recentWordsRef = useRef<Set<string>>(new Set());
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -101,7 +104,6 @@ export function PlacementTestModal({
     },
   });
 
-  // 同步云端刚拉下来的最新结果（若当前停留在结果页且尚未重新开测）
   useEffect(() => {
     if (savedResult && stage !== 'quiz') {
       setSessionResult((prev) =>
@@ -128,7 +130,22 @@ export function PlacementTestModal({
     fetchBank();
   }, [fetchBank]);
 
-  // 统计已安装词书的本地学习进度（仅用于推荐避让与标签展示，不改动任何词条）
+  // 题库就绪且处于答题阶段时，自动起第一题（零前置选方向负担）
+  useEffect(() => {
+    if (stage !== 'quiz' || !bank || currentQuestion || answers.length > 0) return;
+    recentWordsRef.current = loadRecentPlacementWords();
+    const firstQ = pickNextPlacementQuestion(
+      bank,
+      [],
+      'any',
+      Math.random,
+      recentWordsRef.current
+    );
+    if (firstQ) {
+      setCurrentQuestion(firstQ);
+    }
+  }, [stage, bank, currentQuestion, answers.length]);
+
   useEffect(() => {
     let mounted = true;
     db.words
@@ -155,10 +172,23 @@ export function PlacementTestModal({
     };
   }, []);
 
-  // Android 返回键与多层弹层拦截（先退词表预览 -> 测验中退回选方向 -> 关闭弹层）
+  // Android 返回键分层拦截：提前结算确认 -> 词表预览 -> 关闭弹层
   useBackInterceptor(true, onClose);
-  useBackInterceptor(stage === 'quiz', () => setStage('intro'));
   useBackInterceptor(Boolean(previewBook), () => setPreviewBook(null));
+  useBackInterceptor(showEarlyFinishConfirm, () => setShowEarlyFinishConfirm(false));
+
+  // 确认弹窗开启时按 Escape 安全回到继续精测
+  useEffect(() => {
+    if (!showEarlyFinishConfirm) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setShowEarlyFinishConfirm(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showEarlyFinishConfirm]);
 
   const activeBookSet = useMemo(() => {
     const parsed = parseActiveBookIds(activeBookId);
@@ -167,8 +197,8 @@ export function PlacementTestModal({
   }, [activeBookId, installedSet]);
 
   const currentEstimate = useMemo(
-    () => estimateAbility(answers, track, bank),
-    [answers, track, bank]
+    () => estimateAbility(answers, 'any', bank),
+    [answers, bank]
   );
 
   const availableBands = useMemo(() => {
@@ -191,59 +221,59 @@ export function PlacementTestModal({
     return recommendBooks({
       theta: displayedResult.theta,
       scaleMax: displayedResult.scaleMax ?? 8,
-      track: displayedResult.track,
+      track: selectedTrack,
       catalog,
       bookProfiles: bank?.bookProfiles,
       progressByBook,
     });
-  }, [displayedResult, catalog, bank?.bookProfiles, progressByBook]);
+  }, [displayedResult, selectedTrack, catalog, bank?.bookProfiles, progressByBook]);
 
   const finalizeSession = useCallback(
-    (finalAnswers: PlacementAnswerRecord[], finalTrack: PlacementTrackId) => {
+    (finalAnswers: PlacementAnswerRecord[]) => {
       if (!bank || finalAnswers.length === 0) return;
-      const finalEstimate = estimateAbility(finalAnswers, finalTrack, bank);
+      const finalEstimate = estimateAbility(finalAnswers, 'any', bank);
       const recs = recommendBooks({
         theta: finalEstimate.theta,
         scaleMax: 16,
-        track: finalTrack,
+        track: selectedTrack,
         catalog,
         bookProfiles: bank.bookProfiles,
         progressByBook,
       });
       const built = buildPlacementResult({
         answers: finalAnswers,
-        track: finalTrack,
+        track: selectedTrack,
         recommendations: recs,
         bank,
       });
       recordRecentPlacementWords(finalAnswers.map((a) => a.word));
+      setShowEarlyFinishConfirm(false);
       setSessionResult(built);
       setCurrentQuestion(null);
       setStage('result');
       void onSaveResult(built);
     },
-    [bank, catalog, progressByBook, onSaveResult]
+    [bank, selectedTrack, catalog, progressByBook, onSaveResult]
   );
 
-  const handleStartTrack = useCallback(
-    (selectedTrack: PlacementTrackId) => {
-      if (!bank) return;
-      recentWordsRef.current = loadRecentPlacementWords();
-      const firstQuestion = pickNextPlacementQuestion(
-        bank,
-        [],
-        selectedTrack,
-        Math.random,
-        recentWordsRef.current
-      );
-      if (!firstQuestion) return;
-      setTrack(selectedTrack);
-      setAnswers([]);
-      setCurrentQuestion(firstQuestion);
+  const handleRetake = useCallback(() => {
+    if (!bank) {
       setStage('quiz');
-    },
-    [bank]
-  );
+      return;
+    }
+    recentWordsRef.current = loadRecentPlacementWords();
+    const firstQ = pickNextPlacementQuestion(
+      bank,
+      [],
+      'any',
+      Math.random,
+      recentWordsRef.current
+    );
+    setAnswers([]);
+    setShowEarlyFinishConfirm(false);
+    setCurrentQuestion(firstQ);
+    setStage('quiz');
+  }, [bank]);
 
   const handleAnswer = useCallback(
     (outcome: PlacementAnswerOutcome) => {
@@ -258,14 +288,14 @@ export function PlacementTestModal({
       ];
       setAnswers(nextAnswers);
 
-      const nextEstimate = estimateAbility(nextAnswers, track, bank);
+      const nextEstimate = estimateAbility(nextAnswers, 'any', bank);
       const nextReadiness = evaluatePlacementReadiness(nextAnswers, nextEstimate, availableBands);
 
       if (!nextReadiness.shouldAutoFinish) {
         const nextQ = pickNextPlacementQuestion(
           bank,
           nextAnswers,
-          track,
+          'any',
           Math.random,
           recentWordsRef.current
         );
@@ -275,15 +305,18 @@ export function PlacementTestModal({
         }
       }
 
-      finalizeSession(nextAnswers, track);
+      finalizeSession(nextAnswers);
     },
-    [bank, currentQuestion, answers, track, availableBands, finalizeSession]
+    [bank, currentQuestion, answers, availableBands, finalizeSession]
   );
 
-  const handleFinishEarly = useCallback(() => {
-    if (!currentReadiness.canFinishEarly) return;
-    finalizeSession(answers, track);
-  }, [currentReadiness.canFinishEarly, finalizeSession, answers, track]);
+  const handleConfirmEarlyFinish = useCallback(() => {
+    if (!currentReadiness.canFinishEarly) {
+      setShowEarlyFinishConfirm(false);
+      return;
+    }
+    finalizeSession(answers);
+  }, [currentReadiness.canFinishEarly, finalizeSession, answers]);
 
   const handleChooseRecommended = useCallback(
     async (book: DictBookMeta) => {
@@ -293,16 +326,82 @@ export function PlacementTestModal({
     [onSelectBook, onClose]
   );
 
-  const headerTitle =
-    stage === 'intro'
-      ? '词汇水平测试 · 智能选书'
-      : stage === 'quiz'
-      ? '自适应词汇测验'
-      : '词汇水平评估报告';
+  const halfErrorSpan = Math.max(
+    150,
+    Math.round((currentEstimate.vocabHigh - currentEstimate.vocabLow) / 2 / 50) * 50
+  );
+  const approxMoreQuestions = Math.max(8, PLACEMENT_AUTO_STOP_MIN_QUESTIONS - answers.length);
+
+  const headerTitle = stage === 'quiz' ? '自适应词汇测验' : '词汇阶梯诊断报告';
+
+  const earlyConfirmOverlay = (
+    <AnimatePresence>
+      {showEarlyFinishConfirm && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          onClick={() => setShowEarlyFinishConfirm(false)}
+          className="col-start-1 row-start-1 z-30 flex items-center justify-center bg-black/35 p-5 backdrop-blur-[3px]"
+        >
+          <motion.div
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="提前查看初步结果确认"
+            initial={{ opacity: 0, scale: 0.94, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 6 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-[330px] rounded-2xl border p-5 shadow-2xl ${
+              glass
+                ? 'border-black/10 bg-[#fbfcfe]/95 dark:border-white/14 dark:bg-[#181d28]/95'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+            }`}
+          >
+            <h4 className="text-[15.5px] font-semibold text-[var(--text-primary)]">
+              现在查看初步结果？
+            </h4>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-secondary)]">
+              当前估算误差约{' '}
+              <strong className="font-semibold tabular-nums text-[var(--text-primary)]">
+                ±{halfErrorSpan.toLocaleString()} 词
+              </strong>
+              ；再继续答约{' '}
+              <span className="tabular-nums font-medium text-[var(--text-primary)]">
+                {approxMoreQuestions}
+              </span>{' '}
+              题可进一步收窄误差，推荐结果会更精准。
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={handleConfirmEarlyFinish}
+                className={`rounded-xl border px-3.5 py-2 text-[12.5px] font-medium active:scale-95 transition cursor-pointer ${
+                  glass
+                    ? 'border-black/10 bg-black/[0.03] text-[var(--text-secondary)] hover:text-[var(--text-primary)] dark:border-white/14 dark:bg-white/[0.06]'
+                    : 'border-[var(--border-strong)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
+                }`}
+              >
+                直接看结果
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowEarlyFinishConfirm(false)}
+                className="rounded-xl bg-[var(--accent)] px-4 py-2 text-[12.5px] font-semibold text-white hover:opacity-92 active:scale-95 transition cursor-pointer"
+              >
+                继续精测
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
 
   const bodyContent = (
     <>
-      {/* Main Content Layer */}
       {(!previewBook || !useWebGLModal) && (
         <motion.div
           animate={
@@ -320,104 +419,80 @@ export function PlacementTestModal({
             previewBook ? 'pointer-events-none select-none' : ''
           }`}
         >
-          {/* Header */}
-          <div
-            className={`flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3.5 sm:px-5 sm:py-4 ${
-              glass
-                ? 'border-black/8 dark:border-white/10'
-                : 'border-[var(--border-subtle)]'
-            }`}
-            style={isMobile ? { paddingTop: 'max(0.85rem, env(safe-area-inset-top))' } : undefined}
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              {stage === 'quiz' && (
-                <button
-                  type="button"
-                  onClick={() => setStage('intro')}
-                  aria-label="返回重选方向"
-                  title="返回重选方向"
-                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full active:scale-90 transition-[background-color,transform] cursor-pointer ${
-                    glass
-                      ? 'bg-black/[0.06] text-[var(--text-secondary)] hover:text-[var(--text-primary)] dark:bg-white/[0.1]'
-                      : 'border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                </button>
-              )}
-              <h3 className="flex min-w-0 items-center gap-2 truncate text-[16px] font-semibold text-[var(--text-primary)]">
-                <Compass className="h-4.5 w-4.5 shrink-0 text-[var(--accent)]" />
-                <span className="truncate">{headerTitle}</span>
-              </h3>
-            </div>
-
-            {useWebGLModal ? (
-              <GlassButton
-                size="sm"
-                material="clear"
-                icon={<X />}
-                onClick={onClose}
-                aria-label="关闭"
-                className="w-8 !px-0"
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="关闭"
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full active:scale-90 transition-[background-color,color,transform] cursor-pointer ${
-                  glass
-                    ? 'bg-black/[0.06] text-[var(--text-secondary)] dark:bg-white/[0.1]'
-                    : 'text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-
-          {/* Stage Area */}
           <div className="min-h-0 flex-1 overflow-hidden">
             {bankLoading && stage !== 'result' ? (
-              <div className="flex h-full flex-col items-center justify-center gap-2.5 text-[13.5px] text-[var(--text-muted)]">
-                <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
-                <span>正在准备分级测验题库...</span>
+              <div className="flex h-full flex-col">
+                <div
+                  className="flex shrink-0 items-center justify-end px-4 pt-3.5"
+                  style={isMobile ? { paddingTop: 'max(0.85rem, env(safe-area-inset-top))' } : undefined}
+                >
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="关闭"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="flex flex-1 flex-col items-center justify-center gap-2.5 text-[13.5px] text-[var(--text-muted)]">
+                  <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
+                  <span>正在准备分级测验题库...</span>
+                </div>
               </div>
             ) : bankError && stage !== 'result' ? (
-              <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-                <p className="text-[13.5px] text-rose-600 dark:text-rose-400">{bankError}</p>
-                <button
-                  type="button"
-                  onClick={fetchBank}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-[13px] font-medium text-white active:scale-95 transition-transform cursor-pointer"
+              <div className="flex h-full flex-col">
+                <div
+                  className="flex shrink-0 items-center justify-end px-4 pt-3.5"
+                  style={isMobile ? { paddingTop: 'max(0.85rem, env(safe-area-inset-top))' } : undefined}
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span>重试加载</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="关闭"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+                  <p className="text-[13.5px] text-rose-600 dark:text-rose-400">{bankError}</p>
+                  <button
+                    type="button"
+                    onClick={fetchBank}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-[13px] font-medium text-white active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>重试加载</span>
+                  </button>
+                </div>
               </div>
-            ) : stage === 'intro' ? (
-              <PlacementIntroStep
-                glass={glass}
-                savedResult={displayedResult}
-                onSelectTrack={handleStartTrack}
-                onViewSavedResult={() => setStage('result')}
-              />
             ) : stage === 'quiz' && currentQuestion ? (
               <PlacementQuizStep
                 glass={glass}
+                isMobile={isMobile}
+                useWebGLModal={useWebGLModal}
                 question={currentQuestion}
                 answeredCount={answers.length}
                 estimate={currentEstimate}
                 readiness={currentReadiness}
                 accent={accent}
                 autoSpeak={autoSpeak}
+                hasSavedResult={Boolean(displayedResult)}
+                shortcutsPaused={showEarlyFinishConfirm}
                 onAnswer={handleAnswer}
-                onFinishEarly={handleFinishEarly}
+                onRequestFinishEarly={() => setShowEarlyFinishConfirm(true)}
+                onViewSavedResult={() => setStage('result')}
+                onClose={onClose}
               />
             ) : displayedResult ? (
               <PlacementResultStep
                 glass={glass}
+                isMobile={isMobile}
+                useWebGLModal={useWebGLModal}
                 result={displayedResult}
+                selectedTrack={selectedTrack}
+                onSelectTrack={setSelectedTrack}
                 recommendations={liveRecommendations}
                 activeBookSet={activeBookSet}
                 installedSet={installedSet}
@@ -425,15 +500,17 @@ export function PlacementTestModal({
                 progressByBook={progressByBook}
                 onChooseBook={handleChooseRecommended}
                 onPreviewBook={setPreviewBook}
-                onRetake={() => setStage('intro')}
+                onRetake={handleRetake}
                 onBrowseAll={onBrowseAllBooks}
+                onClose={onClose}
               />
             ) : null}
           </div>
         </motion.div>
       )}
 
-      {/* Embedded Book Preview Overlay (Reuses BookPreviewView seamlessly) */}
+      {earlyConfirmOverlay}
+
       <AnimatePresence>
         {previewBook && (
           <BookPreviewView
@@ -452,7 +529,6 @@ export function PlacementTestModal({
     </>
   );
 
-  // 移动端：专注全屏卡片容器（底部与顶部安全区适配，杜绝答题误滑退出）
   if (isMobile) {
     return (
       <div
@@ -481,7 +557,6 @@ export function PlacementTestModal({
     );
   }
 
-  // 桌面端轻量模式
   if (!glass) {
     return (
       <div className="fixed inset-0 z-[65] flex items-center justify-center p-3 md:p-5">
@@ -500,7 +575,6 @@ export function PlacementTestModal({
     );
   }
 
-  // 桌面端液态玻璃模式
   return (
     <div className="fixed inset-0 z-[65] flex items-center justify-center p-3 md:p-5">
       <ModalBackdrop onClick={onClose} />

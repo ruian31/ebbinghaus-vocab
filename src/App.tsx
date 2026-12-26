@@ -225,15 +225,15 @@ export function App() {
   const [showBookModal, setShowBookModal] = useState(false);
   const [placementModalState, setPlacementModalState] = useState<{
     open: boolean;
-    initialView: 'intro' | 'result';
-  }>({ open: false, initialView: 'intro' });
+    initialView: 'quiz' | 'result';
+  }>({ open: false, initialView: 'quiz' });
   const handleOpenBookSelector = useCallback(() => {
     setShowBookModal(true);
   }, []);
   const handleCloseBookSelector = useCallback(() => {
     setShowBookModal(false);
   }, []);
-  const handleOpenPlacementTest = useCallback((mode: 'intro' | 'result' = 'intro') => {
+  const handleOpenPlacementTest = useCallback((mode: 'quiz' | 'result' = 'quiz') => {
     setShowBookModal(false);
     setPlacementModalState({ open: true, initialView: mode });
   }, []);
