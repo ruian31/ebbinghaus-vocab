@@ -27,6 +27,7 @@ export function AppInstallAboutCard() {
     apkDownload,
     prompting,
     isNative,
+    isDesktopApp,
     isInstalled,
     canOneClickInstall,
     triggerPrompt,
@@ -76,69 +77,90 @@ export function AppInstallAboutCard() {
             <span className="text-trim">客户端与关于</span>
           </h3>
           <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--text-muted)]">
-            {isNative ? `Android v${APP_VERSION}` : `v${APP_VERSION}`}
+            {isNative
+              ? `Android v${APP_VERSION}`
+              : isDesktopApp
+              ? `Desktop v${APP_VERSION}`
+              : `v${APP_VERSION}`}
           </span>
         </div>
 
-        {/* Web 端专属：PWA 安装 + Android APK 下载 */}
+        {/* Web / Desktop 端：Web 端显示 PWA 安装，Desktop 端显示托盘说明；两者均保留 Android APK 下载 */}
         {!isNative && (
           <div className="space-y-3.5">
-            {/* Row 1: Install PWA */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
-                  安装到桌面 / 主屏幕
-                </h4>
-                <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                  {pwaDescription}
-                </p>
-              </div>
-
-              {isInstalled ? (
+            {/* Row 1: Install PWA or Desktop Tray Info */}
+            {isDesktopApp ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
+                    桌面客户端（系统托盘）
+                  </h4>
+                  <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                    关闭窗口自动驻留托盘，可按 Alt+Shift+E 随时唤起或在托盘菜单切换开机自启
+                  </p>
+                </div>
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-3 py-1 text-[12px] font-medium text-emerald-600 dark:text-emerald-400">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                  <span>已安装</span>
+                  <span>运行中</span>
                 </span>
-              ) : glass ? (
-                <GlassButton
-                  size="sm"
-                  material="clear"
-                  icon={<Download />}
-                  iconPosition="start"
-                  disabled={prompting}
-                  onClick={() => {
-                    if (canOneClickInstall) {
-                      void handleOneClickInstall();
-                    } else {
-                      setGuideOpen(true);
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
+                    安装到桌面 / 主屏幕
+                  </h4>
+                  <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                    {pwaDescription}
+                  </p>
+                </div>
+
+                {isInstalled ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-3 py-1 text-[12px] font-medium text-emerald-600 dark:text-emerald-400">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    <span>已安装</span>
+                  </span>
+                ) : glass ? (
+                  <GlassButton
+                    size="sm"
+                    material="clear"
+                    icon={<Download />}
+                    iconPosition="start"
+                    disabled={prompting}
+                    onClick={() => {
+                      if (canOneClickInstall) {
+                        void handleOneClickInstall();
+                      } else {
+                        setGuideOpen(true);
+                      }
+                    }}
+                  >
+                    {pwaActionLabel}
+                  </GlassButton>
+                ) : (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    disabled={prompting}
+                    onClick={() => {
+                      if (canOneClickInstall) {
+                        void handleOneClickInstall();
+                      } else {
+                        setGuideOpen(true);
+                      }
+                    }}
+                    className={
+                      canOneClickInstall
+                        ? 'inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-[12.5px] font-medium text-white hover:opacity-92 disabled:opacity-60 cursor-pointer'
+                        : 'inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer'
                     }
-                  }}
-                >
-                  {pwaActionLabel}
-                </GlassButton>
-              ) : (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.96 }}
-                  disabled={prompting}
-                  onClick={() => {
-                    if (canOneClickInstall) {
-                      void handleOneClickInstall();
-                    } else {
-                      setGuideOpen(true);
-                    }
-                  }}
-                  className={
-                    canOneClickInstall
-                      ? 'inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-[12.5px] font-medium text-white hover:opacity-92 disabled:opacity-60 cursor-pointer'
-                      : 'inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer'
-                  }
-                >
-                  <Download className="h-3.5 w-3.5 shrink-0" />
-                  <span className="text-trim">{pwaActionLabel}</span>
-                </motion.button>
-              )}
-            </div>
+                  >
+                    <Download className="h-3.5 w-3.5 shrink-0" />
+                    <span className="text-trim">{pwaActionLabel}</span>
+                  </motion.button>
+                )}
+              </div>
+            )}
 
             {/* Row 2: Android APK Download */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3.5">
@@ -226,7 +248,7 @@ export function AppInstallAboutCard() {
         </div>
       </section>
 
-      {!isNative && (
+      {!isNative && !isDesktopApp && (
         <InstallAppGuideModal
           open={guideOpen}
           onClose={() => setGuideOpen(false)}

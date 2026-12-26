@@ -1,3 +1,6 @@
+/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+
 /dicts/*
   Access-Control-Allow-Origin: *
   Access-Control-Allow-Methods: GET, HEAD, OPTIONS

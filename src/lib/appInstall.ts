@@ -1,4 +1,4 @@
-import { isNativeApp } from './native';
+import { isElectronApp, isNativeApp } from './native';
 
 export const GITHUB_REPO_URL = 'https://github.com/ruian31/ebbinghaus-vocab';
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases/latest`;
@@ -15,6 +15,7 @@ export interface BeforeInstallPromptEvent extends Event {
 
 export interface InstallEnvironment {
   isNative: boolean;
+  isDesktopApp: boolean;
   isStandalone: boolean;
   isIos: boolean;
   isIosSafari: boolean;
@@ -100,11 +101,13 @@ export function detectInstallEnvironment(input: {
   maxTouchPoints?: number;
   isStandalone?: boolean;
   isNative?: boolean;
+  isDesktopApp?: boolean;
 }): InstallEnvironment {
   const ua = input.userAgent || '';
   const platform = input.platform || '';
   const maxTouchPoints = input.maxTouchPoints ?? 0;
   const isNative = Boolean(input.isNative);
+  const isDesktopApp = Boolean(input.isDesktopApp) || /\bElectron\//i.test(ua);
   const isStandalone = Boolean(input.isStandalone);
 
   const isIos =
@@ -119,6 +122,7 @@ export function detectInstallEnvironment(input: {
 
   return {
     isNative,
+    isDesktopApp,
     isStandalone,
     isIos,
     isIosSafari,
@@ -137,7 +141,7 @@ export function getPwaInstallStrategy(params: {
   justInstalled?: boolean;
 }): PwaInstallStrategy {
   const { env, hasDeferredPrompt, justInstalled = false } = params;
-  if (env.isNative) {
+  if (env.isNative || env.isDesktopApp) {
     return 'native';
   }
   if (env.isStandalone || justInstalled) {
@@ -170,7 +174,10 @@ function readRuntimeStandalone(): boolean {
 
 export function getRuntimeInstallEnvironment(): InstallEnvironment {
   if (typeof window === 'undefined') {
-    return detectInstallEnvironment({ isNative: isNativeApp() });
+    return detectInstallEnvironment({
+      isNative: isNativeApp(),
+      isDesktopApp: isElectronApp(),
+    });
   }
   return detectInstallEnvironment({
     userAgent: window.navigator.userAgent,
@@ -178,6 +185,7 @@ export function getRuntimeInstallEnvironment(): InstallEnvironment {
     maxTouchPoints: window.navigator.maxTouchPoints,
     isStandalone: readRuntimeStandalone(),
     isNative: isNativeApp(),
+    isDesktopApp: isElectronApp(),
   });
 }
 
@@ -216,7 +224,7 @@ function emitSnapshot(next: Partial<PwaInstallSnapshot>): void {
  * 尽早注册 PWA 安装事件监听（在 src/main.tsx 启动阶段调用，防止错过 beforeinstallprompt）
  */
 export function initPwaInstallCapture(): void {
-  if (captureInitialized || typeof window === 'undefined' || isNativeApp()) {
+  if (captureInitialized || typeof window === 'undefined' || isNativeApp() || isElectronApp()) {
     return;
   }
   captureInitialized = true;

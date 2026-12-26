@@ -136,14 +136,19 @@ export function SettingsPage({
     a.download = `ebbinghaus-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    flashNotice('已导出完整本地 JSON 备份');
+    flashNotice('已导出备份文件');
   };
 
   const handleImportJson = async (file: File) => {
     try {
-      const parsed = JSON.parse(await file.text()) as SyncPayload;
-      if (!Array.isArray(parsed.words)) {
-        throw new Error('备份文件格式无效');
+      let parsed: SyncPayload;
+      try {
+        parsed = JSON.parse(await file.text()) as SyncPayload;
+      } catch {
+        throw new Error('无法识别该文件，请选择之前导出的备份文件');
+      }
+      if (!parsed || !Array.isArray(parsed.words)) {
+        throw new Error('无法识别该文件，请选择之前导出的备份文件');
       }
       const [localWords, localLogs] = await Promise.all([
         db.words.toArray(),
@@ -155,9 +160,9 @@ export function SettingsPage({
       );
       await replaceAllData(merged.words, merged.reviewLogs);
       onRefreshQueue();
-      flashNotice(`已按时间戳合并导入 ${merged.words.length} 个单词`);
+      flashNotice(`已恢复备份，当前共 ${merged.words.length} 个单词`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '导入失败');
+      toast.error(err instanceof Error ? err.message : '恢复失败，请稍后重试');
     }
   };
 
@@ -311,9 +316,14 @@ export function SettingsPage({
 
               {/* Backup / Restore Row */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
-                  本地备份
-                </h4>
+                <div>
+                  <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
+                    备份与恢复
+                  </h4>
+                  <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                    将词库与学习进度保存为文件，或从备份文件恢复
+                  </p>
+                </div>
                 {glass ? (
                   <div className="flex items-center gap-2.5">
                     <GlassButton
@@ -323,7 +333,7 @@ export function SettingsPage({
                       iconPosition="start"
                       onClick={() => void handleExportJson()}
                     >
-                      导出 JSON
+                      导出备份
                     </GlassButton>
                     <GlassButton
                       size="sm"
@@ -332,7 +342,7 @@ export function SettingsPage({
                       iconPosition="start"
                       onClick={() => fileInputRef.current?.click()}
                     >
-                      恢复 JSON
+                      恢复备份
                     </GlassButton>
                   </div>
                 ) : (
@@ -344,7 +354,7 @@ export function SettingsPage({
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       <Download className="h-3.5 w-3.5 shrink-0" />
-                      <span className="text-trim">导出 JSON</span>
+                      <span className="text-trim">导出备份</span>
                     </motion.button>
                     <motion.button
                       type="button"
@@ -353,7 +363,7 @@ export function SettingsPage({
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
                       <Upload className="h-3.5 w-3.5 shrink-0" />
-                      <span className="text-trim">恢复 JSON</span>
+                      <span className="text-trim">恢复备份</span>
                     </motion.button>
                   </div>
                 )}

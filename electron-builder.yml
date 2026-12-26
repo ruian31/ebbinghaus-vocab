@@ -1,0 +1,40 @@
+appId: app.ebbinghaus.vocab
+productName: Ebbinghaus Vocab
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+afterPack: ./scripts/electron-after-pack.mjs
+
+directories:
+  output: release
+
+files:
+  - dist/**/*
+  - electron/**/*
+  - "!electron/__tests__/**"
+  - worker/ai-proxy.mjs
+  - worker/tts-proxy.mjs
+  - package.json
+  - "!node_modules/**"
+
+linux:
+  target:
+    - deb
+  icon: public/pwa-512x512.png
+  category: Education
+  executableName: ebbinghaus-vocab
+  syncDesktopName: true
+  maintainer: ruian31 <noreply@github.com>
+  desktop:
+    entry:
+      Name: 艾宾浩斯背单词
+      Name[en]: Ebbinghaus Vocab
+      GenericName: 背单词应用
+      Comment: 基于艾宾浩斯遗忘曲线与会话内巩固的跨端背单词应用
+      StartupWMClass: ebbinghaus-vocab
+      Categories: Education;Utility;
+
+deb:
+  artifactName: ${name}_${version}_${arch}.deb
+  recommends:
+    - libayatana-appindicator3-1 | libappindicator3-1

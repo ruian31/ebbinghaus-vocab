@@ -23,8 +23,8 @@
 ## Web PWA 与原生端隔离（红线）
 
 - `vite.config.ts` 刻意设置 `VitePWA({ injectRegister: false })`，把注册逻辑交由 `src/main.tsx` 按运行时平台分支处理：
-  - **Web 生产环境**：`window.load` 后注册 `/sw.js`，Workbox 预缓存应用壳层，对 `/dicts/` 走 `CacheFirst`。
-  - **Capacitor 原生 App（`Capacitor.isNativePlatform()`）**：**禁止注册 SW**，并主动注销历史残留 SW 及清理 `workbox-*` / `precache` 缓存，防止覆盖安装新版 APK 后 WebView 命中旧静态包。
+- **Web 生产环境**：`window.load` 后注册 `/sw.js`，Workbox 预缓存应用壳层（开启 `skipWaiting` / `clientsClaim`），对 `/dicts/` 走 `CacheFirst`。
+- **Capacitor 原生 App（`Capacitor.isNativePlatform()`）与 Electron 桌面端（`isElectronApp()`）**：**禁止注册 SW**，并主动注销历史残留 SW 及清理 `workbox-*` / `precache` 缓存，防止覆盖安装新版客户端后命中旧静态包。
 - 修改 `vite.config.ts` 或 `src/main.tsx` 时，**不得恢复 `injectRegister: 'auto'`**。
 
 ---
@@ -63,6 +63,18 @@
   ```
 - **Release 正式签名配置**：`android/app/build.gradle` 支持从环境变量（`ANDROID_KEYSTORE_FILE`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）或 `android/keystore.properties`（字段 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`，均已加入 `.gitignore`）读取签名信息；仅在四项齐全且证书文件存在时启用正式签名。
 - **Web 端安装 PWA 与下载 APK 入口**：`src/lib/appInstall.ts` 与 `src/hooks/usePwaInstall.ts` 在启动阶段捕获 `beforeinstallprompt` / `appinstalled`，并在 `AppShell`（仅 Web 未安装态）与 `SettingsPage`（「客户端与关于」卡片）提供 PWA 安装指引与 Android APK 下载入口；可通过 `VITE_ANDROID_APK_URL` 指定自定义 APK 直链（如 Cloudflare R2），留空默认跳转 GitHub Releases 最新版。
+
+---
+
+## Electron Linux 桌面端（`electron/` & `electron-builder.yml`）
+
+- 关键文件：`electron/main.mjs`（主进程、单实例锁、系统托盘、`Alt+Shift+E` 全局唤起、Linux XDG 开机自启）、`electron/preload.cjs`（安全 `contextBridge` 暴露 `window.ebbinghausDesktop`）、`electron/protocolHandler.mjs`（注册持久化安全源 `app://ebbinghaus.local` 并直接复用 `worker/ai-proxy.mjs` 与 `worker/tts-proxy.mjs`）、`electron/windowState.mjs`（多屏安全窗口记忆）、`scripts/electron-after-pack.mjs`（裁剪冗余 Chromium 语言包）。
+- 常用命令：
+  ```bash
+  npm run desktop:dev   # 热重载调试桌面窗口
+  npm run desktop:deb   # 生产构建并产出 release/ebbinghaus-vocab_<ver>_amd64.deb
+  ```
+- 若直连 GitHub 下载 Electron 二进制受限，可附加 `ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/" ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-builder-binaries/"`。
 
 ---
 

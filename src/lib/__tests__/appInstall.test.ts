@@ -138,6 +138,13 @@ describe('appInstall helpers', () => {
         isNative: true,
       });
       expect(getPwaInstallStrategy({ env: nativeEnv, hasDeferredPrompt: true })).toBe('native');
+
+      const electronEnv = detectInstallEnvironment({
+        userAgent:
+          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ebbinghaus-vocab/1.0.0 Chrome/134.0.0.0 Electron/35.0.0 Safari/537.36',
+      });
+      expect(electronEnv.isDesktopApp).toBe(true);
+      expect(getPwaInstallStrategy({ env: electronEnv, hasDeferredPrompt: true })).toBe('native');
     });
   });
 });

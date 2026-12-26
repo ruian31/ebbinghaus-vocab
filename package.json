@@ -2,6 +2,11 @@
   "name": "ebbinghaus-vocab",
   "private": true,
   "version": "1.0.0",
+  "description": "基于艾宾浩斯遗忘曲线与会话内巩固的跨端背单词应用",
+  "author": "ruian31 <noreply@github.com>",
+  "homepage": "https://github.com/ruian31/ebbinghaus-vocab",
+  "main": "electron/main.mjs",
+  "desktopName": "ebbinghaus-vocab.desktop",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,7 +24,10 @@
     "android:dev:lan": "node scripts/android-dev.mjs --lan",
     "android:apk": "node scripts/android-build.mjs",
     "android:release": "node scripts/android-build.mjs --release",
-    "android:install": "node scripts/android-build.mjs --install"
+    "android:install": "node scripts/android-build.mjs --install",
+    "desktop:dev": "node scripts/electron-dev.mjs",
+    "desktop:deb": "node scripts/electron-build.mjs",
+    "desktop:build": "npm run desktop:deb"
   },
   "dependencies": {
     "@capacitor-community/text-to-speech": "^9.0.0",
@@ -47,6 +55,8 @@
     "@types/react-dom": "^19.1.5",
     "@vitejs/plugin-react": "^4.5.0",
     "cf": "^1.1.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "tailwindcss": "^4.1.7",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",

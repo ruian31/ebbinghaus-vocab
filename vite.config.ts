@@ -172,6 +172,9 @@ export default defineConfig(({ mode }) => {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
           globIgnores: ['og-cover.png'],
           navigateFallbackDenylist: [/^\/api\//],
+          // 配合手动注册策略（injectRegister: false），确保新版本 SW 立即接管而非永久停留在 waiting
+          skipWaiting: true,
+          clientsClaim: true,
           runtimeCaching: [
             {
               urlPattern: ({ url }) => url.pathname.startsWith('/dicts/'),

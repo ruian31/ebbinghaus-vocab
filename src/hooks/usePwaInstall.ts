@@ -54,9 +54,10 @@ export function usePwaInstall() {
     apkDownload,
     prompting,
     isNative: env.isNative,
+    isDesktopApp: env.isDesktopApp,
     isInstalled: strategy === 'installed',
     canOneClickInstall: strategy === 'prompt',
-    showWebInstallEntry: !env.isNative && strategy !== 'installed',
+    showWebInstallEntry: !env.isNative && !env.isDesktopApp && strategy !== 'installed',
     triggerPrompt,
   };
 }

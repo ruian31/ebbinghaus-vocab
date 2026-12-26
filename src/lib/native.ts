@@ -19,6 +19,12 @@ export function isNativeApp(): boolean {
   return Capacitor.isNativePlatform();
 }
 
+export function isElectronApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.ebbinghausDesktop?.isElectron) return true;
+  return /\bElectron\//i.test(window.navigator?.userAgent || '');
+}
+
 export function getNativePlatform(): NativePlatform {
   const platform = Capacitor.getPlatform();
   if (platform === 'android' || platform === 'ios') {

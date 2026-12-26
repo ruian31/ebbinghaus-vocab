@@ -15,3 +15,4 @@ android/.live-reload-state.json
 android/keystore.properties
 *.keystore
 *.jks
+release/

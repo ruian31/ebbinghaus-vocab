@@ -1,6 +1,6 @@
 # AGENTS.md — ebbinghaus-vocab
 
-跨端艾宾浩斯背单词应用（Web PWA + Capacitor Android + Cloudflare Workers）。
+跨端艾宾浩斯背单词应用（Web PWA + Electron 桌面端 + Capacitor Android + Cloudflare Workers）。
 技术栈：React 19、TypeScript 5.8（strict）、Vite 6、Tailwind CSS v4、Dexie v4 (IndexedDB)、Supabase、Motion、Vitest。
 
 > **渐进式披露原则**：本文件仅保留全局必读信息。进入具体模块修改前，**先按下方索引读取对应的 `docs/agent/*.md`**，不要一次性通读无关文档。
@@ -27,6 +27,10 @@ npm run android:dev:lan  # 局域网 Wi-Fi 无线热重载
 npm run android:sync     # npm run build && npx cap sync android
 npm run android:apk      # 构建 Debug APK（支持 --release / --skip-sync）
 npm run android:install  # 构建并通过 adb 安装启动离线包到真机
+
+# Electron Linux 桌面端开发与打包
+npm run desktop:dev      # 启动 Vite + Electron 热重载调试窗口
+npm run desktop:deb      # 构建前端并打包 Ubuntu/Debian .deb 安装包（输出到 release/）
 ```
 
 ---
@@ -45,7 +49,8 @@ src/
     ├── study/ vocab/ stats/ settings/ layout/ ui/   # 按业务域分组的组件
     └── liquid-glass/        # 独立引入的 WebGL2 液态玻璃 UI 引擎（视作 vendored 目录）
 public/dicts/                # 静态词书 JSON + index.json（保持平铺，供 PWA 与热更消费）
-scripts/                     # 词库同步/增强/打标脚本 + Android 自动构建脚本
+scripts/                     # 词库同步/增强/打标脚本 + Android / Electron 构建脚本
+electron/                    # Electron 桌面端主进程、托盘、预加载与本地 app:// 协议服务
 android/                     # Capacitor Android 工程
 ```
 
