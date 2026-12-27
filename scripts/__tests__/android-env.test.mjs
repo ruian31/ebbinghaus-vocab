@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   createAndroidEnv,
@@ -167,8 +168,12 @@ describe('android-env helpers', () => {
   });
 
   it('resolves release signing status from env vars or keystore.properties', () => {
+    const androidDir = path.resolve('repo', 'android');
+    const propsPath = path.join(androidDir, 'keystore.properties');
+    const keystorePath = path.resolve(androidDir, 'release.keystore');
+
     const unconfigured = resolveReleaseSigningConfig({
-      androidDir: '/repo/android',
+      androidDir,
       env: {},
       existsSync: () => false,
     });
@@ -176,22 +181,21 @@ describe('android-env helpers', () => {
     expect(unconfigured.partiallyConfigured).toBe(false);
 
     const fromProps = resolveReleaseSigningConfig({
-      androidDir: '/repo/android',
+      androidDir,
       env: {},
-      existsSync: (p) =>
-        p === '/repo/android/keystore.properties' || p === '/repo/android/release.keystore',
+      existsSync: (p) => p === propsPath || p === keystorePath,
       readFileSync: () =>
         'storeFile=release.keystore\nstorePassword=pw1\nkeyAlias=release\nkeyPassword=pw2\n',
     });
     expect(fromProps.configured).toBe(true);
     expect(fromProps.partiallyConfigured).toBe(false);
     expect(fromProps.source).toBe('android/keystore.properties');
-    expect(fromProps.keystorePath).toBe('/repo/android/release.keystore');
+    expect(fromProps.keystorePath).toBe(keystorePath);
 
     const missingKeystoreFile = resolveReleaseSigningConfig({
-      androidDir: '/repo/android',
+      androidDir,
       env: {
-        ANDROID_KEYSTORE_FILE: '/secure/app.jks',
+        ANDROID_KEYSTORE_FILE: path.resolve('secure', 'app.jks'),
         ANDROID_KEYSTORE_PASSWORD: 'pw1',
         ANDROID_KEY_ALIAS: 'app',
         ANDROID_KEY_PASSWORD: 'pw2',
