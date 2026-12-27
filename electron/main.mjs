@@ -18,6 +18,7 @@ import {
 import { handleAiProxyRequest } from '../worker/ai-proxy.mjs';
 import { handleTtsProxyRequest } from '../worker/tts-proxy.mjs';
 import {
+  APP_HOST,
   APP_ORIGIN,
   APP_SCHEME,
   createAppProtocolHandler,
@@ -121,6 +122,13 @@ function applyLaunchAtLogin(enabled) {
     return;
   }
   try {
+    if (process.platform === 'win32') {
+      app.setLoginItemSettings({
+        openAtLogin: Boolean(enabled),
+        args: ['--hidden'],
+      });
+      return;
+    }
     app.setLoginItemSettings({ openAtLogin: Boolean(enabled) });
   } catch {
     // ignore unsupported environments
@@ -230,9 +238,10 @@ function rebuildTrayMenu() {
 function setupTray() {
   const iconPath = resolveAssetIcon('pwa-192x192.png') || resolveAssetIcon('pwa-512x512.png');
   const baseImage = iconPath ? nativeImage.createFromPath(iconPath) : nativeImage.createEmpty();
+  const traySize = process.platform === 'win32' ? 32 : 22;
   const trayIcon = baseImage.isEmpty()
     ? baseImage
-    : baseImage.resize({ width: 22, height: 22, quality: 'best' });
+    : baseImage.resize({ width: traySize, height: traySize, quality: 'best' });
 
   tray = new Tray(trayIcon);
   tray.setToolTip('艾宾浩斯背单词');
@@ -340,7 +349,7 @@ function createMainWindow(startHidden) {
     rebuildTrayMenu();
   });
 
-  // 外部链接统一用 Ubuntu 系统默认浏览器打开
+  // 外部链接统一用系统默认浏览器打开
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url) && !isAllowedInternalUrl(url)) {
       void shell.openExternal(url);
@@ -408,6 +417,9 @@ if (!gotSingleInstanceLock) {
   });
 
   app.whenReady().then(() => {
+    if (process.platform === 'win32') {
+      app.setAppUserModelId('app.ebbinghaus.vocab');
+    }
     Menu.setApplicationMenu(null);
 
     desktopPrefs = readJsonFileSafe(getPrefsPath(), DEFAULT_DESKTOP_PREFS);
@@ -415,6 +427,15 @@ if (!gotSingleInstanceLock) {
       const hasAutostartFile = fs.existsSync(getLinuxAutostartPath());
       if (hasAutostartFile !== desktopPrefs.launchAtLogin) {
         desktopPrefs.launchAtLogin = hasAutostartFile;
+      }
+    } else if (process.platform === 'win32') {
+      try {
+        const loginSettings = app.getLoginItemSettings({ args: ['--hidden'] });
+        if (typeof loginSettings.openAtLogin === 'boolean') {
+          desktopPrefs.launchAtLogin = loginSettings.openAtLogin;
+        }
+      } catch {
+        // ignore unsupported environments
       }
     }
 

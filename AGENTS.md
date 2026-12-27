@@ -28,9 +28,10 @@ npm run android:sync     # npm run build && npx cap sync android
 npm run android:apk      # 构建 Debug APK（支持 --release / --skip-sync）
 npm run android:install  # 构建并通过 adb 安装启动离线包到真机
 
-# Electron Linux 桌面端开发与打包
+# Electron 桌面端开发与打包
 npm run desktop:dev      # 启动 Vite + Electron 热重载调试窗口
 npm run desktop:deb      # 构建前端并打包 Ubuntu/Debian .deb 安装包（输出到 release/）
+npm run desktop:win      # 在 Windows 环境打包 NSIS .exe 安装包（CI 通过 .github/workflows/release-windows.yml 自动构建）
 ```
 
 ---

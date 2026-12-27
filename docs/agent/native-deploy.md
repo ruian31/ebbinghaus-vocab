@@ -66,14 +66,16 @@
 
 ---
 
-## Electron Linux 桌面端（`electron/` & `electron-builder.yml`）
+## Electron 桌面端（`electron/` & `electron-builder.yml`）
 
-- 关键文件：`electron/main.mjs`（主进程、单实例锁、系统托盘、`Alt+Shift+E` 全局唤起、Linux XDG 开机自启）、`electron/preload.cjs`（安全 `contextBridge` 暴露 `window.ebbinghausDesktop`）、`electron/protocolHandler.mjs`（注册持久化安全源 `app://ebbinghaus.local` 并直接复用 `worker/ai-proxy.mjs` 与 `worker/tts-proxy.mjs`）、`electron/windowState.mjs`（多屏安全窗口记忆）、`scripts/electron-after-pack.mjs`（裁剪冗余 Chromium 语言包）。
+- 关键文件：`electron/main.mjs`（主进程、单实例锁、系统托盘、`Alt+Shift+E` 全局唤起、Linux XDG / Windows 开机自启）、`electron/preload.cjs`（安全 `contextBridge` 暴露 `window.ebbinghausDesktop`）、`electron/protocolHandler.mjs`（注册持久化安全源 `app://ebbinghaus.local` 并直接复用 `worker/ai-proxy.mjs` 与 `worker/tts-proxy.mjs`）、`electron/windowState.mjs`（多屏安全窗口记忆）、`scripts/electron-after-pack.mjs`（裁剪冗余 Chromium 语言包）、`build/icon.ico`（Windows 多分辨率图标）。
 - 常用命令：
   ```bash
   npm run desktop:dev   # 热重载调试桌面窗口
   npm run desktop:deb   # 生产构建并产出 release/ebbinghaus-vocab_<ver>_amd64.deb
+  npm run desktop:win   # 在 Windows 环境构建 NSIS 安装版 release/ebbinghaus-vocab-<ver>-win-x64-setup.exe
   ```
+- **Windows 自动打包与发布**：`.github/workflows/release-windows.yml` 监听 `release: published` 或手动 `workflow_dispatch`，在 `windows-latest` 构建 NSIS 安装版 `.exe` 并自动上传到对应 GitHub Release。
 - 若直连 GitHub 下载 Electron 二进制受限，可附加 `ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/" ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-builder-binaries/"`。
 
 ---

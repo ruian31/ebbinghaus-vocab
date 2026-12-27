@@ -26,7 +26,8 @@
     "android:release": "node scripts/android-build.mjs --release",
     "android:install": "node scripts/android-build.mjs --install",
     "desktop:dev": "node scripts/electron-dev.mjs",
-    "desktop:deb": "node scripts/electron-build.mjs",
+    "desktop:deb": "node scripts/electron-build.mjs --linux",
+    "desktop:win": "node scripts/electron-build.mjs --win",
     "desktop:build": "npm run desktop:deb"
   },
   "dependencies": {

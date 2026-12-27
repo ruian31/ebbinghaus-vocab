@@ -38,3 +38,21 @@ deb:
   artifactName: ${name}_${version}_${arch}.deb
   recommends:
     - libayatana-appindicator3-1 | libappindicator3-1
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  executableName: ebbinghaus-vocab
+  artifactName: ${name}-${version}-win-${arch}-setup.${ext}
+
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 艾宾浩斯背单词
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
