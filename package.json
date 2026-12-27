@@ -1,7 +1,7 @@
 {
   "name": "ebbinghaus-vocab",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "基于艾宾浩斯遗忘曲线与会话内巩固的跨端背单词应用",
   "author": "ruian31 <noreply@github.com>",
   "homepage": "https://github.com/ruian31/ebbinghaus-vocab",

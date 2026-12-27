@@ -730,21 +730,21 @@ export function AppShell({
       {/* Main Content Area */}
       <main
         ref={assignMainRef}
-        className={`relative flex-1 flex flex-col min-w-0 ${
+        className={`relative flex-1 min-w-0 ${
           activeTab === 'study'
-            ? `overflow-hidden ${
+            ? `flex flex-col overflow-hidden ${
                 !mobileKeyboardOpen
                   ? 'pb-[calc(3.25rem+max(0.625rem,env(safe-area-inset-bottom)))] md:pb-0'
                   : ''
               }`
-            : 'overflow-y-auto overflow-x-hidden scroll-stable'
+            : 'block overflow-y-auto overflow-x-hidden scroll-stable'
         }`}
       >
         {children}
         {activeTab !== 'study' && !mobileKeyboardOpen && (
           <div
             aria-hidden="true"
-            className="md:hidden shrink-0 h-[calc(4.25rem+max(0.625rem,env(safe-area-inset-bottom)))]"
+            className="md:hidden h-[calc(4.5rem+max(0.625rem,env(safe-area-inset-bottom)))]"
           />
         )}
       </main>

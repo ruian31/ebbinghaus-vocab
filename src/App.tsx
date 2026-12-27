@@ -143,7 +143,7 @@ function TabReadyFrame({
       initial={false}
       animate={{ opacity: visible ? 1 : 0 }}
       transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-      className={activeTab === 'study' ? 'h-full' : 'min-h-full'}
+      className={activeTab === 'study' ? 'h-full' : 'shrink-0 w-full'}
     >
       {children}
     </motion.div>
