@@ -13,8 +13,10 @@ import {
   buildWordRootAnalysis,
   getWordStemCandidates,
   normalizeLookupWord,
+  type PrebuiltWordRootInput,
   type WordRootAnalysis,
 } from './wordRoots';
+import { lookupInWordRootsBank } from './wordRootsBank';
 
 export interface WordLookupResult {
   /** 用户点击的原始词 */
@@ -165,7 +167,8 @@ function buildResultFromWordItem(
   queryWord: string,
   item: WordItem,
   matchedLemma: boolean,
-  savedAi?: SavedWordRootAnalysis | null
+  savedAi?: SavedWordRootAnalysis | null,
+  bankEntry?: PrebuiltWordRootInput | null
 ): WordLookupResult {
   const mnemonics = getWordMnemonics(item);
   return {
@@ -180,7 +183,7 @@ function buildResultFromWordItem(
     existingWord: item,
     matchedLemma,
     dictionarySource: 'local-vocab',
-    analysis: buildWordRootAnalysis(item.word, mnemonics, savedAi),
+    analysis: buildWordRootAnalysis(item.word, mnemonics, savedAi, bankEntry),
   };
 }
 
@@ -189,7 +192,8 @@ function buildResultFromCompactEntry(
   entry: CompactDictEntryRecord,
   matchedLemma: boolean,
   source: 'dict-cache' | 'bundled-dict',
-  savedAi?: SavedWordRootAnalysis | null
+  savedAi?: SavedWordRootAnalysis | null,
+  bankEntry?: PrebuiltWordRootInput | null
 ): WordLookupResult {
   const mnemonics = collectCompactMnemonics(entry);
   return {
@@ -203,7 +207,7 @@ function buildResultFromCompactEntry(
     mnemonics,
     matchedLemma,
     dictionarySource: source,
-    analysis: buildWordRootAnalysis(entry.w, mnemonics, savedAi),
+    analysis: buildWordRootAnalysis(entry.w, mnemonics, savedAi, bankEntry),
   };
 }
 
@@ -213,7 +217,7 @@ function buildResultFromCompactEntry(
  * 2) 本机 IndexedDB 已装词库（含常见词形还原）
  * 3) IndexedDB dictCache 已下载词书缓存
  * 4) 按需懒加载内置核心静态词书（CET4/CET6/高中/考研，离线可用）
- * 5) 兜底返回纯词根词缀离线拆解，并优先融合已同步保存的 AI 词根拆解
+ * 5) 融合优先级：个人已同步 AI 拆解 > 官方静态预生成词根包 > 词库助记公式 > 离线规则引擎
  */
 export async function lookupWordWithRoots(
   rawWord: string,
@@ -224,13 +228,16 @@ export async function lookupWordWithRoots(
   const savedAiCache = await loadWordRootAnalyses();
 
   if (knownWord && normalizeLookupWord(knownWord.word) === normalized) {
-    const savedAi = findSavedAiAnalysis(savedAiCache, [knownWord.word, normalized]);
-    return buildResultFromWordItem(displayQuery, knownWord, false, savedAi);
+    const keys = [knownWord.word, normalized];
+    const savedAi = findSavedAiAnalysis(savedAiCache, keys);
+    const bankEntry = savedAi ? null : await lookupInWordRootsBank(keys);
+    return buildResultFromWordItem(displayQuery, knownWord, false, savedAi, bankEntry);
   }
 
   const candidates = getWordStemCandidates(normalized);
   if (candidates.length === 0) {
     const savedAi = findSavedAiAnalysis(savedAiCache, [displayQuery]);
+    const bankEntry = savedAi ? null : await lookupInWordRootsBank([displayQuery]);
     return {
       queryWord: displayQuery,
       word: displayQuery,
@@ -241,7 +248,7 @@ export async function lookupWordWithRoots(
       exampleCn: '',
       mnemonics: [],
       dictionarySource: 'morpheme-only',
-      analysis: buildWordRootAnalysis(displayQuery, [], savedAi),
+      analysis: buildWordRootAnalysis(displayQuery, [], savedAi, bankEntry),
     };
   }
 
@@ -250,21 +257,26 @@ export async function lookupWordWithRoots(
   for (let i = 0; i < candidates.length; i += 1) {
     const hit = vocabMap.get(candidates[i]);
     if (hit) {
-      const savedAi = findSavedAiAnalysis(savedAiCache, [hit.word, candidates[0]]);
-      return buildResultFromWordItem(displayQuery, hit, i > 0, savedAi);
+      const keys = [hit.word, candidates[0]];
+      const savedAi = findSavedAiAnalysis(savedAiCache, keys);
+      const bankEntry = savedAi ? null : await lookupInWordRootsBank(keys);
+      return buildResultFromWordItem(displayQuery, hit, i > 0, savedAi, bankEntry);
     }
   }
 
   // 2. IndexedDB 词书缓存
   const cacheHit = await findInDictCache(candidates);
   if (cacheHit) {
-    const savedAi = findSavedAiAnalysis(savedAiCache, [cacheHit.entry.w, candidates[0]]);
+    const keys = [cacheHit.entry.w, candidates[0]];
+    const savedAi = findSavedAiAnalysis(savedAiCache, keys);
+    const bankEntry = savedAi ? null : await lookupInWordRootsBank(keys);
     return buildResultFromCompactEntry(
       displayQuery,
       cacheHit.entry,
       cacheHit.matchedKey !== candidates[0],
       'dict-cache',
-      savedAi
+      savedAi,
+      bankEntry
     );
   }
 
@@ -273,13 +285,16 @@ export async function lookupWordWithRoots(
   for (let i = 0; i < candidates.length; i += 1) {
     const hit = bundledIndex.get(candidates[i]);
     if (hit) {
-      const savedAi = findSavedAiAnalysis(savedAiCache, [hit.w, candidates[0]]);
-      return buildResultFromCompactEntry(displayQuery, hit, i > 0, 'bundled-dict', savedAi);
+      const keys = [hit.w, candidates[0]];
+      const savedAi = findSavedAiAnalysis(savedAiCache, keys);
+      const bankEntry = savedAi ? null : await lookupInWordRootsBank(keys);
+      return buildResultFromCompactEntry(displayQuery, hit, i > 0, 'bundled-dict', savedAi, bankEntry);
     }
   }
 
-  // 4. 未命中词典时仍提供离线词根词缀规则拆解或已保存的 AI 词根拆解
+  // 4. 未命中词典时仍提供静态词根包、个人 AI 拆解或离线规则拆解
   const savedAi = findSavedAiAnalysis(savedAiCache, candidates);
+  const bankEntry = savedAi ? null : await lookupInWordRootsBank(candidates);
   return {
     queryWord: displayQuery,
     word: normalized,
@@ -290,7 +305,7 @@ export async function lookupWordWithRoots(
     exampleCn: '',
     mnemonics: [],
     dictionarySource: 'morpheme-only',
-    analysis: buildWordRootAnalysis(normalized, [], savedAi),
+    analysis: buildWordRootAnalysis(normalized, [], savedAi, bankEntry),
   };
 }
 

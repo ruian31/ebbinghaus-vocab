@@ -38,8 +38,10 @@ export interface WordRootAnalysis {
   logic: string;
   /** 词源或基础根词说明（无词缀分块时也直接展示在词根页） */
   etymology?: string;
-  /** 来源：AI 独立结构化拆解 / 词库自带拆解公式 / 离线词根规则引擎 / 未匹配 */
-  source: 'ai-saved' | 'dict-formula' | 'rule-engine' | 'none';
+  /** 来源：个人 AI 拆解 / 官方预置词根库 / 词库自带拆解公式 / 离线词根规则引擎 / 未匹配 */
+  source: 'ai-saved' | 'bank-ai' | 'dict-formula' | 'rule-engine' | 'none';
+  /** 随预置词根包附带的精炼助记（可选） */
+  curatedMnemonic?: string;
   /** 原始助记公式原文（如有） */
   rawFormula?: string;
   /** 从词库或 AI 解析出的同根词列表 */
@@ -710,16 +712,26 @@ function mergeCognateLists(
   return out;
 }
 
+export interface PrebuiltWordRootInput {
+  source: 'bank-ai' | 'dict-formula';
+  analysis: SavedWordRootAnalysis;
+  curatedMnemonic?: string;
+}
+
 /**
- * 综合独立保存的 AI 结构化词根拆解、词库助记公式、离线词根词缀规则与同根词列表，产出完整结构化分析
+ * 综合独立保存的个人 AI 拆解、官方预置静态词根包、词库助记公式、离线词根词缀规则与同根词列表，产出完整结构化分析
  */
 export function buildWordRootAnalysis(
   word: string,
   mnemonics: string[] = [],
-  savedAiAnalysis?: SavedWordRootAnalysis | null
+  savedAiAnalysis?: SavedWordRootAnalysis | null,
+  prebuiltBankEntry?: PrebuiltWordRootInput | null
 ): WordRootAnalysis {
   const dictCognates = parseCognatesFromMnemonics(mnemonics);
   const cleanAi = savedAiAnalysis ? sanitizeSavedWordRootAnalysis(savedAiAnalysis) : null;
+  const cleanBank = prebuiltBankEntry?.analysis
+    ? sanitizeSavedWordRootAnalysis(prebuiltBankEntry.analysis)
+    : null;
 
   let parts: AnalyzedMorphemePart[] = [];
   let logic = '';
@@ -727,6 +739,7 @@ export function buildWordRootAnalysis(
   let source: WordRootAnalysis['source'] = 'none';
   let rawFormula: string | undefined;
   let cognates: CognateEntry[] = dictCognates;
+  const curatedMnemonic = prebuiltBankEntry?.curatedMnemonic?.trim() || undefined;
 
   if (cleanAi) {
     parts = cleanAi.parts;
@@ -734,6 +747,12 @@ export function buildWordRootAnalysis(
     etymology = cleanAi.etymology;
     source = 'ai-saved';
     cognates = mergeCognateLists(cleanAi.cognates ?? [], dictCognates);
+  } else if (cleanBank && prebuiltBankEntry) {
+    parts = cleanBank.parts;
+    logic = cleanBank.logic;
+    etymology = cleanBank.etymology;
+    source = prebuiltBankEntry.source;
+    cognates = mergeCognateLists(cleanBank.cognates ?? [], dictCognates);
   } else {
     const fromFormula = parseMnemonicFormula(mnemonics);
     const fromRules = fromFormula ? null : analyzeWordMorphemes(word);
@@ -764,6 +783,7 @@ export function buildWordRootAnalysis(
     parts,
     logic,
     ...(etymology ? { etymology } : {}),
+    ...(curatedMnemonic ? { curatedMnemonic } : {}),
     source,
     rawFormula,
     cognates,
