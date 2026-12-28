@@ -18,6 +18,7 @@
     "dicts:sync": "node scripts/sync-opensource-dicts.mjs",
     "dicts:enrich": "node scripts/enrich-mnemonics.mjs",
     "dicts:placement": "node scripts/build-placement-bank.mjs",
+    "dicts:search": "node scripts/build-search-index.mjs",
     "dicts:roots": "node scripts/build-word-roots-bank.mjs",
     "dicts:roots:ai": "node scripts/enrich-word-roots-ai.mjs",
     "dicts:stamp": "node scripts/stamp-dict-versions.mjs",

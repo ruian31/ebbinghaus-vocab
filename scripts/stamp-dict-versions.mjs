@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { buildPlacementBank } from './build-placement-bank.mjs';
+import { buildSearchIndex } from './build-search-index.mjs';
 import { buildWordRootsBank } from './build-word-roots-bank.mjs';
 
 const DICTS_DIR = path.resolve(process.cwd(), 'public/dicts');
@@ -46,19 +47,25 @@ export async function stampDictVersions(dictsDir = DICTS_DIR) {
 
   await fs.writeFile(indexPath, `${JSON.stringify(nextCatalog, null, 2)}\n`, 'utf8');
   const placement = await buildPlacementBank(dictsDir);
+  const searchIndex = await buildSearchIndex(dictsDir);
   const wordRootsBank = await buildWordRootsBank(dictsDir);
-  return { total: nextCatalog.length, updated, placement, wordRootsBank };
+  return { total: nextCatalog.length, updated, placement, searchIndex, wordRootsBank };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   stampDictVersions()
-    .then(({ total, updated, placement, wordRootsBank }) => {
+    .then(({ total, updated, placement, searchIndex, wordRootsBank }) => {
       console.log(
         `✓ 已为 ${total} 本词书写入版本签名（本次变更 ${updated} 项）-> public/dicts/index.json`
       );
       if (placement) {
         console.log(
           `✓ 已同步更新选书测验题库（${placement.totalItems} 词，${placement.bookCount} 本画像，v:${placement.version}）-> public/dicts/placement-bank.json`
+        );
+      }
+      if (searchIndex) {
+        console.log(
+          `✓ 已同步更新跨书查词索引（${searchIndex.bookCount} 本词书，去重 ${searchIndex.uniqueWords} 词，${searchIndex.sizeKb} KB，v:${searchIndex.version}）-> public/dicts/search-index.json`
         );
       }
       if (wordRootsBank) {
