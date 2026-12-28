@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { buildPlacementBank } from './build-placement-bank.mjs';
+import { buildWordRootsBank } from './build-word-roots-bank.mjs';
 
 const DICTS_DIR = path.resolve(process.cwd(), 'public/dicts');
 
@@ -45,18 +46,24 @@ export async function stampDictVersions(dictsDir = DICTS_DIR) {
 
   await fs.writeFile(indexPath, `${JSON.stringify(nextCatalog, null, 2)}\n`, 'utf8');
   const placement = await buildPlacementBank(dictsDir);
-  return { total: nextCatalog.length, updated, placement };
+  const wordRootsBank = await buildWordRootsBank(dictsDir);
+  return { total: nextCatalog.length, updated, placement, wordRootsBank };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   stampDictVersions()
-    .then(({ total, updated, placement }) => {
+    .then(({ total, updated, placement, wordRootsBank }) => {
       console.log(
         `✓ 已为 ${total} 本词书写入版本签名（本次变更 ${updated} 项）-> public/dicts/index.json`
       );
       if (placement) {
         console.log(
           `✓ 已同步更新选书测验题库（${placement.totalItems} 词，${placement.bookCount} 本画像，v:${placement.version}）-> public/dicts/placement-bank.json`
+        );
+      }
+      if (wordRootsBank) {
+        console.log(
+          `✓ 已同步更新离线词根词缀包（覆盖 ${wordRootsBank.stats.coveredCount}/${wordRootsBank.stats.totalUniqueWords} 词，${wordRootsBank.sizeKb} KB，v:${wordRootsBank.version}）-> public/dicts/word-roots-bank.json`
         );
       }
     })

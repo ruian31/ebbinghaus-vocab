@@ -8,6 +8,7 @@
 
 - `public/dicts/index.json`：词书目录清单（含 `id`、`name`、`category`、`count`、`file`、`version`）
 - `public/dicts/placement-bank.json`：选书水平测验轻量分级题库 + 全词书难度画像（由 `scripts/build-placement-bank.mjs` 自动生成，随 `dicts:stamp` 同步更新）
+- `public/dicts/word-roots-bank.json`：去重离线词根词缀静态包（由 `scripts/build-word-roots-bank.mjs` 汇总词库公式与 `scripts/data/ai-word-roots.json` 预生成数据产出，随 `dicts:stamp` 同步更新）
 - `public/dicts/*.json`：35 本静态词书文件（平铺命名，如 `cet4-core.json`、`pep-grade-1.json`）
 - `public/_headers`：Cloudflare 静态资产响应头（为 `/dicts/*` 开启 CORS 与 `max-age=300, stale-while-revalidate=86400`）
 - `src/data/seedWords.ts`：内置入门词书 `starter-core`（36 个高频词，随 JS 打包，不走 `/dicts/`）
@@ -45,6 +46,10 @@ npm run dicts:enrich
 
 # 3. 仅手动改了某个词书 JSON 时，单独重算全部版本签名
 npm run dicts:stamp
+
+# 4. 离线词根词缀静态包构建与 AI 批量预生成（支持 --dry-run / --book / --limit / 断点续传）
+npm run dicts:roots
+AI_ROOTS_API_KEY="sk-..." npm run dicts:roots:ai -- --book cet4-core --limit 100
 ```
 
 ---
