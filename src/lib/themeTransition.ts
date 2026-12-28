@@ -1,5 +1,3 @@
-import { refreshNestedGlass } from './motion';
-
 export interface ThemeTransitionPoint {
   x: number;
   y: number;
@@ -22,13 +20,38 @@ type StartViewTransitionFn = (
 
 const ORIGIN_MAX_AGE_MS = 650;
 const FALLBACK_TRANSITION_MS = 280;
-const FADE_DURATION_MS = 280;
+const FADE_DURATION_MS = 240;
 const THEME_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 let pendingOrigin: (ThemeTransitionPoint & { timestamp: number }) | null = null;
 let activeTransition: ViewTransitionLike | null = null;
 let transitionSeq = 0;
+let transitionInProgress = false;
 let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+const idleResolvers: Array<() => void> = [];
+
+function flushIdleResolvers(): void {
+  if (idleResolvers.length === 0) return;
+  const list = idleResolvers.splice(0, idleResolvers.length);
+  for (const resolve of list) {
+    resolve();
+  }
+}
+
+/** 是否正处于主题 View Transition 期间（含快照捕获前与动画播放中） */
+export function isThemeTransitionActive(): boolean {
+  return transitionInProgress;
+}
+
+/** 等待当前主题过渡动画结束（若当前未在过渡则立即 resolve），供非关键落盘任务避让动画窗口 */
+export function waitForThemeTransitionIdle(): Promise<void> {
+  if (!transitionInProgress) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    idleResolvers.push(resolve);
+  });
+}
 
 /**
  * 计算以 `origin` 为圆心、完整覆盖整个视口四角所需的最小圆形扩散半径（px）。
@@ -154,17 +177,22 @@ function runFallbackCssTransition(applyDom: () => void): void {
  * 2. 不支持 View Transitions API 时：平滑降级为短时 CSS 色彩过渡。
  * 3. `prefers-reduced-motion: reduce` 时：直接切换，不播放动画。
  */
-export function runThemeTransition(applyDom: () => void): void {
+export function runThemeTransition(
+  applyDom: () => void,
+  onFinished?: () => void
+): void {
   const origin = consumeThemeTransitionOrigin();
 
   if (typeof document === 'undefined' || prefersReducedMotion()) {
     applyDom();
+    onFinished?.();
     return;
   }
 
   const startViewTransition = getStartViewTransition();
   if (!startViewTransition) {
     runFallbackCssTransition(applyDom);
+    onFinished?.();
     return;
   }
 
@@ -179,18 +207,28 @@ export function runThemeTransition(applyDom: () => void): void {
 
   const seq = ++transitionSeq;
   const root = document.documentElement;
-  root.dataset.themeTransition = origin ? 'radial' : 'fade';
+  const useRadial = Boolean(origin);
+  const mode = useRadial ? 'radial' : 'fade';
+  transitionInProgress = true;
 
   let transition: ViewTransitionLike;
   try {
     // 必须同步提交 DOM 变更：View Transitions 回调期间浏览器会暂停渲染管线，
     // 严禁在回调内 await requestAnimationFrame，否则会导致界面冻结卡顿。
+    // 将 data-theme-transition 放在回调内与 .dark 同帧写入，避免快照捕获前触发一次多余的样式重算与闪动。
     transition = startViewTransition(() => {
+      if (seq !== transitionSeq) return;
+      root.dataset.themeTransition = mode;
       applyDom();
     });
   } catch {
-    delete root.dataset.themeTransition;
+    if (seq === transitionSeq) {
+      transitionInProgress = false;
+      delete root.dataset.themeTransition;
+      flushIdleResolvers();
+    }
     runFallbackCssTransition(applyDom);
+    onFinished?.();
     return;
   }
 
@@ -201,7 +239,7 @@ export function runThemeTransition(applyDom: () => void): void {
       if (seq !== transitionSeq) return;
       if (typeof root.animate !== 'function') return;
 
-      if (origin) {
+      if (useRadial && origin) {
         const radius = computeRevealRadius(origin, {
           width: window.innerWidth,
           height: window.innerHeight,
@@ -222,12 +260,14 @@ export function runThemeTransition(applyDom: () => void): void {
           }
         );
       } else {
+        // 对静态冻结快照 ::view-transition-old(root) 执行纯 GPU 合成层透明度淡出，
+        // 即使底层 WebGL2 玻璃在首帧重绘，动画仍稳定锁死满帧。
         root.animate(
-          { opacity: [0, 1] },
+          { opacity: [1, 0] },
           {
             duration: FADE_DURATION_MS,
             easing: THEME_EASING,
-            pseudoElement: '::view-transition-new(root)',
+            pseudoElement: '::view-transition-old(root)',
           }
         );
       }
@@ -240,10 +280,22 @@ export function runThemeTransition(applyDom: () => void): void {
     .catch(() => {})
     .finally(() => {
       if (seq === transitionSeq) {
+        transitionInProgress = false;
         delete root.dataset.themeTransition;
         activeTransition = null;
+        onFinished?.();
+        flushIdleResolvers();
         if (!root.classList.contains('no-liquid-glass')) {
-          refreshNestedGlass(root);
+          const resumeGlass = () => {
+            if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+              window.dispatchEvent(new Event('theme-transition-end'));
+            }
+          };
+          if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+            window.requestAnimationFrame(resumeGlass);
+          } else {
+            resumeGlass();
+          }
         }
       }
     });
@@ -254,6 +306,8 @@ export function __resetThemeTransitionForTest(): void {
   pendingOrigin = null;
   activeTransition = null;
   transitionSeq = 0;
+  transitionInProgress = false;
+  flushIdleResolvers();
   if (fallbackTimer !== null) {
     clearTimeout(fallbackTimer);
     fallbackTimer = null;

@@ -1,4 +1,5 @@
 import { isLiquidGlassEnabled } from '@/lib/liquidGlassMode'
+import { isThemeTransitionActive } from '@/lib/themeTransition'
 
 // Liquid Glass engine — one shared WebGL2 context that draws every glass surface on the
 // page and copies each result into the surface's own 2D <canvas>, so a page full of
@@ -3111,9 +3112,17 @@ function createEngine(): GlassEngine | null {
 
   let raf = 0
   let last = 0
+  const themeRefreshPending = new Set<GlassView>()
   const frame = (now: number) => {
     raf = 0
     if (dead) return
+    // 主题切换 View Transition 期间暂缓 WebGL2 整页 DOM 快照与重绘，避免阻塞圆形扩散首帧与触发实时层失效
+    if (isThemeTransitionActive() || document.documentElement.dataset.themeTransition) {
+      last = 0
+      return
+    }
+    const frameStart = performance.now()
+    let themeDeferred = false
     const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
     last = now
     const still = reduced.matches
@@ -3175,6 +3184,19 @@ function createEngine(): GlassEngine | null {
         }
       }
       if (moving || glowing || v.dirty || again || relight || fading) {
+        // 主题切换结束后若有多张重型玻璃卡同时待重绘，按单帧 6ms 预算分帧刷新，避免单帧 150-200ms 卡顿
+        if (
+          v.dirty &&
+          themeRefreshPending.has(v) &&
+          !moving &&
+          !glowing &&
+          (themeDeferred || performance.now() - frameStart >= 6)
+        ) {
+          themeDeferred = true
+          waiting = true
+          continue
+        }
+        themeRefreshPending.delete(v)
         // Nothing but that fade: the page's picture is not read again for it.
         const kept = !(moving || glowing || v.dirty || again || relight)
         const refresh = v.dirty
@@ -3230,7 +3252,14 @@ function createEngine(): GlassEngine | null {
   }
   const invalidateAll = () => {
     for (const v of views) v.dirty = true
-    wake()
+    if (!isThemeTransitionActive() && !document.documentElement.dataset.themeTransition) wake()
+  }
+  const invalidateAfterThemeTransition = () => {
+    for (const v of views) {
+      v.dirty = true
+      if (v.visible) themeRefreshPending.add(v)
+    }
+    if (!isThemeTransitionActive() && !document.documentElement.dataset.themeTransition) wake()
   }
 
   // A box that scrolls within a rim's reach changes what that rim mirrors, under the glass or
@@ -3519,6 +3548,7 @@ function createEngine(): GlassEngine | null {
   })
   new MutationObserver(invalidateAll).observe(document.body, { attributes: true, attributeFilter: ['data-theme'], subtree: true })
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', invalidateAll)
+  window.addEventListener('theme-transition-end', invalidateAfterThemeTransition)
   // A radial bend scales with the viewport.
   window.addEventListener('resize', invalidateAll, { passive: true })
   glCanvas.addEventListener('webglcontextlost', () => {
@@ -3568,6 +3598,7 @@ function createEngine(): GlassEngine | null {
     },
     remove: (v) => {
       views.delete(v)
+      themeRefreshPending.delete(v)
       lights.delete(v)
       flashes.delete(v)
       // The glass that melted into it lets go.

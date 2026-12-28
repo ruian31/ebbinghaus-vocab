@@ -104,7 +104,7 @@ export function LapsedWordsOverviewCard({
   const selectedLabelText = selectedTiers.map((t) => TIER_LABELS[t]).join(' + ');
 
   const cardClass = glass
-    ? 'rounded-[22px] border border-black/8 dark:border-white/12 bg-white/60 dark:bg-[#141822]/66 backdrop-blur-xl p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),var(--card-shadow)]'
+    ? 'rounded-[22px] border border-black/8 dark:border-white/12 bg-white/[0.92] dark:bg-[#161b26]/[0.94] md:bg-white/60 md:dark:bg-[#141822]/66 md:backdrop-blur-xl p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),var(--card-shadow)]'
     : 'rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--card-shadow)]';
 
   return (

@@ -4,8 +4,12 @@ import { GlassTabs } from '@/components/liquid-glass';
 import type { MobileRatingLayout, ThemeMode, UserSettings } from '../../types/vocab';
 import { SPRING_SNAPPY } from '../../lib/motion';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { triggerHapticImpact } from '../../lib/native';
-import { recordThemeTransitionOriginFromEvent } from '../../lib/themeTransition';
+import {
+  isThemeTransitionActive,
+  recordThemeTransitionOriginFromEvent,
+} from '../../lib/themeTransition';
 import { Switch } from '../ui/Controls';
 
 interface AppearanceSettingsCardProps {
@@ -87,6 +91,8 @@ export function AppearanceSettingsCard({
   onUpdate,
 }: AppearanceSettingsCardProps) {
   const glass = useLiquidGlassEnabled();
+  const isMobile = useIsMobile();
+  const useWebGLTabs = glass && !isMobile;
   const currentMobileLayout: MobileRatingLayout = settings.mobileRatingLayout ?? 'grid2x2';
   const currentMobileSticky = settings.mobileRatingSticky ?? true;
   const hapticsEnabled = settings.hapticsEnabled ?? true;
@@ -114,7 +120,7 @@ export function AppearanceSettingsCard({
         {/* Theme */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-[13.5px] font-medium text-[var(--text-primary)]">主题模式</span>
-          {glass ? (
+          {useWebGLTabs ? (
             <div
               className="inline-flex"
               onPointerDownCapture={(e) => recordThemeTransitionOriginFromEvent(e)}
@@ -129,7 +135,13 @@ export function AppearanceSettingsCard({
               />
             </div>
           ) : (
-            <div className="inline-flex h-[34px] items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 select-none">
+            <div
+              className={`inline-flex h-[34px] items-center p-0.5 select-none ${
+                glass
+                  ? 'rounded-full bg-black/[0.05] dark:bg-white/[0.08]'
+                  : 'rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]'
+              }`}
+            >
               {THEMES.map((t) => {
                 const active = settings.theme === t.id;
                 return (
@@ -140,17 +152,25 @@ export function AppearanceSettingsCard({
                       recordThemeTransitionOriginFromEvent(e);
                       void onUpdate({ theme: t.id });
                     }}
-                    className={`relative inline-flex h-full items-center justify-center rounded-lg px-2.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                    className={`relative inline-flex h-full items-center justify-center px-3 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                      glass ? 'rounded-full' : 'rounded-lg px-2.5'
+                    } ${
                       active
-                        ? 'text-[var(--accent)]'
+                        ? glass
+                          ? 'text-[var(--text-primary)] dark:text-white'
+                          : 'text-[var(--accent)]'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {active && (
                       <motion.span
                         layoutId="theme-segmented-pill"
-                        transition={SPRING_SNAPPY}
-                        className="absolute inset-0 rounded-lg bg-[var(--bg-surface)] shadow-xs"
+                        transition={isThemeTransitionActive() ? { duration: 0 } : SPRING_SNAPPY}
+                        className={`absolute inset-0 ${
+                          glass
+                            ? 'rounded-full bg-white shadow-2xs dark:bg-white/15'
+                            : 'rounded-lg bg-[var(--bg-surface)] shadow-xs'
+                        }`}
                       />
                     )}
                     <span className="relative z-10">{t.label}</span>

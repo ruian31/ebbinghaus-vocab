@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, type MutableRefObject } from 'react';
+import { memo, useCallback, useEffect, useMemo, type MutableRefObject } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Brain, CheckCircle2, ChevronRight, Flame, Layers, Share2 } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
@@ -9,6 +9,7 @@ import type { StatsViewSnapshot } from '../lib/navigationStack';
 import { db } from '../lib/db';
 import { computeStats } from '../lib/stats';
 import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
+import { useIsMobile } from '../hooks/useIsMobile';
 import { ForgettingCurveChart } from '../components/stats/ForgettingCurveChart';
 import { ForecastAndHeatmap } from '../components/stats/ForecastAndHeatmap';
 import { LapsedWordsOverviewCard } from '../components/stats/LapsedWordsOverviewCard';
@@ -28,7 +29,7 @@ interface StatsPageProps {
   onStartLapsedPractice: (words: WordItem[]) => void;
 }
 
-export function StatsPage({
+export const StatsPage = memo(function StatsPage({
   settings,
   restorePreset,
   onConsumeRestorePreset,
@@ -39,6 +40,8 @@ export function StatsPage({
   onStartLapsedPractice,
 }: StatsPageProps) {
   const glass = useLiquidGlassEnabled();
+  const isMobile = useIsMobile();
+  const useWebGLChrome = glass && !isMobile;
   const words = useLiveQuery(() => db.words.toArray(), [], [] as WordItem[]);
   const logs = useLiveQuery(() => db.reviewLogs.toArray(), [], [] as ReviewLog[]);
 
@@ -99,7 +102,7 @@ export function StatsPage({
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[20px] font-semibold tracking-tight">数据统计</h2>
         {onOpenCheckinPoster &&
-          (glass ? (
+          (useWebGLChrome ? (
             <GlassButton
               size="sm"
               material="clear"
@@ -113,7 +116,11 @@ export function StatsPage({
             <button
               type="button"
               onClick={onOpenCheckinPoster}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-primary)] shadow-xs hover:border-[var(--accent)] hover:text-[var(--accent)] active:scale-[0.98] transition cursor-pointer"
+              className={
+                glass
+                  ? 'inline-flex items-center gap-1.5 rounded-full border border-black/8 dark:border-white/14 bg-white/[0.92] dark:bg-white/10 px-3.5 py-2 text-[13px] font-medium text-[var(--text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(15,23,42,0.06)] active:scale-[0.98] transition cursor-pointer'
+                  : 'inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-primary)] shadow-xs hover:border-[var(--accent)] hover:text-[var(--accent)] active:scale-[0.98] transition cursor-pointer'
+              }
             >
               <Share2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
               <span>打卡海报</span>
@@ -147,6 +154,8 @@ export function StatsPage({
               </div>
             </>
           );
+          const mobileGlassKpiClass =
+            'rounded-[20px] border border-black/8 dark:border-white/14 bg-white/[0.92] dark:bg-[#161b26]/[0.94] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),var(--card-shadow)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),var(--card-shadow)]';
           if (m.onClick) {
             return (
               <button
@@ -155,12 +164,14 @@ export function StatsPage({
                 onClick={m.onClick}
                 title={m.actionHint}
                 className={`text-left transition-transform active:scale-[0.985] cursor-pointer ${
-                  glass
+                  useWebGLChrome
                     ? 'block w-full'
+                    : glass
+                    ? `block w-full ${mobileGlassKpiClass}`
                     : 'rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--card-shadow)] hover:border-[var(--accent)]/50 transition-colors'
                 }`}
               >
-                {glass ? (
+                {useWebGLChrome ? (
                   <GlassCard tint={0.8} blur={6} className="rounded-[20px] p-4">
                     {cardBody}
                   </GlassCard>
@@ -174,12 +185,14 @@ export function StatsPage({
             <div
               key={m.label}
               className={
-                glass
+                useWebGLChrome
                   ? undefined
+                  : glass
+                  ? mobileGlassKpiClass
                   : 'rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-[var(--card-shadow)]'
               }
             >
-              {glass ? (
+              {useWebGLChrome ? (
                 <GlassCard tint={0.8} blur={6} className="rounded-[20px] p-4">
                   {cardBody}
                 </GlassCard>
@@ -211,4 +224,4 @@ export function StatsPage({
       />
     </div>
   );
-}
+});

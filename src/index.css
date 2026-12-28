@@ -483,18 +483,51 @@ input[type="number"] {
    Smooth Theme Switching (View Transitions API radial reveal / cross-fade + CSS fallback)
    ============================================================================ */
 
+html[data-theme-transition]::view-transition-group(root) {
+  animation: none;
+}
+
+html[data-theme-transition]::view-transition-image-pair(root) {
+  isolation: auto;
+}
+
 html[data-theme-transition]::view-transition-old(root),
 html[data-theme-transition]::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
 
-html[data-theme-transition]::view-transition-old(root) {
+html[data-theme-transition='radial']::view-transition-old(root) {
   z-index: 1;
 }
 
-html[data-theme-transition]::view-transition-new(root) {
+html[data-theme-transition='radial']::view-transition-new(root) {
   z-index: 2;
+}
+
+html[data-theme-transition='fade']::view-transition-old(root) {
+  z-index: 2;
+}
+
+html[data-theme-transition='fade']::view-transition-new(root) {
+  z-index: 1;
+}
+
+/* View Transition 期间冻结后代元素的 CSS transition，避免切换 .dark 时数百个节点
+   在 ::view-transition-new(root) 实时层内同时触发主线程 color/background 过渡与逐帧重绘 */
+html[data-theme-transition] *,
+html[data-theme-transition] *::before,
+html[data-theme-transition] *::after {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}
+
+/* 移动端圆形扩散期间临时关闭实时 backdrop-filter 模糊重算，减轻全屏 clip-path 逐帧合成压力 */
+@media (max-width: 767px) {
+  html[data-theme-transition='radial'] * {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
 }
 
 html.theme-transitioning,

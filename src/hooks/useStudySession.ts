@@ -185,6 +185,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const prevBookIdRef = useRef<string>(settings.activeBookId);
   const prevStudyDayStartRef = useRef<number>(studyDayStart);
   const prevDailyLimitRef = useRef<number>(settings.dailyLimit);
+  const settingsRef = useRef<UserSettings>(settings);
+  settingsRef.current = settings;
   const ratingInFlightRef = useRef(false);
 
   wordsRef.current = words;
@@ -297,11 +299,12 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   );
   const { completedCount, totalSessionPlanned, progressPercent } = sessionProgress;
 
+  // 仅在词库、当前词书或每日学习量变化时重算今日队列，避免切换主题/外观等无关设置时全量遍历词库造成动画卡顿
   const queueMeta = useMemo(
     () =>
       buildTodayQueue(
         words,
-        settings,
+        settingsRef.current,
         todayStats.completedUnique,
         todayStats.newCompleted,
         Date.now(),
@@ -310,7 +313,14 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           extraNewCount,
         }
       ),
-    [words, settings, extraNewCount, todayStats.completedUnique, todayStats.newCompleted]
+    [
+      words,
+      settings.activeBookId,
+      settings.dailyLimit,
+      extraNewCount,
+      todayStats.completedUnique,
+      todayStats.newCompleted,
+    ]
   );
 
   // 必须等 settings、词库、今日打卡日志三者全部从 IndexedDB 读齐后，才执行首次队列构建，杜绝刷新闪烁
@@ -365,7 +375,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       clearPersistedExtraQueue();
       const resetQueue = buildTodayQueue(
         words,
-        settings,
+        settingsRef.current,
         todayStats.completedUnique,
         todayStats.newCompleted
       ).queue;
@@ -381,7 +391,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       if (!extraQueueModeRef.current) {
         const rebuiltQueue = buildTodayQueue(
           words,
-          settings,
+          settingsRef.current,
           todayStats.completedUnique,
           todayStats.newCompleted,
           Date.now(),
@@ -399,7 +409,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   }, [
     initialized,
     allDataLoaded,
-    settings,
+    settings.activeBookId,
+    settings.dailyLimit,
     words,
     todayStats.completedUnique,
     todayStats.newCompleted,

@@ -24,6 +24,7 @@ import { toast } from '@/components/ui/Toast';
 import type { TabKey } from '../../types/vocab';
 import type { SyncStatus } from '../../hooks/useSync';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { useMobileKeyboardOpen } from '../../hooks/useMobileKeyboardOpen';
 import { GITHUB_REPO_URL } from '../../lib/appInstall';
 import { SPRING_SNAPPY } from '../../lib/motion';
@@ -54,12 +55,14 @@ interface AppShellProps {
 function ThemeToggleIcon({
   isDark,
   className = 'h-4 w-4',
+  animate = true,
 }: {
   isDark: boolean;
   className?: string;
+  animate?: boolean;
 }) {
   const reducedMotion = useReducedMotion();
-  if (reducedMotion) {
+  if (reducedMotion || !animate) {
     return isDark ? <Sun className={className} /> : <Moon className={className} />;
   }
   return (
@@ -122,6 +125,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const glass = useLiquidGlassEnabled();
+  const isMobile = useIsMobile();
   const internalMainRef = useRef<HTMLElement | null>(null);
   const pwaInstall = usePwaInstall();
   const mobileKeyboardOpen = useMobileKeyboardOpen();
@@ -267,7 +271,8 @@ export function AppShell({
   if (!glass) {
     return (
       <div className="flex h-full w-full flex-col md:flex-row bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-hidden">
-        {/* Desktop Left Sidebar (main classic style) */}
+        {/* Desktop Left Sidebar (main classic style; unmounted on mobile to avoid redundant nodes) */}
+        {!isMobile && (
         <aside className="hidden md:flex md:w-[228px] md:shrink-0 md:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] select-none">
           <div className="flex h-[58px] items-center gap-2 px-5">
             <span className="truncate text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
@@ -433,8 +438,10 @@ export function AppShell({
             )}
           </div>
         </aside>
+        )}
 
         {/* Mobile Top Header */}
+        {isMobile && (
         <header className="md:hidden sticky top-0 z-20 safe-top bg-[var(--bg-surface)]/90 backdrop-blur-md border-b border-[var(--border-subtle)]">
           <div className="flex h-12 items-center justify-between gap-2 px-4">
             <div className="flex min-w-0 items-center gap-2">
@@ -494,7 +501,7 @@ export function AppShell({
                 aria-label="切换深浅色主题"
                 className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] active:bg-[var(--bg-subtle)]"
               >
-                <ThemeToggleIcon isDark={isDark} className="h-[18px] w-[18px]" />
+                <ThemeToggleIcon isDark={isDark} animate={false} className="h-[18px] w-[18px]" />
               </motion.button>
               {cloudSyncEnabled && (
                 <motion.button
@@ -532,6 +539,7 @@ export function AppShell({
             />
           </div>
         </header>
+        )}
 
         {/* Main Content Area */}
         <main
@@ -546,6 +554,7 @@ export function AppShell({
         </main>
 
         {/* Mobile Bottom 4-Tab Bar */}
+        {isMobile && (
         <nav
           aria-label="底部导航"
           className="md:hidden sticky bottom-0 z-20 flex items-center justify-around border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/92 backdrop-blur-md pt-1.5 safe-bottom"
@@ -574,6 +583,7 @@ export function AppShell({
             );
           })}
         </nav>
+        )}
         {installModal}
       </div>
     );
@@ -593,7 +603,8 @@ export function AppShell({
 
   return (
     <div className="glass-ambient-canvas relative flex h-full w-full flex-col md:flex-row text-[var(--text-primary)] overflow-hidden">
-      {/* Desktop Left Sidebar (Liquid Glass) */}
+      {/* Desktop Left Sidebar (Liquid Glass; unmounted on mobile so hidden WebGL2 glass hosts never run) */}
+      {!isMobile && (
       <aside className="hidden md:flex md:w-[228px] md:shrink-0 md:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/78 backdrop-blur-md select-none">
         <div className="flex h-[58px] items-center gap-2 px-5">
           <span className="truncate text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
@@ -759,8 +770,10 @@ export function AppShell({
           )}
         </div>
       </aside>
+      )}
 
       {/* Mobile Top Header */}
+      {isMobile && (
       <header className="md:hidden sticky top-0 z-20 safe-top bg-[var(--bg-surface)]/82 backdrop-blur-md border-b border-[var(--border-subtle)]">
         <div className="flex h-12 items-center justify-between gap-2 px-4">
           <div className="flex min-w-0 items-center gap-2">
@@ -817,7 +830,7 @@ export function AppShell({
               aria-label="切换深浅色主题"
               className="flex h-8 w-8 items-center justify-center rounded-full border border-black/8 bg-white/75 text-[var(--text-secondary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_1px_4px_rgba(15,23,42,0.06)] active:scale-90 transition-transform dark:border-white/14 dark:bg-white/10 dark:text-white/90 cursor-pointer"
             >
-              <ThemeToggleIcon isDark={isDark} className="h-[16px] w-[16px]" />
+              <ThemeToggleIcon isDark={isDark} animate={false} className="h-[16px] w-[16px]" />
             </button>
             {cloudSyncEnabled && (
               <button
@@ -854,6 +867,7 @@ export function AppShell({
           />
         </div>
       </header>
+      )}
 
       {/* Main Content Area */}
       <main
@@ -878,7 +892,7 @@ export function AppShell({
       </main>
 
       {/* Mobile Bottom 4-Tab Bar (Floating Liquid Glass Capsule; hidden while soft keyboard is open) */}
-      {!mobileKeyboardOpen && (
+      {isMobile && !mobileKeyboardOpen && (
         <>
           {activeTab !== 'study' && (
             <div

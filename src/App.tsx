@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { getGlassEngine, warmGlassEngine } from '@/components/liquid-glass/engine';
 import {
@@ -291,6 +291,18 @@ export function App() {
   const isMobile = useIsMobile();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  // 派生忽略 theme 字段的稳定引用，切换深浅色时不触发 StudyPage / StatsPage 等不依赖 theme 字段的整页重渲染
+  const nonThemeSettingsRef = useRef(settings);
+  const nonThemeSettings = useMemo(() => {
+    const prev = nonThemeSettingsRef.current;
+    const keys = Object.keys(settings) as Array<keyof UserSettings>;
+    const sameExceptTheme =
+      keys.length === Object.keys(prev).length &&
+      keys.every((k) => k === 'theme' || prev[k] === settings[k]);
+    if (sameExceptTheme) return prev;
+    nonThemeSettingsRef.current = settings;
+    return settings;
+  }, [settings]);
   const glassSwitchingRef = useRef(false);
   const [glassTransition, setGlassTransition] = useState<GlassModeTransitionState | null>(null);
 
@@ -591,6 +603,10 @@ export function App() {
     session.refreshQueue({ force: true });
   }, [session.refreshQueue]);
 
+  const handleWordAdded = useCallback(() => {
+    session.refreshQueue();
+  }, [session.refreshQueue]);
+
   const handleTriggerSyncGuarded = useCallback(async (): Promise<boolean> => {
     if (demoModeActive) {
       toast.info('当前处于演示模式，已暂停云端同步');
@@ -704,7 +720,7 @@ export function App() {
               <TabReadyFrame activeTab={activeTab} skipGlassWait={isMobile && activeTab === 'vocab'}>
                 {activeTab === 'study' && (
                   <StudyPage
-                    settings={settings}
+                    settings={nonThemeSettings}
                     onUpdateSettings={handleUpdateSettings}
                     session={session}
                     activeBookName={dict.activeBook.name}
@@ -747,12 +763,12 @@ export function App() {
                     onOpenPlacementTest={handleOpenPlacementTest}
                     onStartLapsedPractice={handleStartLapsedPractice}
                     onLookupWord={handleLookupWord}
-                    onWordAdded={() => session.refreshQueue()}
+                    onWordAdded={handleWordAdded}
                   />
                 )}
                 {activeTab === 'stats' && (
                   <StatsPage
-                    settings={settings}
+                    settings={nonThemeSettings}
                     restorePreset={statsRestorePreset}
                     onConsumeRestorePreset={handleConsumeStatsRestorePreset}
                     snapshotRef={statsSnapshotRef}
@@ -855,7 +871,7 @@ export function App() {
                 accent={settings.accent}
                 suspended={Boolean(lookupTarget)}
                 onLookupWord={handleLookupWord}
-                onWordAdded={() => session.refreshQueue()}
+                onWordAdded={handleWordAdded}
                 onClose={closeGlobalSearch}
               />
             )}
@@ -870,7 +886,7 @@ export function App() {
                 installedSet={dict.installedSet}
                 aiConfig={settings.aiConfig}
                 shortcuts={settings.shortcuts}
-                onWordAdded={() => session.refreshQueue()}
+                onWordAdded={handleWordAdded}
                 onOpenAiSettings={handleOpenAiSettings}
                 onClose={closeWordLookup}
               />

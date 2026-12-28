@@ -8,6 +8,7 @@
 // Plain WebGL2, no dependencies. It was written on three.js (WebGPURenderer on its WebGL
 // backend, the shader as a TSL node graph), and this draws the same pixels: FRAGMENT is the GLSL
 // three made of that graph, statement for statement, with its variables given names.
+import { isThemeTransitionActive } from '@/lib/themeTransition'
 import { HANDED_ON, LIGHT, stepSpring, type Spring } from '../../engine'
 import type { LensState } from './physics'
 import { glassTokens, hexToRgb, type GlassThemeName, type GlassTokens } from './tokens'
@@ -498,8 +499,9 @@ async function createRuntime() {
   // Theme switches anywhere re-render every view.
   const themeChanged = () => {
     views.forEach((v) => (v.dirty = true))
-    wake()
+    if (!isThemeTransitionActive() && !document.documentElement.dataset.themeTransition) wake()
   }
+  window.addEventListener('theme-transition-end', themeChanged)
   new MutationObserver(themeChanged).observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['data-theme'],
@@ -798,6 +800,10 @@ async function createRuntime() {
   let last = 0
   function tick(now: number) {
     raf = 0
+    if (isThemeTransitionActive() || document.documentElement.dataset.themeTransition) {
+      last = 0
+      return
+    }
     const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
     last = now
     const mixTarget = pointer.active ? 1 : 0

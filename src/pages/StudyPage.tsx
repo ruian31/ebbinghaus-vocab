@@ -529,8 +529,8 @@ export const StudyPage = memo(function StudyPage({
         />
       )}
 
-      {/* Desktop Top Status Header */}
-      {glass ? (
+      {/* Desktop Top Status Header (unmounted on mobile to avoid hidden WebGL2 glass hosts) */}
+      {!isMobile && (glass ? (
         <header className="relative z-40 hidden md:flex h-[58px] shrink-0 items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-white/45 dark:bg-[#10131a]/45 backdrop-blur-xl px-7">
           <div className="flex items-center gap-3 min-w-0">
             <span className="truncate text-[14.5px] font-semibold text-[var(--text-primary)]">
@@ -655,7 +655,7 @@ export const StudyPage = memo(function StudyPage({
             </button>
           </div>
         </header>
-      )}
+      ))}
 
       {/* Main Centered Study Stage */}
       <div
