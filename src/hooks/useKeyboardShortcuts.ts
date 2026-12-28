@@ -14,6 +14,7 @@ interface StudyShortcutHandlers {
   onSpeak: () => void;
   onUndo: () => void;
   onMaster: () => void;
+  onOpenRoots?: () => void;
   onRate: (rating: ReviewRating) => void;
   /** 拼写模式揭晓后按 Enter 一键确认系统推荐评分 */
   onConfirmSuggested?: () => void;
@@ -30,6 +31,7 @@ export function useKeyboardShortcuts({
   onSpeak,
   onUndo,
   onMaster,
+  onOpenRoots,
   onRate,
   onConfirmSuggested,
 }: StudyShortcutHandlers) {
@@ -111,6 +113,17 @@ export function useKeyboardShortcuts({
 
       if (
         revealed &&
+        onOpenRoots &&
+        activeShortcuts.roots &&
+        matchesShortcut(e.code, activeShortcuts.roots)
+      ) {
+        e.preventDefault();
+        onOpenRoots();
+        return;
+      }
+
+      if (
+        revealed &&
         onConfirmSuggested &&
         (e.code === 'Enter' || e.code === 'NumpadEnter')
       ) {
@@ -150,6 +163,7 @@ export function useKeyboardShortcuts({
     onSpeak,
     onUndo,
     onMaster,
+    onOpenRoots,
     onRate,
     onConfirmSuggested,
   ]);

@@ -816,6 +816,7 @@ export function App() {
                 accent={settings.accent}
                 activeBookId={settings.activeBookId}
                 aiConfig={settings.aiConfig}
+                shortcuts={settings.shortcuts}
                 onWordAdded={() => session.refreshQueue()}
                 onOpenAiSettings={handleOpenAiSettings}
                 onClose={closeWordLookup}

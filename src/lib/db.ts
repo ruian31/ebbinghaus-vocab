@@ -514,7 +514,7 @@ export async function loadSettings(): Promise<UserSettings> {
     ...DEFAULT_SHORTCUTS,
     ...(saved.shortcuts || {}),
   };
-  // 存量用户若此前把 KeyM 自定义绑定给了其他动作，新增 master 时自动避让防冲突
+  // 存量用户若此前把 KeyM / KeyE 自定义绑定给了其他动作，新增 master / roots 时自动避让防冲突
   if (!saved.shortcuts?.master) {
     const usedByOthers = new Set(
       Object.entries(rawShortcuts)
@@ -524,6 +524,17 @@ export async function loadSettings(): Promise<UserSettings> {
     if (usedByOthers.has(rawShortcuts.master)) {
       const fallback = ['KeyK', 'KeyX', 'KeyD', 'KeyV'].find((c) => !usedByOthers.has(c)) ?? '';
       rawShortcuts.master = fallback;
+    }
+  }
+  if (!saved.shortcuts?.roots) {
+    const usedByOthers = new Set(
+      Object.entries(rawShortcuts)
+        .filter(([k]) => k !== 'roots')
+        .map(([, v]) => v)
+    );
+    if (usedByOthers.has(rawShortcuts.roots)) {
+      const fallback = ['KeyE', 'KeyG', 'KeyD', 'KeyW', 'KeyV'].find((c) => !usedByOthers.has(c)) ?? '';
+      rawShortcuts.roots = fallback;
     }
   }
 

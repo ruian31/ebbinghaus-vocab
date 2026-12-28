@@ -112,6 +112,7 @@ export type ShortcutAction =
   | 'speak'
   | 'undo'
   | 'master'
+  | 'roots'
   | 'rate1'
   | 'rate2'
   | 'rate3'
@@ -122,6 +123,7 @@ export interface ShortcutMap {
   speak: string;
   undo: string;
   master: string;
+  roots: string;
   rate1: string;
   rate2: string;
   rate3: string;

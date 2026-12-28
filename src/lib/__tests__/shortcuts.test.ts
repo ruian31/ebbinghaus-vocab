@@ -35,9 +35,10 @@ describe('keyboard shortcuts utilities', () => {
     expect(next.speak).toBe('Digit1');
   });
 
-  it('includes undo and master shortcuts by default and swaps cleanly on conflict', () => {
+  it('includes undo, master, and roots shortcuts by default and swaps cleanly on conflict', () => {
     expect(DEFAULT_SHORTCUTS.undo).toBe('KeyZ');
     expect(DEFAULT_SHORTCUTS.master).toBe('KeyM');
+    expect(DEFAULT_SHORTCUTS.roots).toBe('KeyE');
     const { next, swappedWith } = assignShortcut(DEFAULT_SHORTCUTS, 'undo', 'KeyR');
     expect(swappedWith).toBe('speak');
     expect(next.undo).toBe('KeyR');
@@ -47,5 +48,10 @@ describe('keyboard shortcuts utilities', () => {
     expect(masterSwap.swappedWith).toBe('undo');
     expect(masterSwap.next.master).toBe('KeyZ');
     expect(masterSwap.next.undo).toBe('KeyM');
+
+    const rootsSwap = assignShortcut(DEFAULT_SHORTCUTS, 'roots', 'KeyR');
+    expect(rootsSwap.swappedWith).toBe('speak');
+    expect(rootsSwap.next.roots).toBe('KeyR');
+    expect(rootsSwap.next.speak).toBe('KeyE');
   });
 });

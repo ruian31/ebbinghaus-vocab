@@ -443,6 +443,12 @@ export const StudyPage = memo(function StudyPage({
     onMaster: () => {
       void handleMasterWithToast();
     },
+    onOpenRoots:
+      currentWord && onLookupWord
+        ? () => {
+            onLookupWord(currentWord.word, currentWord);
+          }
+        : undefined,
     onRate: handleRateWithSwipeHint,
     onConfirmSuggested: activeSuggestedRating
       ? () => {

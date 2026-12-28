@@ -5,6 +5,7 @@ import {
   analyzeWordMorphemes,
   buildWordRootAnalysis,
   formatRootAnalysisAsMnemonic,
+  formatWordMeaningPreview,
   getWordStemCandidates,
   mergeWordRootAnalyses,
   normalizeLookupWord,
@@ -260,5 +261,12 @@ describe('wordRoots pure helpers', () => {
     );
     expect(overriddenByUser.source).toBe('ai-saved');
     expect(overriddenByUser.logic).toBe('用户个人定制拆解');
+  });
+
+  it('avoids duplicate POS prefixes when formatting cognate and family word previews', () => {
+    expect(formatWordMeaningPreview('n.', 'n. 消费者；用户')).toBe('n. 消费者；用户');
+    expect(formatWordMeaningPreview('n.', 'v. 统治')).toBe('v. 统治');
+    expect(formatWordMeaningPreview('adj.', '保持的')).toBe('adj. 保持的');
+    expect(formatWordMeaningPreview(undefined, '教师')).toBe('教师');
   });
 });

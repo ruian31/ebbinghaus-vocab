@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   BookmarkPlus,
@@ -11,18 +11,19 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { GlassCard } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
-import type { AccentType, AiMnemonicConfig, WordItem } from '../../types/vocab';
+import type { AccentType, AiMnemonicConfig, ShortcutMap, WordItem } from '../../types/vocab';
 import { DEFAULT_AI_CONFIG, isAiConfigReady } from '../../lib/aiMnemonic';
 import { generateAiWordRootAnalysis } from '../../lib/aiWordRoot';
 import { SHEET_EXIT_TRANSITION, refreshNestedGlass } from '../../lib/motion';
 import { triggerHapticImpact, triggerHapticNotification } from '../../lib/native';
+import { DEFAULT_SHORTCUTS, formatKeyCode, matchesShortcut } from '../../lib/shortcuts';
 import { speakWord } from '../../lib/speech';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import {
   buildWordRootAnalysis,
   formatRootAnalysisAsMnemonic,
+  formatWordMeaningPreview,
   type AnalyzedMorphemePart,
 } from '../../lib/wordRoots';
 import {
@@ -42,6 +43,10 @@ import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useMobileResizableSheet } from '../../hooks/useMobileResizableSheet';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
+import {
+  DesktopWordRootModal,
+  WORD_DRILL_STAGE_VARIANTS,
+} from './DesktopWordRootModal';
 
 export interface WordLookupTarget {
   word: string;
@@ -53,6 +58,7 @@ interface WordRootSheetProps {
   accent: AccentType;
   activeBookId: string;
   aiConfig?: AiMnemonicConfig;
+  shortcuts?: ShortcutMap;
   onWordAdded?: (word: WordItem) => void;
   onOpenAiSettings?: () => void;
   onClose: () => void;
@@ -89,6 +95,7 @@ export function WordRootSheet({
   accent,
   activeBookId,
   aiConfig = DEFAULT_AI_CONFIG,
+  shortcuts = DEFAULT_SHORTCUTS,
   onWordAdded,
   onOpenAiSettings,
   onClose,
@@ -97,6 +104,9 @@ export function WordRootSheet({
   const isMobile = useIsMobile();
   const useWebGLModal = glass && !isMobile;
   const mobileGlass = glass && isMobile;
+  const safeShortcuts = shortcuts ?? DEFAULT_SHORTCUTS;
+  const speakKeyLabel = safeShortcuts.speak ? formatKeyCode(safeShortcuts.speak) : '';
+  const rootsKeyLabel = safeShortcuts.roots ? formatKeyCode(safeShortcuts.roots) : '';
 
   const initialSyncRef = useRef<{
     result: WordLookupResult | null;
@@ -123,6 +133,7 @@ export function WordRootSheet({
   }
 
   const [history, setHistory] = useState<WordLookupTarget[]>([target]);
+  const [navDirection, setNavDirection] = useState(0);
   const [result, setResult] = useState<WordLookupResult | null>(() => initialSyncRef.current!.result);
   const [loading, setLoading] = useState(() => !initialSyncRef.current!.result);
   const [activeMorphemeId, setActiveMorphemeId] = useState<string | null>(
@@ -140,6 +151,7 @@ export function WordRootSheet({
   const [savedToMnemonic, setSavedToMnemonic] = useState(false);
 
   const currentTarget = history[history.length - 1] ?? target;
+  const stageKey = `${history.length}:${currentTarget.word.toLowerCase()}`;
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const prevTargetRef = useRef(target);
   const loadedTargetRef = useRef<WordLookupTarget | null>(
@@ -171,34 +183,103 @@ export function WordRootSheet({
 
   const sheetEntered = isMobile ? mobileSheet.hasEntered : desktopEntered;
 
+  const applySyncTransitionForTarget = useCallback((nextTarget: WordLookupTarget): boolean => {
+    const syncRes = lookupWordWithRootsSync(nextTarget.word, nextTarget.knownWord);
+    if (!syncRes) {
+      loadedTargetRef.current = null;
+      loadedFamilyKeyRef.current = null;
+      setLoading(true);
+      setResult(null);
+      setActiveMorphemeId(null);
+      setFamilyResult(null);
+      setLoadingFamily(false);
+      setAiError(null);
+      setSavedToMnemonic(false);
+      return false;
+    }
+    const nextMorphemeId = syncRes.analysis.explorableMorphemeIds[0] ?? null;
+    const syncFamily = nextMorphemeId
+      ? findMorphemeFamilyWordsSync(nextMorphemeId, syncRes.word)
+      : undefined;
+    loadedTargetRef.current = nextTarget;
+    loadedFamilyKeyRef.current =
+      nextMorphemeId && syncFamily !== undefined ? `${syncRes.word}::${nextMorphemeId}` : null;
+    setResult(syncRes);
+    setActiveMorphemeId(nextMorphemeId);
+    setFamilyResult(syncFamily ?? null);
+    setLoadingFamily(false);
+    setLoading(false);
+    setAiError(null);
+    setSavedToMnemonic(false);
+    return true;
+  }, []);
+
   // 外部 target 变更时重置历史栈（跳过首帧冗余更新）
   useEffect(() => {
     if (prevTargetRef.current === target) return;
     prevTargetRef.current = target;
+    setNavDirection(0);
     setHistory([target]);
   }, [target]);
 
   const handleBackOrClose = useCallback(() => {
     if (history.length > 1) {
       triggerHapticImpact('light');
+      const prevTarget = history[history.length - 2];
+      setNavDirection(-1);
+      if (prevTarget) {
+        applySyncTransitionForTarget(prevTarget);
+      }
       setHistory((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
       return;
     }
     onClose();
-  }, [history.length, onClose]);
+  }, [history, onClose, applySyncTransitionForTarget]);
 
   useBackInterceptor(true, handleBackOrClose);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.isComposing) return;
+      const el = e.target as HTMLElement | null;
+      if (
+        el &&
+        (el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.tagName === 'SELECT' ||
+          el.isContentEditable)
+      ) {
+        return;
+      }
+
       if (e.key === 'Escape') {
         e.preventDefault();
         handleBackOrClose();
+        return;
+      }
+
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.code === 'Backspace' && history.length > 1) {
+        e.preventDefault();
+        handleBackOrClose();
+        return;
+      }
+
+      if (safeShortcuts.roots && matchesShortcut(e.code, safeShortcuts.roots)) {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+
+      if (safeShortcuts.speak && matchesShortcut(e.code, safeShortcuts.speak) && result?.word) {
+        e.preventDefault();
+        void speakWord(result.word, accent);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleBackOrClose]);
+  }, [handleBackOrClose, history.length, safeShortcuts, onClose, result?.word, accent]);
 
   // 查询当前目标词（优先命中内存同步快路径，避免首帧及串查时骨架屏闪烁）
   useEffect(() => {
@@ -307,15 +388,37 @@ export function WordRootSheet({
     };
   }, [activeMorphemeId, result?.word, sheetEntered]);
 
-  const handleDrillWord = useCallback((nextWord: string) => {
-    const cleaned = nextWord.trim();
-    if (!cleaned) return;
+  const handleDrillWord = useCallback(
+    (nextWord: string) => {
+      const cleaned = nextWord.trim();
+      if (!cleaned) return;
+      const top = history[history.length - 1];
+      if (top && top.word.toLowerCase() === cleaned.toLowerCase()) return;
+      triggerHapticImpact('light');
+      const nextTarget: WordLookupTarget = { word: cleaned };
+      setNavDirection(1);
+      applySyncTransitionForTarget(nextTarget);
+      setHistory((prev) => [...prev.slice(-11), nextTarget]);
+    },
+    [history, applySyncTransitionForTarget]
+  );
+
+  const handleJumpHistory = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= history.length - 1) return;
+      const targetEntry = history[index];
+      setNavDirection(-1);
+      if (targetEntry) {
+        applySyncTransitionForTarget(targetEntry);
+      }
+      setHistory((prev) => prev.slice(0, index + 1));
+    },
+    [history, applySyncTransitionForTarget]
+  );
+
+  const handleSelectMorpheme = useCallback((morphemeId: string) => {
     triggerHapticImpact('light');
-    setHistory((prev) => {
-      const top = prev[prev.length - 1];
-      if (top && top.word.toLowerCase() === cleaned.toLowerCase()) return prev;
-      return [...prev.slice(-11), { word: cleaned }];
-    });
+    setActiveMorphemeId((prev) => (prev === morphemeId ? null : morphemeId));
   }, []);
 
   const handleAddToVocab = useCallback(async () => {
@@ -455,15 +558,15 @@ export function WordRootSheet({
             <button
               type="button"
               onClick={handleBackOrClose}
-              className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)]/80 px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition cursor-pointer"
+              className="inline-flex h-7 items-center justify-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)]/80 px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition cursor-pointer"
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
-              <span>返回</span>
+              <span className="text-trim">返回</span>
             </button>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--text-secondary)]">
               <GitBranch className="h-3.5 w-3.5 text-[var(--accent)]" />
-              <span>词根词缀与释义</span>
+              <span className="text-trim">词根词缀与释义</span>
             </span>
           )}
         </div>
@@ -477,20 +580,22 @@ export function WordRootSheet({
         </button>
       </div>
 
-      {/* Scrollable Content */}
-      <div
-        style={
-          isMobile
-            ? {
-                paddingBottom: Math.max(24, mobileSheet.bottomScrollPad + 20),
-                contain: 'layout style',
-              }
-            : { contain: 'layout style' }
-        }
-        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-4 ${
-          isMobile ? '' : 'pb-5'
-        }`}
-      >
+      {/* Scrollable Content with Push/Pop Navigation Animation */}
+      <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden">
+        <AnimatePresence initial={false} custom={navDirection}>
+          <motion.div
+            key={stageKey}
+            custom={navDirection}
+            variants={WORD_DRILL_STAGE_VARIANTS}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            style={{
+              paddingBottom: Math.max(24, mobileSheet.bottomScrollPad + 20),
+              contain: 'layout style',
+            }}
+            className="col-start-1 row-start-1 h-full min-h-0 w-full overflow-y-auto overscroll-contain px-5 py-4 space-y-4 will-change-transform"
+          >
         {loading || !result ? (
           <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[var(--text-muted)]">
             <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
@@ -750,8 +855,7 @@ export function WordRootSheet({
                         {c.word}
                       </div>
                       <div className="mt-0.5 truncate text-[11.5px] text-[var(--text-muted)]">
-                        {c.pos ? `${c.pos} ` : ''}
-                        {c.meaning}
+                        {formatWordMeaningPreview(c.pos, c.meaning)}
                       </div>
                     </button>
                   ))}
@@ -793,8 +897,7 @@ export function WordRootSheet({
                             )}
                           </div>
                           <div className="mt-0.5 truncate text-[11.5px] text-[var(--text-muted)]">
-                            {item.pos ? `${item.pos} ` : ''}
-                            {item.meaning}
+                            {formatWordMeaningPreview(item.pos, item.meaning)}
                           </div>
                         </button>
                       ))}
@@ -820,90 +923,87 @@ export function WordRootSheet({
             )}
           </>
         )}
+          </motion.div>
+        </AnimatePresence>
       </div>
     </div>
   );
 
-  if (!useWebGLModal) {
+  if (!isMobile) {
     return (
-      <div
-        data-glass-skip=""
-        data-no-drag="true"
-        onPointerDown={(e) => e.stopPropagation()}
-        onPointerMove={(e) => e.stopPropagation()}
-        onPointerUp={(e) => e.stopPropagation()}
-        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center overflow-clip sm:p-4"
-      >
-        <ModalBackdrop
-          onClick={onClose}
-          dragOpacity={isMobile ? mobileSheet.dragBackdropOpacity : undefined}
-        />
-        {isMobile ? (
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${currentTarget.word} · 词根词缀与释义`}
-            style={{
-              y: mobileSheet.sheetY,
-              height: mobileSheet.metrics.maxHeight + mobileSheet.sheetBottomSkirt,
-              marginBottom: -mobileSheet.sheetBottomSkirt,
-            }}
-            exit={{
-              y: mobileSheet.metrics.maxHeight + mobileSheet.sheetBottomSkirt,
-              transition: SHEET_EXIT_TRANSITION,
-            }}
-            onClick={(e) => e.stopPropagation()}
-            className={`relative z-10 flex w-full flex-col overflow-hidden rounded-t-[28px] will-change-transform ${
-              mobileGlass
-                ? 'border-t border-x border-black/10 bg-[#fbfcfe] shadow-[0_-12px_40px_rgba(15,23,42,0.2)] dark:border-white/14 dark:bg-[#141923] dark:shadow-[0_-14px_46px_rgba(0,0,0,0.58)]'
-                : 'border-t border-x border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
-            }`}
-          >
-            {modalBody}
-          </motion.div>
-        ) : (
-          <div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${currentTarget.word} · 词根词缀与释义`}
-            onClick={(e) => e.stopPropagation()}
-            className="relative z-10 flex max-h-[82vh] w-full sm:max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl will-change-transform"
-          >
-            {modalBody}
-          </div>
-        )}
-      </div>
+      <DesktopWordRootModal
+        dialogRef={dialogRef}
+        useWebGLModal={useWebGLModal}
+        history={history}
+        stageKey={stageKey}
+        navDirection={navDirection}
+        currentWord={currentTarget.word}
+        accent={accent}
+        result={result}
+        loading={loading}
+        analysis={analysis}
+        hasRootContent={hasRootContent}
+        cognates={cognates}
+        otherMnemonics={otherMnemonics}
+        activeMorphemeId={activeMorphemeId}
+        familyResult={familyResult}
+        loadingFamily={loadingFamily}
+        adding={adding}
+        aiReady={aiReady}
+        aiLoading={aiLoading}
+        aiError={aiError}
+        savingToMnemonic={savingToMnemonic}
+        savedToMnemonic={savedToMnemonic}
+        speakKeyLabel={speakKeyLabel}
+        rootsKeyLabel={rootsKeyLabel}
+        onSelectMorpheme={handleSelectMorpheme}
+        onDrillWord={handleDrillWord}
+        onJumpHistory={handleJumpHistory}
+        onBackOrClose={handleBackOrClose}
+        onClose={onClose}
+        onAddToVocab={() => void handleAddToVocab()}
+        onAiBreakdown={() => void handleAiBreakdown()}
+        onSaveRootToMnemonic={() => void handleSaveRootToMnemonic()}
+        onOpenAiSettings={onOpenAiSettings}
+      />
     );
   }
 
   return (
     <div
+      data-glass-skip=""
       data-no-drag="true"
       onPointerDown={(e) => e.stopPropagation()}
       onPointerMove={(e) => e.stopPropagation()}
       onPointerUp={(e) => e.stopPropagation()}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center overflow-clip"
     >
-      <ModalBackdrop onClick={onClose} />
-      <div
-        ref={dialogRef}
+      <ModalBackdrop
+        onClick={onClose}
+        dragOpacity={mobileSheet.dragBackdropOpacity}
+      />
+      <motion.div
         role="dialog"
         aria-modal="true"
         aria-label={`${currentTarget.word} · 词根词缀与释义`}
+        style={{
+          y: mobileSheet.sheetY,
+          height: mobileSheet.metrics.maxHeight + mobileSheet.sheetBottomSkirt,
+          marginBottom: -mobileSheet.sheetBottomSkirt,
+        }}
+        exit={{
+          y: mobileSheet.metrics.maxHeight + mobileSheet.sheetBottomSkirt,
+          transition: SHEET_EXIT_TRANSITION,
+        }}
         onClick={(e) => e.stopPropagation()}
-        className="relative z-10 w-full sm:max-w-lg will-change-transform"
+        className={`relative z-10 flex w-full flex-col overflow-hidden rounded-t-[28px] will-change-transform ${
+          mobileGlass
+            ? 'border-t border-x border-black/10 bg-[#fbfcfe] shadow-[0_-12px_40px_rgba(15,23,42,0.2)] dark:border-white/14 dark:bg-[#141923] dark:shadow-[0_-14px_46px_rgba(0,0,0,0.58)]'
+            : 'border-t border-x border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
+        }`}
       >
-        <GlassCard
-          tint={0.78}
-          blur={12}
-          className="flex max-h-[82vh] w-full flex-col rounded-[28px]"
-        >
-          <div data-glass-skip="" className="flex max-h-[82vh] w-full flex-col">
-            {modalBody}
-          </div>
-        </GlassCard>
-      </div>
+        {modalBody}
+      </motion.div>
     </div>
   );
 }

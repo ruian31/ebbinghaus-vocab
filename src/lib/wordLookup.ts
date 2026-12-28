@@ -292,16 +292,37 @@ export function lookupWordWithRootsSync(
     return buildResultFromWordItem(displayQuery, knownWord, false, savedAi, bankEntry);
   }
 
-  if (!localVocabMapCache) return null;
-  const candidates = getWordStemCandidates(normalized);
-  for (let i = 0; i < candidates.length; i += 1) {
-    const hit = localVocabMapCache.get(candidates[i]);
-    if (hit) {
-      const keys = [hit.word, candidates[0]];
-      const savedAi = findSavedAiAnalysis(savedAiCache, keys);
-      const bankEntry = savedAi ? null : lookupInWordRootsBankSync(keys);
-      if (bankEntry === undefined) return null;
-      return buildResultFromWordItem(displayQuery, hit, i > 0, savedAi, bankEntry);
+  if (localVocabMapCache) {
+    const candidates = getWordStemCandidates(normalized);
+    for (let i = 0; i < candidates.length; i += 1) {
+      const hit = localVocabMapCache.get(candidates[i]);
+      if (hit) {
+        const keys = [hit.word, candidates[0]];
+        const savedAi = findSavedAiAnalysis(savedAiCache, keys);
+        const bankEntry = savedAi ? null : lookupInWordRootsBankSync(keys);
+        if (bankEntry === undefined) return null;
+        return buildResultFromWordItem(displayQuery, hit, i > 0, savedAi, bankEntry);
+      }
+    }
+
+    if (bundledDictIndexCache) {
+      for (let i = 0; i < candidates.length; i += 1) {
+        const hit = bundledDictIndexCache.get(candidates[i]);
+        if (hit) {
+          const keys = [hit.w, candidates[0]];
+          const savedAi = findSavedAiAnalysis(savedAiCache, keys);
+          const bankEntry = savedAi ? null : lookupInWordRootsBankSync(keys);
+          if (bankEntry === undefined) return null;
+          return buildResultFromCompactEntry(
+            displayQuery,
+            hit,
+            i > 0,
+            'bundled-dict',
+            savedAi,
+            bankEntry
+          );
+        }
+      }
     }
   }
 

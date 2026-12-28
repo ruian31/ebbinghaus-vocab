@@ -5,6 +5,7 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
   speak: 'KeyR',
   undo: 'KeyZ',
   master: 'KeyM',
+  roots: 'KeyE',
   rate1: 'Digit1',
   rate2: 'Digit2',
   rate3: 'Digit3',
@@ -20,18 +21,19 @@ export const SHORTCUT_PRESETS: Array<{
   {
     id: 'default',
     label: '默认数字键',
-    desc: 'Space / R / Z / M / 1 2 3 4',
+    desc: 'Space / R / E / Z / M / 1 2 3 4',
     map: { ...DEFAULT_SHORTCUTS },
   },
   {
     id: 'right-hand',
     label: '右手盲打',
-    desc: 'Space / U / Z / M / J K L ;',
+    desc: 'Space / U / E / Z / M / J K L ;',
     map: {
       reveal: 'Space',
       speak: 'KeyU',
       undo: 'KeyZ',
       master: 'KeyM',
+      roots: 'KeyE',
       rate1: 'KeyJ',
       rate2: 'KeyK',
       rate3: 'KeyL',
@@ -41,12 +43,13 @@ export const SHORTCUT_PRESETS: Array<{
   {
     id: 'arrows',
     label: '方向键操作',
-    desc: 'Space / R / Z / M / ← ↓ ↑ →',
+    desc: 'Space / R / E / Z / M / ← ↓ ↑ →',
     map: {
       reveal: 'Space',
       speak: 'KeyR',
       undo: 'KeyZ',
       master: 'KeyM',
+      roots: 'KeyE',
       rate1: 'ArrowLeft',
       rate2: 'ArrowDown',
       rate3: 'ArrowUp',
@@ -61,6 +64,7 @@ export const SHORTCUT_META: Array<{
 }> = [
   { action: 'reveal', label: '翻卡 / 揭晓释义' },
   { action: 'speak', label: '朗读发音' },
+  { action: 'roots', label: '查看词根词缀' },
   { action: 'undo', label: '撤销上次操作' },
   { action: 'master', label: '一键标熟 / 斩词' },
   { action: 'rate1', label: '评分 · 忘记' },

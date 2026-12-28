@@ -682,6 +682,24 @@ export function mergeWordRootAnalyses(
 }
 
 /**
+ * 规范化词性与释义拼接：若释义本身已含词性前缀（如 `n. 消费者`），避免拼出重复的 `n. n. 消费者`。
+ */
+export function formatWordMeaningPreview(pos?: string, meaning?: string): string {
+  const cleanMeaning = (meaning || '').trim();
+  const cleanPos = (pos || '').trim();
+  if (!cleanPos) return cleanMeaning;
+  if (!cleanMeaning) return cleanPos;
+  const escapedPos = cleanPos.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (
+    new RegExp(`^${escapedPos}(?:\\s|$)`, 'i').test(cleanMeaning) ||
+    /^[a-z]{1,4}\.\s*/i.test(cleanMeaning)
+  ) {
+    return cleanMeaning;
+  }
+  return `${cleanPos} ${cleanMeaning}`;
+}
+
+/**
  * 将结构化词根分析格式化为一条精炼可读的单行文本（供用户手动点击「存入助记」时使用）
  */
 export function formatRootAnalysisAsMnemonic(analysis: WordRootAnalysis): string {

@@ -312,6 +312,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
   const revealKey = formatKeyCode(safeShortcuts.reveal);
   const speakKey = formatKeyCode(safeShortcuts.speak);
   const masterKey = safeShortcuts.master ? formatKeyCode(safeShortcuts.master) : '';
+  const rootsKey = safeShortcuts.roots ? formatKeyCode(safeShortcuts.roots) : '';
 
   const retryProgress = getRetryProgress(word);
   const stageBadge = word.inSessionRetry
@@ -561,7 +562,11 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
                   triggerHapticImpact('light');
                   onLookupWord(word.word, word);
                 }}
-                title="点击查看词根词缀与同根词"
+                title={
+                  rootsKey
+                    ? `点击查看词根词缀与同根词（快捷键 ${rootsKey}）`
+                    : '点击查看词根词缀与同根词'
+                }
                 className="group/word inline-flex max-w-full flex-wrap items-baseline gap-2 text-left cursor-pointer"
               >
                 <h1 className="text-[26px] md:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--text-primary)] group-hover/word:text-[var(--accent)] transition-colors break-words">
@@ -570,6 +575,11 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
                 <span className="inline-flex translate-y-[-2px] items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-black/[0.03] dark:bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] group-hover/word:border-[var(--accent)]/40 group-hover/word:bg-[var(--accent-soft)] group-hover/word:text-[var(--accent)] transition-colors">
                   <GitBranch className="h-2.5 w-2.5 shrink-0" />
                   <span className="text-trim">词根</span>
+                  {rootsKey && (
+                    <kbd className="hidden md:inline-flex items-center rounded bg-black/[0.06] dark:bg-white/[0.1] px-1 py-[1px] font-mono text-[10px] font-semibold leading-none text-[var(--text-secondary)] group-hover/word:bg-[var(--accent)]/15 group-hover/word:text-[var(--accent)]">
+                      {rootsKey}
+                    </kbd>
+                  )}
                 </span>
               </button>
             ) : (
