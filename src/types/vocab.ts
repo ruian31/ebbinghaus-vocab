@@ -253,6 +253,31 @@ export interface UserSettings {
   pendingRemoteEncryptedAiConfig?: EncryptedAiConfigBlob | null;
 }
 
+export interface SavedMorphemePart {
+  text: string;
+  kind: 'prefix' | 'root' | 'suffix' | 'stem';
+  meaning: string;
+  morphemeId?: string;
+}
+
+export interface SavedCognateItem {
+  word: string;
+  pos?: string;
+  meaning: string;
+}
+
+export interface SavedWordRootAnalysis {
+  word: string;
+  parts: SavedMorphemePart[];
+  logic: string;
+  /** 词源或基础根词说明（无词缀拆分时同样可在词根页展示） */
+  etymology?: string;
+  cognates?: SavedCognateItem[];
+  updatedAt: number;
+}
+
+export type WordRootCacheMap = Record<string, SavedWordRootAnalysis>;
+
 export interface SyncPayload {
   version: number;
   exportedAt: number;
@@ -264,5 +289,6 @@ export interface SyncPayload {
   progressResetAt?: number;
   encryptedAiConfig?: EncryptedAiConfigBlob;
   placementResult?: PlacementResult | null;
+  wordRootAnalyses?: WordRootCacheMap;
   settings?: Partial<UserSettings>;
 }
