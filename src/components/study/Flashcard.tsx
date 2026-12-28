@@ -38,8 +38,9 @@ import { SpellingPractice, type SpellInputBridge } from './SpellingPractice';
 export type CardTone = 'error' | 'warn' | 'info' | 'success';
 export type CardBorderEmphasis = 'active' | 'hover';
 
-/** 统一卡片与卡堆槽位高度：主流手机按视口自适应拉高消除短句滚动，小屏与软键盘弹起时保底 326px */
-export const FLASHCARD_HEIGHT_CLASS = 'h-[clamp(326px,47dvh,408px)] md:h-[420px]';
+/** 统一卡片与卡堆槽位高度：主流手机按视口自适应拉高消除短句滚动，弹层打开期间跟随冻结高度避免背景跳动 */
+export const FLASHCARD_HEIGHT_CLASS =
+  'h-[clamp(326px,calc(var(--app-viewport-h,100dvh)*0.47),408px)] md:h-[420px]';
 
 const FLAT_BORDER_TONE_CLASS: Record<CardTone, Record<CardBorderEmphasis, string>> = {
   error: {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { getGlassEngine, warmGlassEngine } from '@/components/liquid-glass/engine';
 import {
@@ -11,6 +11,7 @@ import { isAiConfigReady } from './lib/aiMnemonic';
 import { hasDemoQueryParam, stripDemoQueryParam } from './lib/demoMode';
 import { dispatchBackIntercept } from './lib/backInterceptor';
 import { isLiquidGlassEnabled } from './lib/liquidGlassMode';
+import { useModalBackgroundFreeze } from './lib/modalBackgroundFreeze';
 import type {
   ReturnEntry,
   StatsViewSnapshot,
@@ -100,6 +101,7 @@ function AppReadyFrame({
   children: ReactNode;
 }) {
   const glassReady = useGlassReady(frameRef, 900);
+  const frozenHeight = useModalBackgroundFreeze();
 
   useEffect(() => {
     if (glassReady) {
@@ -108,12 +110,22 @@ function AppReadyFrame({
   }, [glassReady, onFirstReady]);
 
   return (
-    <div
-      ref={frameRef}
-      data-glass-mode={glassModeKey}
-      className="h-full w-full"
-    >
-      {children}
+    <div className={frozenHeight !== null ? 'h-full w-full overflow-hidden' : 'h-full w-full'}>
+      <div
+        ref={frameRef}
+        data-glass-mode={glassModeKey}
+        style={
+          frozenHeight !== null
+            ? ({
+                height: `${frozenHeight}px`,
+                '--app-viewport-h': `${frozenHeight}px`,
+              } as CSSProperties)
+            : undefined
+        }
+        className={frozenHeight !== null ? 'w-full' : 'h-full w-full'}
+      >
+        {children}
+      </div>
     </div>
   );
 }

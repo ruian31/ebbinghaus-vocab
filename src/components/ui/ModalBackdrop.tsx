@@ -1,4 +1,6 @@
+import { useLayoutEffect } from 'react';
 import { motion, type MotionValue } from 'motion/react';
+import { acquireModalBackgroundFreeze } from '../../lib/modalBackgroundFreeze';
 import { BACKDROP_ENTER_TRANSITION, BACKDROP_EXIT_TRANSITION } from '../../lib/motion';
 
 interface ModalBackdropProps {
@@ -13,6 +15,8 @@ interface ModalBackdropProps {
  * dialog, the GPU caches the blurred layer once while the modal glides at 120fps.
  */
 export function ModalBackdrop({ onClick, dragOpacity }: ModalBackdropProps) {
+  useLayoutEffect(() => acquireModalBackgroundFreeze(), []);
+
   if (dragOpacity) {
     return (
       <motion.div

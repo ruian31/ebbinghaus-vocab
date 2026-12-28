@@ -74,12 +74,22 @@ export function GlobalSearchModal({
     loadRecentGlobalSearches()
   );
   const [addingKey, setAddingKey] = useState<string | null>(null);
+  const [mobileViewport, setMobileViewport] = useState<{ top: number; height: number } | null>(
+    null
+  );
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const keyboardNavRef = useRef(false);
   const lastMousePosRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handleClose = useCallback(() => {
+    if (isMobile) {
+      inputRef.current?.blur();
+    }
+    onClose();
+  }, [isMobile, onClose]);
 
   const localWords = useLiveQuery(() => db.words.toArray(), []) ?? [];
   const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
@@ -94,12 +104,43 @@ export function GlobalSearchModal({
     },
   });
 
-  useBackInterceptor(!suspended, onClose);
+  useBackInterceptor(!suspended, handleClose);
 
-  // 打开时自动聚焦输入框
+  // 移动端跟随 visualViewport 可视区域，确保结果列表始终贴合软键盘上方且不被遮挡
+  useEffect(() => {
+    if (!isMobile || typeof window === 'undefined') {
+      setMobileViewport(null);
+      return;
+    }
+
+    const syncViewport = () => {
+      const vv = window.visualViewport;
+      if (vv) {
+        setMobileViewport({
+          top: Math.max(0, Math.round(vv.offsetTop)),
+          height: Math.round(vv.height),
+        });
+      } else {
+        setMobileViewport({ top: 0, height: Math.round(window.innerHeight) });
+      }
+    };
+
+    syncViewport();
+    const vv = window.visualViewport;
+    window.addEventListener('resize', syncViewport);
+    vv?.addEventListener('resize', syncViewport);
+    vv?.addEventListener('scroll', syncViewport);
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      vv?.removeEventListener('resize', syncViewport);
+      vv?.removeEventListener('scroll', syncViewport);
+    };
+  }, [isMobile]);
+
+  // 打开时自动聚焦输入框（preventScroll 防止移动端 WebView 尝试滚动底层文档）
   useEffect(() => {
     const raf = window.requestAnimationFrame(() => {
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(raf);
   }, []);
@@ -160,11 +201,14 @@ export function GlobalSearchModal({
     (word: string, knownWord?: WordItem) => {
       const cleaned = word.trim();
       if (!cleaned) return;
+      if (isMobile) {
+        inputRef.current?.blur();
+      }
       triggerHapticImpact('light');
       setRecentSearches(recordRecentGlobalSearch(cleaned));
       onLookupWord(cleaned, knownWord);
     },
-    [onLookupWord]
+    [isMobile, onLookupWord]
   );
 
   const handleAddOrLink = useCallback(
@@ -221,7 +265,7 @@ export function GlobalSearchModal({
       if (e.isComposing) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        handleClose();
         return;
       }
       if (e.key === 'ArrowDown') {
@@ -253,19 +297,27 @@ export function GlobalSearchModal({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [suspended, hits, selectedIndex, trimmedQuery, looksLikeEnglish, handleOpenDetail, onClose]);
+  }, [suspended, hits, selectedIndex, trimmedQuery, looksLikeEnglish, handleOpenDetail, handleClose]);
+
+  const showResultsBody = !isMobile || Boolean(trimmedQuery) || recentSearches.length > 0;
+  const showFooter = !isMobile;
 
   const modalInner = (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Search Header */}
-      <div className="flex shrink-0 items-center gap-2.5 border-b border-[var(--border-subtle)] px-4 py-3 sm:px-5 sm:py-3.5">
+      <div
+        className={`flex shrink-0 items-center gap-2.5 px-3.5 py-2.5 sm:px-5 sm:py-3.5 ${
+          showResultsBody ? 'border-b border-[var(--border-subtle)]' : ''
+        }`}
+      >
         <Search className="h-[18px] w-[18px] shrink-0 text-[var(--accent)]" />
         <input
           ref={inputRef}
           type="text"
+          enterKeyHint="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索英文单词、词形或中文释义..."
+          placeholder={isMobile ? '搜索单词或中文释义' : '搜索英文单词、词形或中文释义...'}
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
@@ -282,7 +334,7 @@ export function GlobalSearchModal({
             type="button"
             onClick={() => {
               setQuery('');
-              inputRef.current?.focus();
+              inputRef.current?.focus({ preventScroll: true });
             }}
             aria-label="清空搜索"
             title="清空输入"
@@ -294,7 +346,7 @@ export function GlobalSearchModal({
         {isMobile ? (
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="关闭跨书查词"
             className="shrink-0 pl-1 text-[13.5px] font-medium text-[var(--accent)] active:opacity-70 transition cursor-pointer"
           >
@@ -303,7 +355,7 @@ export function GlobalSearchModal({
         ) : (
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="关闭跨书查词"
             title="关闭 (Esc)"
             className="shrink-0 rounded-md border border-[var(--border-subtle)] bg-black/[0.035] dark:bg-white/[0.06] px-2 py-1 font-mono text-[11px] leading-none text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] active:scale-95 transition cursor-pointer"
@@ -314,17 +366,18 @@ export function GlobalSearchModal({
       </div>
 
       {/* Results Body */}
+      {showResultsBody && (
       <div
         ref={listRef}
-        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 py-2.5 sm:px-3 sm:py-3"
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 py-2 sm:px-3 sm:py-3"
       >
         {!trimmedQuery ? (
           recentSearches.length > 0 ? (
-            <div className="space-y-2 px-2 py-1.5">
+            <div className="space-y-2 px-1.5 py-1 sm:px-2 sm:py-1.5">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-muted)]">
                   <Clock className="h-3.5 w-3.5" />
-                  最近查询
+                  {isMobile ? '最近' : '最近查询'}
                 </span>
                 <button
                   type="button"
@@ -342,7 +395,7 @@ export function GlobalSearchModal({
                     type="button"
                     onClick={() => {
                       setQuery(term);
-                      inputRef.current?.focus();
+                      inputRef.current?.focus({ preventScroll: true });
                     }}
                     className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-3 py-1 text-[12.5px] font-medium text-[var(--text-primary)] hover:border-[var(--accent)]/45 hover:text-[var(--accent)] active:scale-95 transition cursor-pointer"
                   >
@@ -357,24 +410,30 @@ export function GlobalSearchModal({
             </div>
           )
         ) : hits.length === 0 ? (
-          <div className="px-3 py-8 text-center space-y-3">
+          <div className="px-3 py-6 sm:py-8 text-center space-y-2.5 sm:space-y-3">
             {indexLoading ? (
               <div className="inline-flex items-center gap-2 text-[13.5px] text-[var(--text-muted)]">
                 <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
-                <span>正在加载全部词书索引…</span>
+                <span>{isMobile ? '正在加载词书索引…' : '正在加载全部词书索引…'}</span>
               </div>
             ) : (
               <>
                 <p className="text-[14px] font-medium text-[var(--text-primary)]">
-                  全部词书与本地词库暂未收录「{trimmedQuery}」
+                  {isMobile
+                    ? `未找到「${trimmedQuery}」`
+                    : `全部词书与本地词库暂未收录「${trimmedQuery}」`}
                 </p>
-                <p className="text-[12.5px] text-[var(--text-muted)]">
-                  {looksLikeEnglish
-                    ? '你可以直接打开词根拆解引擎查看构词含义，或使用 AI 拆解并加入生词本。'
-                    : '请检查拼写，或尝试输入更简短的英文词干 / 中文关键词。'}
-                </p>
+                {(!isMobile || !looksLikeEnglish) && (
+                  <p className="text-[12.5px] text-[var(--text-muted)]">
+                    {looksLikeEnglish
+                      ? '你可以直接打开词根拆解引擎查看构词含义，或使用 AI 拆解并加入生词本。'
+                      : isMobile
+                      ? '请检查拼写或换个关键词'
+                      : '请检查拼写，或尝试输入更简短的英文词干 / 中文关键词。'}
+                  </p>
+                )}
                 {looksLikeEnglish && (
-                  <div className="pt-1">
+                  <div className="pt-0.5 sm:pt-1">
                     <button
                       type="button"
                       onClick={() => handleOpenDetail(trimmedQuery)}
@@ -541,7 +600,11 @@ export function GlobalSearchModal({
                 >
                   <span className="inline-flex items-center gap-2">
                     <GitBranch className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                    <span>直接用词根引擎 / AI 拆解「{trimmedQuery}」</span>
+                    <span>
+                      {isMobile
+                        ? `词根 / AI 拆解「${trimmedQuery}」`
+                        : `直接用词根引擎 / AI 拆解「${trimmedQuery}」`}
+                    </span>
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 opacity-70" />
                 </button>
@@ -550,19 +613,15 @@ export function GlobalSearchModal({
           </div>
         )}
       </div>
+      )}
 
-      {/* Footer */}
+      {/* Footer (桌面端展示快捷键提示与词库规模，移动端省去冗余提示条) */}
+      {showFooter && (
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--border-subtle)] px-4 py-2 text-[11.5px] text-[var(--text-muted)]">
         <div className="flex items-center gap-3">
-          {!isMobile ? (
-            <>
-              <span>↑↓ 选择</span>
-              <span>Enter 查看词根与释义</span>
-              <span>Esc 关闭</span>
-            </>
-          ) : (
-            <span>点按词条可查看词根词缀、例句与同根词</span>
-          )}
+          <span>↑↓ 选择</span>
+          <span>Enter 查看词根与释义</span>
+          <span>Esc 关闭</span>
         </div>
         {indexedWordCount > 0 && (
           <span className="shrink-0 tabular-nums">
@@ -570,15 +629,26 @@ export function GlobalSearchModal({
           </span>
         )}
       </div>
+      )}
     </div>
   );
 
   return (
     <div
       data-no-drag="true"
-      className="fixed inset-0 z-50 flex items-start justify-center p-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-4 sm:pt-[9vh]"
+      data-modal-overlay="true"
+      style={
+        isMobile && mobileViewport
+          ? {
+              top: `${mobileViewport.top}px`,
+              bottom: 'auto',
+              height: `${mobileViewport.height}px`,
+            }
+          : undefined
+      }
+      className="fixed inset-x-0 top-0 bottom-0 z-50 flex items-start justify-center p-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 sm:pt-[9vh]"
     >
-      <ModalBackdrop onClick={onClose} />
+      <ModalBackdrop onClick={handleClose} />
 
       {useWebGLModal ? (
         <div
@@ -612,7 +682,7 @@ export function GlobalSearchModal({
           exit={{ opacity: 0, y: isMobile ? -10 : 8, scale: isMobile ? 1 : 0.985 }}
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           onClick={(e) => e.stopPropagation()}
-          className={`relative z-10 flex w-full max-w-[660px] max-h-[min(82vh,640px)] flex-col overflow-hidden rounded-[22px] sm:rounded-[26px] ${
+          className={`relative z-10 flex w-full max-w-[660px] max-h-full sm:max-h-[min(82vh,640px)] flex-col overflow-hidden rounded-[20px] sm:rounded-[26px] ${
             glass
               ? 'border border-black/10 bg-white/96 shadow-[0_20px_54px_rgba(15,23,42,0.22)] dark:border-white/14 dark:bg-[#141923]/96'
               : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'

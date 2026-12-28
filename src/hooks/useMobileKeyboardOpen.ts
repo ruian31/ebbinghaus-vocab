@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isModalOverlayActive } from '../lib/modalBackgroundFreeze';
 import { useIsMobile } from './useIsMobile';
 
 function isTextInputElement(el: Element | null): el is HTMLElement {
@@ -14,14 +15,19 @@ function isTextInputElement(el: Element | null): el is HTMLElement {
   return false;
 }
 
+function isInsideModalOverlay(el: Element | null): boolean {
+  if (!(el instanceof Element)) return false;
+  return Boolean(el.closest('[role="dialog"], [aria-modal="true"], [data-modal-overlay="true"]'));
+}
+
 function getViewportHeight(): number {
   if (typeof window === 'undefined') return 0;
   return window.visualViewport?.height ?? window.innerHeight;
 }
 
 /**
- * 精准检测移动端软键盘是否弹起：
- * - 聚焦文本输入时立即响应（0ms 消除底部导航栏与大块留白，避免键盘弹起瞬间卡片被腰斩）
+ * 精准检测移动端软键盘是否弹起（仅作用于底层页面输入，忽略模态弹层内的搜索/表单键盘）：
+ * - 聚焦底层文本输入时立即响应（0ms 消除底部导航栏与大块留白，避免键盘弹起瞬间卡片被腰斩）
  * - 监听 visualViewport / window 高度回弹：当用户通过 Android 键盘收起键关闭键盘时，
  *   自动恢复常态布局并失焦隐藏输入框，确保再次点击可顺畅唤起键盘。
  */
@@ -47,6 +53,11 @@ export function useMobileKeyboardOpen(): boolean {
     };
 
     const handleViewportChange = () => {
+      // 模态弹层（如全局查词）展示或收起期间，不因弹层键盘改变底层页面布局
+      if (isModalOverlayActive() || isInsideModalOverlay(document.activeElement)) {
+        return;
+      }
+
       const h = getViewportHeight();
       if (h > baselineHeight) {
         baselineHeight = h;
@@ -68,7 +79,9 @@ export function useMobileKeyboardOpen(): boolean {
     };
 
     const handleFocusIn = (e: FocusEvent) => {
-      if (!isTextInputElement(e.target as Element | null)) return;
+      const target = e.target as Element | null;
+      if (!isTextInputElement(target)) return;
+      if (isModalOverlayActive() || isInsideModalOverlay(target)) return;
       clearBlurTimer();
       setOpen(true);
     };
@@ -77,7 +90,8 @@ export function useMobileKeyboardOpen(): boolean {
       clearBlurTimer();
       focusBlurTimer = window.setTimeout(() => {
         focusBlurTimer = null;
-        if (!isTextInputElement(document.activeElement)) {
+        const active = document.activeElement;
+        if (!isTextInputElement(active) || isInsideModalOverlay(active)) {
           sawShrink = false;
           setOpen(false);
         }
@@ -88,7 +102,8 @@ export function useMobileKeyboardOpen(): boolean {
       sawShrink = false;
       window.setTimeout(() => {
         baselineHeight = getViewportHeight();
-        if (!isTextInputElement(document.activeElement)) {
+        const active = document.activeElement;
+        if (!isTextInputElement(active) || isInsideModalOverlay(active)) {
           setOpen(false);
         }
       }, 240);
