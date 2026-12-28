@@ -467,6 +467,8 @@ export function WordRootSheet({
                     <span className="rounded-full bg-black/[0.05] dark:bg-white/[0.08] px-2 py-0.5 text-[10.5px] font-normal text-[var(--text-muted)]">
                       {analysis.source === 'ai-saved'
                         ? 'AI 拆解'
+                        : analysis.source === 'bank-ai'
+                        ? '预置词根库'
                         : analysis.source === 'dict-formula'
                         ? '词库拆解'
                         : '词根引擎'}
@@ -474,24 +476,26 @@ export function WordRootSheet({
                   )}
                 </div>
                 <div className="flex items-center gap-1.5">
-                  {hasRootContent && analysis?.source === 'ai-saved' && result.existingWord && (
-                    <button
-                      type="button"
-                      disabled={savingToMnemonic || savedToMnemonic}
-                      onClick={() => void handleSaveRootToMnemonic()}
-                      title="可选：将此拆解复制一条到闪卡助记中"
-                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)]/80 px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 disabled:opacity-60 transition cursor-pointer"
-                    >
-                      {savedToMnemonic ? (
-                        <Check className="h-3 w-3 text-emerald-500" />
-                      ) : savingToMnemonic ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <BookmarkPlus className="h-3 w-3" />
-                      )}
-                      <span>{savedToMnemonic ? '已存入助记' : '存入助记'}</span>
-                    </button>
-                  )}
+                  {hasRootContent &&
+                    (analysis?.source === 'ai-saved' || analysis?.source === 'bank-ai') &&
+                    result.existingWord && (
+                      <button
+                        type="button"
+                        disabled={savingToMnemonic || savedToMnemonic}
+                        onClick={() => void handleSaveRootToMnemonic()}
+                        title="可选：将此拆解复制一条到闪卡助记中"
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)]/80 px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 disabled:opacity-60 transition cursor-pointer"
+                      >
+                        {savedToMnemonic ? (
+                          <Check className="h-3 w-3 text-emerald-500" />
+                        ) : savingToMnemonic ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <BookmarkPlus className="h-3 w-3" />
+                        )}
+                        <span>{savedToMnemonic ? '已存入助记' : '存入助记'}</span>
+                      </button>
+                    )}
                   {aiReady && (
                     <button
                       type="button"
@@ -575,6 +579,13 @@ export function WordRootSheet({
                     <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/65 dark:bg-black/15 px-3 py-2 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                       <span className="mr-1 font-medium text-[var(--text-primary)]">词源：</span>
                       {analysis.etymology}
+                    </div>
+                  )}
+
+                  {analysis.curatedMnemonic && (
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/65 dark:bg-black/15 px-3 py-2 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                      <span className="mr-1 font-medium text-[var(--text-primary)]">精选助记：</span>
+                      {analysis.curatedMnemonic}
                     </div>
                   )}
 

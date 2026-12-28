@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAiWordRootResponse } from '../aiWordRoot';
+import { decodeBankRootEntry } from '../wordRootsBank';
 import {
   analyzeWordMorphemes,
   buildWordRootAnalysis,
@@ -222,5 +223,42 @@ describe('wordRoots pure helpers', () => {
     expect(formatRootAnalysisAsMnemonic(analysis)).toBe(
       'super-(在上方) + vis(看) → 从上方看管 → 监督'
     );
+  });
+
+  it('decodes compact static word-roots-bank entries and respects priority: personal AI > prebuilt bank', () => {
+    const decoded = decodeBankRootEntry('supervise', {
+      s: 'a',
+      p: [
+        ['super-', 'p', '在上方'],
+        ['vis', 'r', '看'],
+        ['-e', 's', '动词后缀'],
+      ],
+      l: '从上方看管 → 监督、管理',
+      e: '源自拉丁语 supervidere',
+      c: [['visible', 'adj.', '可见的']],
+      m: 'super(上方) + vis(看) → 居高临下监督管理',
+    });
+    expect(decoded).not.toBeNull();
+    expect(decoded?.source).toBe('bank-ai');
+    expect(decoded?.curatedMnemonic).toContain('监督管理');
+
+    const fromBank = buildWordRootAnalysis('supervise', [], null, decoded);
+    expect(fromBank.source).toBe('bank-ai');
+    expect(fromBank.parts[1].morphemeId).toBe('root:vis');
+    expect(fromBank.curatedMnemonic).toContain('监督管理');
+
+    const overriddenByUser = buildWordRootAnalysis(
+      'supervise',
+      [],
+      {
+        word: 'supervise',
+        parts: [{ text: 'super-', kind: 'prefix', meaning: '超级' }],
+        logic: '用户个人定制拆解',
+        updatedAt: 999,
+      },
+      decoded
+    );
+    expect(overriddenByUser.source).toBe('ai-saved');
+    expect(overriddenByUser.logic).toBe('用户个人定制拆解');
   });
 });
