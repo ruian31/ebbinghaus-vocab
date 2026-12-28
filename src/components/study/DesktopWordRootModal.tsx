@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { GlassCard } from '@/components/liquid-glass';
-import type { AccentType } from '../../types/vocab';
+import type { AccentType, DictBookMeta } from '../../types/vocab';
 import { getMorphemeById } from '../../data/morphemes';
 import { speakWord } from '../../lib/speech';
 import {
@@ -24,6 +24,7 @@ import {
 } from '../../lib/wordRoots';
 import type { MorphemeFamilyResult, WordLookupResult } from '../../lib/wordLookup';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
+import { BookBadgeList } from '../vocab/BookBadgeList';
 
 export interface DesktopWordRootTarget {
   word: string;
@@ -61,6 +62,10 @@ export interface DesktopWordRootModalProps {
   currentWord: string;
   accent: AccentType;
   result: WordLookupResult | null;
+  displayBookIds?: string[];
+  catalogMap?: Map<string, DictBookMeta>;
+  activeBookSet?: Set<string>;
+  installedSet?: Set<string>;
   loading: boolean;
   analysis?: WordRootAnalysis;
   hasRootContent: boolean;
@@ -145,6 +150,10 @@ function getDesktopChipStyle(kind: AnalyzedMorphemePart['kind'], selected: boole
 interface DesktopWordRootStageProps {
   accent: AccentType;
   result: WordLookupResult | null;
+  displayBookIds?: string[];
+  catalogMap?: Map<string, DictBookMeta>;
+  activeBookSet?: Set<string>;
+  installedSet?: Set<string>;
   loading: boolean;
   analysis?: WordRootAnalysis;
   hasRootContent: boolean;
@@ -177,6 +186,10 @@ interface DesktopWordRootStageProps {
 function DesktopWordRootStage({
   accent,
   result,
+  displayBookIds = [],
+  catalogMap,
+  activeBookSet,
+  installedSet,
   loading,
   analysis,
   hasRootContent,
@@ -317,6 +330,18 @@ function DesktopWordRootStage({
             <p className="text-[13.5px] text-[var(--text-muted)]">
               本地离线词典暂未收录该词释义，已自动尝试下方词根词缀拆解。
             </p>
+          )}
+
+          {displayBookIds.length > 0 && catalogMap && activeBookSet && installedSet && (
+            <BookBadgeList
+              bookIds={displayBookIds}
+              catalogMap={catalogMap}
+              activeBookSet={activeBookSet}
+              installedSet={installedSet}
+              maxVisible={5}
+              compact
+              showPrefixIcon
+            />
           )}
         </div>
 
@@ -661,6 +686,10 @@ export function DesktopWordRootModal({
   currentWord,
   accent,
   result,
+  displayBookIds = [],
+  catalogMap,
+  activeBookSet,
+  installedSet,
   loading,
   analysis,
   hasRootContent,
@@ -820,6 +849,10 @@ export function DesktopWordRootModal({
             <DesktopWordRootStage
               accent={accent}
               result={result}
+              displayBookIds={displayBookIds}
+              catalogMap={catalogMap}
+              activeBookSet={activeBookSet}
+              installedSet={installedSet}
               loading={loading}
               analysis={analysis}
               hasRootContent={hasRootContent}

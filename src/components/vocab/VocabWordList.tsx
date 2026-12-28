@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { motion } from 'motion/react';
-import { CheckCheck, Edit2, RotateCcw, Trash2, Volume2 } from 'lucide-react';
+import { CheckCheck, Edit2, RotateCcw, Volume2 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import type { AccentType, WordItem, WordStatus } from '../../types/vocab';
 import { formatLastLapsedLabel, type LapsedWordEntry } from '../../lib/lapsedWords';
@@ -30,7 +30,6 @@ interface VocabWordListProps {
   onLookupWord?: (word: string, knownWord?: WordItem) => void;
   onToggleMasterWord: (word: WordItem) => void;
   onEditWord: (word: WordItem) => void;
-  onDeleteWord: (word: WordItem) => void;
   onLoadMore: () => void;
 }
 
@@ -55,7 +54,6 @@ export const VocabWordList = memo(function VocabWordList({
   onLookupWord,
   onToggleMasterWord,
   onEditWord,
-  onDeleteWord,
   onLoadMore,
 }: VocabWordListProps) {
   const useWebGLChrome = glass && !isMobile;
@@ -290,18 +288,9 @@ export const VocabWordList = memo(function VocabWordList({
                         onClick={() => onEditWord(item)}
                         aria-label="编辑"
                         title="编辑单词"
-                        className="flex h-full w-8.5 items-center justify-center text-[var(--text-secondary)] hover:bg-black/8 dark:hover:bg-white/12 hover:text-[var(--text-primary)] active:scale-90 transition-[background-color,color,transform] cursor-pointer"
+                        className="flex h-full w-9 items-center justify-center pr-0.5 text-[var(--text-secondary)] hover:bg-black/8 dark:hover:bg-white/12 hover:text-[var(--text-primary)] active:scale-90 transition-[background-color,color,transform] cursor-pointer"
                       >
                         <Edit2 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteWord(item)}
-                        aria-label="删除"
-                        title="删除单词"
-                        className="flex h-full w-9 items-center justify-center pr-0.5 text-[var(--text-secondary)] hover:bg-rose-500/18 hover:text-rose-500 active:scale-90 transition-[background-color,color,transform] cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   ) : (
@@ -344,15 +333,6 @@ export const VocabWordList = memo(function VocabWordList({
                         className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] active:scale-90 transition-[background-color,color,transform] cursor-pointer"
                       >
                         <Edit2 className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteWord(item)}
-                        aria-label="删除"
-                        title="删除单词"
-                        className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-rose-500/10 hover:text-rose-500 active:scale-90 transition-[background-color,color,transform] cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                   )}

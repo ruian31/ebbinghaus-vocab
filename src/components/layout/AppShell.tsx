@@ -14,6 +14,7 @@ import {
   PieChart,
   RefreshCw,
   RotateCw,
+  Search,
   Settings,
   Sun,
   User,
@@ -41,6 +42,7 @@ interface AppShellProps {
   accountName?: string;
   onSyncClick: () => void;
   onAccountClick: () => void;
+  onOpenGlobalSearch?: () => void;
   isDark: boolean;
   onToggleTheme: () => void;
   mainRef?: MutableRefObject<HTMLElement | null>;
@@ -111,6 +113,7 @@ export function AppShell({
   accountName,
   onSyncClick,
   onAccountClick,
+  onOpenGlobalSearch,
   isDark,
   onToggleTheme,
   mainRef,
@@ -123,6 +126,10 @@ export function AppShell({
   const pwaInstall = usePwaInstall();
   const mobileKeyboardOpen = useMobileKeyboardOpen();
   const [installModalOpen, setInstallModalOpen] = useState(false);
+  const searchShortcutHint =
+    typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent)
+      ? '⌘K'
+      : 'Ctrl K';
 
   const handleToggleThemeClick = (e: ReactMouseEvent<HTMLElement>) => {
     recordThemeTransitionOriginFromEvent(e);
@@ -268,6 +275,25 @@ export function AppShell({
             </span>
             {import.meta.env.DEV && <NativeLiveReloadBadge />}
           </div>
+
+          {onOpenGlobalSearch && (
+            <div className="px-3 pb-2">
+              <button
+                type="button"
+                onClick={onOpenGlobalSearch}
+                title={`全局跨书查词 (${searchShortcutHint})`}
+                className="flex h-9 w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-left text-[13px] text-[var(--text-secondary)] hover:border-[var(--accent)]/45 hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <Search className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                  <span className="truncate leading-normal">全局查词</span>
+                </span>
+                <kbd className="shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-1.5 py-0.5 font-mono text-[10.5px] leading-none text-[var(--text-muted)]">
+                  {searchShortcutHint}
+                </kbd>
+              </button>
+            </div>
+          )}
 
           <nav className="flex-1 space-y-1 px-3 py-2" aria-label="主导航">
             {NAV_ITEMS.map(({ key, desktopLabel, icon: Icon }) => {
@@ -417,7 +443,27 @@ export function AppShell({
               </span>
               {import.meta.env.DEV && <NativeLiveReloadBadge />}
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center">
+              {onOpenGlobalSearch && (
+                <>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.92 }}
+                    onClick={onOpenGlobalSearch}
+                    aria-label="跨词书查词"
+                    title="跨全部词书查词"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 text-[12.5px] font-medium text-[var(--accent)] active:opacity-80 cursor-pointer"
+                  >
+                    <Search className="h-3.5 w-3.5 shrink-0" />
+                    <span className="leading-normal">查词</span>
+                  </motion.button>
+                  <span
+                    aria-hidden="true"
+                    className="mx-2.5 h-4 w-px shrink-0 bg-[var(--border-subtle)]"
+                  />
+                </>
+              )}
+              <div className="flex items-center gap-1.5">
               {pwaInstall.showWebInstallEntry && (
                 <motion.button
                   type="button"
@@ -474,6 +520,7 @@ export function AppShell({
                   )}
                 </motion.button>
               )}
+              </div>
             </div>
           </div>
           <div className="h-[3px] w-full bg-[var(--bg-subtle)] overflow-hidden">
@@ -554,6 +601,28 @@ export function AppShell({
           </span>
           {import.meta.env.DEV && <NativeLiveReloadBadge />}
         </div>
+
+        {onOpenGlobalSearch && (
+          <div className="px-3 pb-2">
+            <GlassButton
+              size="sm"
+              material="clear"
+              onClick={onOpenGlobalSearch}
+              title={`全局跨书查词 (${searchShortcutHint})`}
+              className="w-full !h-9 !px-3 !justify-between text-[13px] font-medium"
+            >
+              <span className="flex w-full min-w-0 items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2 text-[var(--text-secondary)]">
+                  <Search className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                  <span className="truncate leading-normal">全局查词</span>
+                </span>
+                <kbd className="shrink-0 rounded-md border border-black/10 dark:border-white/15 bg-black/[0.05] dark:bg-white/[0.08] px-1.5 py-0.5 font-mono text-[10px] leading-none text-[var(--text-muted)]">
+                  {searchShortcutHint}
+                </kbd>
+              </span>
+            </GlassButton>
+          </div>
+        )}
 
         <nav className="flex-1 px-3 py-2" aria-label="主导航">
           <GlassTabs
@@ -701,7 +770,26 @@ export function AppShell({
             {import.meta.env.DEV && <NativeLiveReloadBadge />}
           </div>
           {/* 移动端顶栏采用轻量 CSS 玻璃圆形按钮，避免 WebGL2 阴影画布下溢到 <main> 导致滚动时每帧触发整页 DOM 快照 */}
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center">
+            {onOpenGlobalSearch && (
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenGlobalSearch}
+                  aria-label="跨词书查词"
+                  title="跨全部词书查词"
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-2.5 text-[12.5px] font-medium text-[var(--accent)] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_1px_4px_rgba(15,23,42,0.06)] active:scale-92 transition-transform cursor-pointer"
+                >
+                  <Search className="h-3.5 w-3.5 shrink-0" />
+                  <span className="leading-normal">查词</span>
+                </button>
+                <span
+                  aria-hidden="true"
+                  className="mx-2.5 h-4 w-px shrink-0 bg-black/10 dark:bg-white/14"
+                />
+              </>
+            )}
+            <div className="flex items-center gap-2">
             {pwaInstall.showWebInstallEntry && (
               <button
                 type="button"
@@ -754,6 +842,7 @@ export function AppShell({
                 )}
               </button>
             )}
+            </div>
           </div>
         </div>
         <div className="h-[3px] w-full bg-[var(--bg-subtle)] overflow-hidden">

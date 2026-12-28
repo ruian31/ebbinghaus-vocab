@@ -10,11 +10,11 @@ import {
 } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'motion/react';
-import { BookMarked, Compass, Plus, Search, Upload, X } from 'lucide-react';
+import { BookMarked, Compass, Globe, Plus, Search, Upload, X } from 'lucide-react';
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import { toast } from '@/components/ui/Toast';
-import type { AccentType, WordItem } from '../types/vocab';
+import type { AccentType, DictBookMeta, WordItem } from '../types/vocab';
 import { db, notifyLocalDataChanged } from '../lib/db';
 import { isNoBookSelected, isWordInBook, parseActiveBookIds } from '../lib/dictLoader';
 import {
@@ -36,10 +36,12 @@ import type { VocabViewSnapshot } from '../lib/navigationStack';
 import { SPRING_SNAPPY } from '../lib/motion';
 import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { useGlobalWordSearch } from '../hooks/useGlobalWordSearch';
 import { WordFormModal } from '../components/vocab/WordFormModal';
 import { ImportModal } from '../components/vocab/ImportModal';
 import { LapsedWordsPanel } from '../components/vocab/LapsedWordsPanel';
 import { VocabWordList, type VocabFilter } from '../components/vocab/VocabWordList';
+import { CrossBookResultsPanel } from '../components/vocab/CrossBookResultsPanel';
 
 export interface VocabLapsedPreset {
   categories: LapsedTier[];
@@ -55,6 +57,8 @@ interface VocabPageProps {
   intervalsHours: number[];
   activeBookId: string;
   activeBookName: string;
+  catalog?: DictBookMeta[];
+  installedSet?: Set<string>;
   lapsedPreset?: VocabLapsedPreset | null;
   onConsumeLapsedPreset?: () => void;
   restorePreset?: VocabRestorePreset | null;
@@ -64,6 +68,7 @@ interface VocabPageProps {
   onOpenPlacementTest?: (mode: 'quiz' | 'result') => void;
   onStartLapsedPractice: (words: WordItem[]) => void;
   onLookupWord?: (word: string, knownWord?: WordItem) => void;
+  onWordAdded?: (word: WordItem) => void;
 }
 
 const DESKTOP_PAGE_SIZE = 60;
@@ -82,6 +87,8 @@ export const VocabPage = memo(function VocabPage({
   intervalsHours,
   activeBookId,
   activeBookName,
+  catalog = [],
+  installedSet: installedSetProp,
   lapsedPreset,
   onConsumeLapsedPreset,
   restorePreset,
@@ -91,6 +98,7 @@ export const VocabPage = memo(function VocabPage({
   onOpenPlacementTest,
   onStartLapsedPractice,
   onLookupWord,
+  onWordAdded,
 }: VocabPageProps) {
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
@@ -109,6 +117,9 @@ export const VocabPage = memo(function VocabPage({
 
   const [query, setQuery] = useState(() => restorePreset?.query ?? '');
   const deferredQuery = useDeferredValue(query);
+  const [searchScope, setSearchScope] = useState<'book' | 'all'>(
+    () => (lapsedPreset ? 'book' : restorePreset?.searchScope ?? 'book')
+  );
   const [filter, setFilter] = useState<VocabFilter>(() =>
     lapsedPreset ? 'lapsed' : restorePreset?.filter ?? 'all'
   );
@@ -146,6 +157,7 @@ export const VocabPage = memo(function VocabPage({
 
   useEffect(() => {
     if (!lapsedPreset) return;
+    setSearchScope('book');
     setFilter('lapsed');
     setSelectedLapsedTiers(lapsedPreset.categories);
     setLapsedTimeRange('all');
@@ -158,6 +170,7 @@ export const VocabPage = memo(function VocabPage({
       skipNextVisibleResetRef.current = true;
       setFilter(restorePreset.filter);
       setQuery(restorePreset.query);
+      setSearchScope(restorePreset.searchScope ?? 'book');
       setSelectedLapsedTiers([...restorePreset.selectedLapsedTiers]);
       setLapsedTimeRange(restorePreset.lapsedTimeRange);
       setLapsedSortBy(restorePreset.lapsedSortBy);
@@ -190,6 +203,7 @@ export const VocabPage = memo(function VocabPage({
     snapshotRef.current = {
       filter,
       query,
+      searchScope,
       selectedLapsedTiers,
       lapsedTimeRange,
       lapsedSortBy,
@@ -201,6 +215,7 @@ export const VocabPage = memo(function VocabPage({
     snapshotRef,
     filter,
     query,
+    searchScope,
     selectedLapsedTiers,
     lapsedTimeRange,
     lapsedSortBy,
@@ -209,13 +224,39 @@ export const VocabPage = memo(function VocabPage({
     visibleCount,
   ]);
 
+  const allLocalWords = vocabData?.words ?? [];
+  const installedSet = useMemo(
+    () => installedSetProp ?? new Set<string>(),
+    [installedSetProp]
+  );
+  const catalogMap = useMemo(
+    () => new Map(catalog.map((b) => [b.id, b])),
+    [catalog]
+  );
+  const activeBookSet = useMemo(() => {
+    const parsed = parseActiveBookIds(activeBookId);
+    if (!parsed) return new Set(installedSet);
+    return new Set(parsed);
+  }, [activeBookId, installedSet]);
+
   const activeWords = useMemo(
     () =>
-      (vocabData?.words ?? [])
+      allLocalWords
         .filter((w) => !w.deleted && isWordInBook(w, activeBookId))
         .sort((a, b) => b.updatedAt - a.updatedAt),
-    [vocabData?.words, activeBookId]
+    [allLocalWords, activeBookId]
   );
+
+  const hasSearchQuery = Boolean(deferredQuery.trim());
+  const crossBookSearch = useGlobalWordSearch({
+    enabled: searchScope === 'all' || hasSearchQuery,
+    query: deferredQuery,
+    localWords: allLocalWords,
+    activeBookId,
+    installedSet,
+    excludeActiveBook: searchScope === 'book',
+    limit: searchScope === 'all' ? 80 : 30,
+  });
 
   // 非「易忘词」页签搜索时避免重复重算易忘词统计
   const lapsedQuery = filter === 'lapsed' ? deferredQuery : '';
@@ -418,11 +459,6 @@ export const VocabPage = memo(function VocabPage({
     [intervalsHours]
   );
 
-  const handleDelete = useCallback(async (w: WordItem) => {
-    await db.words.put({ ...w, deleted: true, updatedAt: Date.now() });
-    notifyLocalDataChanged();
-  }, []);
-
   const handleBatchImport = useCallback(
     async (items: WordItem[]) => {
       const selectedIds = parseActiveBookIds(activeBookId);
@@ -537,156 +573,271 @@ export const VocabPage = memo(function VocabPage({
         )}
       </div>
 
-      {/* Search & Status Filter */}
-      {useWebGLChrome ? (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <GlassInput
-            size="md"
-            value={query}
-            onValueChange={setQuery}
-            start={<Search />}
-            clearLabel="清空搜索"
-            placeholder="搜索当前词书中的英文单词或中文释义..."
-            className="w-full sm:w-auto sm:min-w-0 sm:flex-1"
-          />
-          <div className="max-w-full overflow-x-auto no-scrollbar self-start shrink-0">
-            <GlassTabs
-              aria-label="单词状态筛选"
+      {/* Search, Scope Toggle & Status Filter */}
+      <div className="space-y-2.5">
+        {useWebGLChrome ? (
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <GlassInput
               size="md"
-              value={filter}
-              onValueChange={setFilter}
-              options={STATUS_TABS.map((t) => ({
-                value: t.id,
-                label:
-                  t.id === 'lapsed' && lapsedSummary.totalUnmastered > 0
-                    ? `${t.label} ${lapsedSummary.totalUnmastered}`
-                    : t.label,
-              }))}
-            />
-          </div>
-        </div>
-      ) : glass ? (
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索当前词书中的英文单词或中文释义..."
-              className="h-10 w-full rounded-full border border-black/10 bg-white/88 pl-10 pr-9 text-[16px] sm:text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(15,23,42,0.05)] outline-none focus:border-[var(--accent)] dark:border-white/14 dark:bg-white/[0.08]"
+              onValueChange={setQuery}
+              start={<Search />}
+              clearLabel="清空搜索"
+              placeholder={
+                searchScope === 'all'
+                  ? '在全部内置词书与本地词库中搜索英文或中文...'
+                  : '搜索单词或中文释义（未命中自动跨书查找）...'
+              }
+              className="w-full sm:w-auto sm:min-w-0 sm:flex-1"
             />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                aria-label="清空搜索"
-                className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-black/[0.07] text-[var(--text-secondary)] active:scale-90 transition-transform dark:bg-white/[0.12] cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+            <div className="flex items-center gap-2 self-start shrink-0">
+              <GlassTabs
+                aria-label="搜索范围切换"
+                size="md"
+                value={searchScope}
+                onValueChange={setSearchScope}
+                options={[
+                  { value: 'book', label: '当前词书' },
+                  { value: 'all', label: '全部词书' },
+                ]}
+              />
+            </div>
           </div>
-          <div className="max-w-full overflow-x-auto no-scrollbar self-start shrink-0">
+        ) : glass ? (
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={
+                  searchScope === 'all'
+                    ? '在全部词书与本地词库中搜索英文或中文...'
+                    : '搜索单词或中文释义（未命中自动跨书查找）...'
+                }
+                className="h-10 w-full rounded-full border border-black/10 bg-white/88 pl-10 pr-9 text-[16px] sm:text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(15,23,42,0.05)] outline-none focus:border-[var(--accent)] dark:border-white/14 dark:bg-white/[0.08]"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="清空搜索"
+                  className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-black/[0.07] text-[var(--text-secondary)] active:scale-90 transition-transform dark:bg-white/[0.12] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
             <div
               role="tablist"
-              aria-label="单词状态筛选"
-              className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] p-1 select-none whitespace-nowrap dark:bg-white/[0.08]"
+              aria-label="搜索范围切换"
+              className="inline-flex self-start shrink-0 items-center gap-1 rounded-full bg-black/[0.05] p-1 select-none whitespace-nowrap dark:bg-white/[0.08]"
             >
-              {STATUS_TABS.map((tab) => {
-                const active = filter === tab.id;
-                const isLapseTab = tab.id === 'lapsed';
+              {(
+                [
+                  { id: 'book', label: '当前词书' },
+                  { id: 'all', label: '全部词书' },
+                ] as const
+              ).map((opt) => {
+                const active = searchScope === opt.id;
                 return (
                   <button
-                    key={tab.id}
+                    key={opt.id}
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => setFilter(tab.id)}
-                    className={`relative inline-flex h-8 items-center rounded-full px-3 text-[13px] font-semibold transition-colors cursor-pointer ${
+                    onClick={() => setSearchScope(opt.id)}
+                    className={`relative inline-flex h-8 items-center gap-1 rounded-full px-3 text-[12.5px] font-semibold transition-colors cursor-pointer ${
                       active
-                        ? isLapseTab
-                          ? 'text-rose-600 dark:text-rose-400'
-                          : 'text-[var(--text-primary)] dark:text-white'
+                        ? 'text-[var(--accent)]'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {active && (
                       <motion.span
-                        layoutId="vocab-mobile-status-pill"
+                        layoutId="vocab-scope-pill-glass"
                         transition={SPRING_SNAPPY}
                         className="absolute inset-0 rounded-full bg-white shadow-2xs dark:bg-white/15"
                       />
                     )}
-                    <span className="relative z-10 inline-flex items-center gap-1">
-                      <span>{tab.label}</span>
-                      {isLapseTab && lapsedSummary.totalUnmastered > 0 && (
-                        <span className="tabular-nums text-[11px] opacity-80">
-                          {lapsedSummary.totalUnmastered}
-                        </span>
-                      )}
-                    </span>
+                    {opt.id === 'all' && <Globe className="relative z-10 h-3.5 w-3.5" />}
+                    <span className="relative z-10">{opt.label}</span>
                   </button>
                 );
               })}
             </div>
           </div>
-        </div>
-      ) : (
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索当前词书中的英文单词或中文释义..."
-              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2 pl-9 pr-3 text-[16px] sm:text-[13.5px] outline-none focus:border-[var(--accent)]"
-            />
-          </div>
-          <div className="max-w-full overflow-x-auto no-scrollbar self-start">
-            <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 select-none whitespace-nowrap">
-              {STATUS_TABS.map((tab) => {
-                const active = filter === tab.id;
-                const isLapseTab = tab.id === 'lapsed';
+        ) : (
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={
+                  searchScope === 'all'
+                    ? '在全部内置词书与本地词库中搜索英文或中文...'
+                    : '搜索单词或中文释义（未命中自动跨书查找）...'
+                }
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2 pl-9 pr-8 text-[16px] sm:text-[13.5px] outline-none focus:border-[var(--accent)]"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="清空搜索"
+                  className="absolute right-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+            <div
+              role="tablist"
+              aria-label="搜索范围切换"
+              className="inline-flex self-start shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 select-none whitespace-nowrap"
+            >
+              {(
+                [
+                  { id: 'book', label: '当前词书' },
+                  { id: 'all', label: '全部词书' },
+                ] as const
+              ).map((opt) => {
+                const active = searchScope === opt.id;
                 return (
                   <button
-                    key={tab.id}
+                    key={opt.id}
                     type="button"
-                    onClick={() => setFilter(tab.id)}
-                    className={`relative rounded-lg px-2.5 sm:px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSearchScope(opt.id)}
+                    className={`relative inline-flex items-center gap-1 rounded-lg px-2.5 sm:px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
                       active
-                        ? isLapseTab
-                          ? 'text-rose-600 dark:text-rose-400'
-                          : 'text-[var(--accent)]'
+                        ? 'text-[var(--accent)]'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {active && (
                       <motion.span
-                        layoutId="vocab-status-pill"
+                        layoutId="vocab-scope-pill-classic"
                         transition={SPRING_SNAPPY}
-                        className={`absolute inset-0 rounded-lg ${
-                          isLapseTab ? 'bg-rose-500/12' : 'bg-[var(--accent-soft)]'
-                        }`}
+                        className="absolute inset-0 rounded-lg bg-[var(--accent-soft)]"
                       />
                     )}
-                    <span className="relative z-10 inline-flex items-center gap-1">
-                      <span>{tab.label}</span>
-                      {isLapseTab && lapsedSummary.totalUnmastered > 0 && (
-                        <span className="tabular-nums text-[11px] opacity-80">
-                          {lapsedSummary.totalUnmastered}
-                        </span>
-                      )}
-                    </span>
+                    {opt.id === 'all' && <Globe className="relative z-10 h-3.5 w-3.5" />}
+                    <span className="relative z-10">{opt.label}</span>
                   </button>
                 );
               })}
             </div>
           </div>
-        </div>
-      )}
+        )}
+
+        {searchScope === 'book' && (
+          <div className="max-w-full overflow-x-auto no-scrollbar">
+            {useWebGLChrome ? (
+              <GlassTabs
+                aria-label="单词状态筛选"
+                size="md"
+                value={filter}
+                onValueChange={setFilter}
+                options={STATUS_TABS.map((t) => ({
+                  value: t.id,
+                  label:
+                    t.id === 'lapsed' && lapsedSummary.totalUnmastered > 0
+                      ? `${t.label} ${lapsedSummary.totalUnmastered}`
+                      : t.label,
+                }))}
+              />
+            ) : glass ? (
+              <div
+                role="tablist"
+                aria-label="单词状态筛选"
+                className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] p-1 select-none whitespace-nowrap dark:bg-white/[0.08]"
+              >
+                {STATUS_TABS.map((tab) => {
+                  const active = filter === tab.id;
+                  const isLapseTab = tab.id === 'lapsed';
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setFilter(tab.id)}
+                      className={`relative inline-flex h-8 items-center rounded-full px-3 text-[13px] font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? isLapseTab
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-[var(--text-primary)] dark:text-white'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="vocab-mobile-status-pill"
+                          transition={SPRING_SNAPPY}
+                          className="absolute inset-0 rounded-full bg-white shadow-2xs dark:bg-white/15"
+                        />
+                      )}
+                      <span className="relative z-10 inline-flex items-center gap-1">
+                        <span>{tab.label}</span>
+                        {isLapseTab && lapsedSummary.totalUnmastered > 0 && (
+                          <span className="tabular-nums text-[11px] opacity-80">
+                            {lapsedSummary.totalUnmastered}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 select-none whitespace-nowrap">
+                {STATUS_TABS.map((tab) => {
+                  const active = filter === tab.id;
+                  const isLapseTab = tab.id === 'lapsed';
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setFilter(tab.id)}
+                      className={`relative rounded-lg px-2.5 sm:px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                        active
+                          ? isLapseTab
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-[var(--accent)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="vocab-status-pill"
+                          transition={SPRING_SNAPPY}
+                          className={`absolute inset-0 rounded-lg ${
+                            isLapseTab ? 'bg-rose-500/12' : 'bg-[var(--accent-soft)]'
+                          }`}
+                        />
+                      )}
+                      <span className="relative z-10 inline-flex items-center gap-1">
+                        <span>{tab.label}</span>
+                        {isLapseTab && lapsedSummary.totalUnmastered > 0 && (
+                          <span className="tabular-nums text-[11px] opacity-80">
+                            {lapsedSummary.totalUnmastered}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Lapsed Words Summary & Multi-Select Practice Toolbar */}
-      {filter === 'lapsed' && !loadingWords && (
+      {searchScope === 'book' && filter === 'lapsed' && !loadingWords && (
         <motion.div
           initial={hasFilterChanged ? { opacity: 0, y: -4 } : false}
           animate={{ opacity: 1, y: 0 }}
@@ -714,8 +865,30 @@ export const VocabPage = memo(function VocabPage({
         </motion.div>
       )}
 
-      {/* Paginated Memoized Word List (isolated from modal open/close state) */}
-      {isNoBookSelected(activeBookId) && !loadingWords && activeWords.length === 0 ? (
+      {/* All-Books Search View OR Active Book Word List + Automatic Cross-Book Fallback */}
+      {searchScope === 'all' ? (
+        <CrossBookResultsPanel
+          glass={glass}
+          isMobile={isMobile}
+          accent={accent}
+          query={deferredQuery}
+          activeBookId={activeBookId}
+          activeBookName={activeBookName}
+          catalogMap={catalogMap}
+          activeBookSet={activeBookSet}
+          installedSet={installedSet}
+          hits={crossBookSearch.hits}
+          indexLoading={crossBookSearch.indexLoading}
+          indexedBookCount={crossBookSearch.indexedBookCount}
+          indexedWordCount={crossBookSearch.indexedWordCount}
+          variant="full"
+          onLookupWord={onLookupWord}
+          onWordAdded={onWordAdded}
+        />
+      ) : isNoBookSelected(activeBookId) &&
+        !loadingWords &&
+        activeWords.length === 0 &&
+        !hasSearchQuery ? (
         <div
           className={`rounded-2xl border px-6 py-10 text-center ${
             glass
@@ -730,7 +903,7 @@ export const VocabPage = memo(function VocabPage({
             还没选词书
           </h3>
           <p className="mt-1 text-[13px] text-[var(--text-muted)]">
-            选好词书后在这里查看词表
+            选好词书后在这里查看词表，或直接切换到「全部词书」查词
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
             {onOpenPlacementTest && (
@@ -753,31 +926,73 @@ export const VocabPage = memo(function VocabPage({
             </button>
           </div>
         </div>
-      ) : (
-        <VocabWordList
+      ) : hasSearchQuery && !loadingWords && filtered.length === 0 ? (
+        <CrossBookResultsPanel
           glass={glass}
           isMobile={isMobile}
           accent={accent}
-          filter={filter}
-          filterKey={filterKey}
-          hasFilterChanged={hasFilterChanged}
-          loadingWords={loadingWords}
           query={deferredQuery}
-          visibleItems={visibleItems}
-          totalFilteredCount={filtered.length}
-          visibleCount={visibleCount}
-          lapsedEntryMap={lapsedEntryMap}
-          lapsedTotalUnmastered={lapsedSummary.totalUnmastered}
-          lapsedTotalMastered={lapsedSummary.totalMastered}
-          maskLapsedMeaning={maskLapsedMeaning}
-          revealedLapsedIds={revealedLapsedIds}
-          onToggleRevealWord={handleToggleRevealWord}
+          activeBookId={activeBookId}
+          activeBookName={activeBookName}
+          catalogMap={catalogMap}
+          activeBookSet={activeBookSet}
+          installedSet={installedSet}
+          hits={crossBookSearch.hits}
+          indexLoading={crossBookSearch.indexLoading}
+          indexedBookCount={crossBookSearch.indexedBookCount}
+          indexedWordCount={crossBookSearch.indexedWordCount}
+          variant="fallback"
+          onSwitchToAllBooks={() => setSearchScope('all')}
           onLookupWord={onLookupWord}
-          onToggleMasterWord={handleToggleMasterWord}
-          onEditWord={handleEditWord}
-          onDeleteWord={handleDelete}
-          onLoadMore={handleLoadMore}
+          onWordAdded={onWordAdded}
         />
+      ) : (
+        <>
+          <VocabWordList
+            glass={glass}
+            isMobile={isMobile}
+            accent={accent}
+            filter={filter}
+            filterKey={filterKey}
+            hasFilterChanged={hasFilterChanged}
+            loadingWords={loadingWords}
+            query={deferredQuery}
+            visibleItems={visibleItems}
+            totalFilteredCount={filtered.length}
+            visibleCount={visibleCount}
+            lapsedEntryMap={lapsedEntryMap}
+            lapsedTotalUnmastered={lapsedSummary.totalUnmastered}
+            lapsedTotalMastered={lapsedSummary.totalMastered}
+            maskLapsedMeaning={maskLapsedMeaning}
+            revealedLapsedIds={revealedLapsedIds}
+            onToggleRevealWord={handleToggleRevealWord}
+            onLookupWord={onLookupWord}
+            onToggleMasterWord={handleToggleMasterWord}
+            onEditWord={handleEditWord}
+            onLoadMore={handleLoadMore}
+          />
+          {hasSearchQuery && !loadingWords && crossBookSearch.hits.length > 0 && (
+            <CrossBookResultsPanel
+              glass={glass}
+              isMobile={isMobile}
+              accent={accent}
+              query={deferredQuery}
+              activeBookId={activeBookId}
+              activeBookName={activeBookName}
+              catalogMap={catalogMap}
+              activeBookSet={activeBookSet}
+              installedSet={installedSet}
+              hits={crossBookSearch.hits}
+              indexLoading={crossBookSearch.indexLoading}
+              indexedBookCount={crossBookSearch.indexedBookCount}
+              indexedWordCount={crossBookSearch.indexedWordCount}
+              variant="supplement"
+              onSwitchToAllBooks={() => setSearchScope('all')}
+              onLookupWord={onLookupWord}
+              onWordAdded={onWordAdded}
+            />
+          )}
+        </>
       )}
 
       <AnimatePresence>

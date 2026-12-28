@@ -7,6 +7,7 @@ import {
   markOnboardingCompleted,
 } from './lib/db';
 import { STARTER_BOOK, isNoBookSelected } from './lib/dictLoader';
+import { isAiConfigReady } from './lib/aiMnemonic';
 import { hasDemoQueryParam, stripDemoQueryParam } from './lib/demoMode';
 import { dispatchBackIntercept } from './lib/backInterceptor';
 import { isLiquidGlassEnabled } from './lib/liquidGlassMode';
@@ -42,6 +43,7 @@ import {
   type GlassModeTransitionState,
 } from './components/ui/GlassModeTransitionOverlay';
 import { BookSelectorModal } from './components/vocab/BookSelectorModal';
+import { GlobalSearchModal } from './components/vocab/GlobalSearchModal';
 import { PlacementTestModal } from './components/placement/PlacementTestModal';
 import { DailyReviewModal } from './components/study/DailyReviewModal';
 import { WordRootSheet, type WordLookupTarget } from './components/study/WordRootSheet';
@@ -266,6 +268,13 @@ export function App() {
   const closeCheckinPoster = useCallback(() => {
     setShowCheckinPoster(false);
   }, []);
+  const [showGlobalSearch, setShowGlobalSearch] = useState(false);
+  const openGlobalSearch = useCallback(() => {
+    setShowGlobalSearch(true);
+  }, []);
+  const closeGlobalSearch = useCallback(() => {
+    setShowGlobalSearch(false);
+  }, []);
   const [lookupTarget, setLookupTarget] = useState<WordLookupTarget | null>(null);
   const handleLookupWord = useCallback((word: string, knownWord?: WordItem) => {
     const cleaned = word.trim();
@@ -464,11 +473,18 @@ export function App() {
   };
 
   const handleOpenSyncSettings = useCallback(() => {
+    setShowGlobalSearch(false);
+    setLookupTarget(null);
     navigateToSettingsSection('sync', { contextual: true });
   }, [navigateToSettingsSection]);
 
   const handleOpenAiSettings = useCallback(() => {
+    setShowGlobalSearch(false);
+    setLookupTarget(null);
     navigateToSettingsSection('ai', { contextual: true });
+    if (!isAiConfigReady(settingsRef.current.aiConfig)) {
+      toast.info('请先配置 AI 模型与 API Key');
+    }
   }, [navigateToSettingsSection]);
 
   const handleSyncClick = () => {
@@ -590,12 +606,27 @@ export function App() {
     enabled: appDataReady,
     onOpenStudy: () => {
       setShowBookModal(false);
+      setShowGlobalSearch(false);
       setPlacementModalState((prev) => ({ ...prev, open: false }));
       setDailyReviewState({ open: false });
       setShowCheckinPoster(false);
       navigateToTab('study');
     },
   });
+
+  // 全局 Cmd/Ctrl + K 快捷唤起跨词书查词弹窗
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || e.isComposing) return;
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === 'KeyK') {
+        if (showDemoConfirm) return;
+        e.preventDefault();
+        setShowGlobalSearch((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showDemoConfirm]);
 
   // Android 硬件/手势返回键分层拦截：弹窗/弹层 -> 上下文跳转原位 -> 设置默认页 -> 首页 -> 2 秒内双击退出
   useEffect(() => {
@@ -663,6 +694,7 @@ export function App() {
               accountName={settings.syncProvider !== 'none' ? auth.displayName || undefined : undefined}
               onSyncClick={handleSyncClick}
               onAccountClick={handleOpenSyncSettings}
+              onOpenGlobalSearch={openGlobalSearch}
               isDark={isDark}
               onToggleTheme={handleToggleTheme}
               mainRef={mainRef}
@@ -692,6 +724,7 @@ export function App() {
                       !showDemoConfirm &&
                       !showCheckinPoster &&
                       !showBookModal &&
+                      !showGlobalSearch &&
                       !placementModalState.open &&
                       !lookupTarget
                     }
@@ -703,6 +736,8 @@ export function App() {
                     intervalsHours={settings.intervalsHours}
                     activeBookId={settings.activeBookId}
                     activeBookName={dict.activeBook.name}
+                    catalog={dict.catalog}
+                    installedSet={dict.installedSet}
                     lapsedPreset={vocabLapsedPreset}
                     onConsumeLapsedPreset={handleConsumeLapsedPreset}
                     restorePreset={vocabRestorePreset}
@@ -712,6 +747,7 @@ export function App() {
                     onOpenPlacementTest={handleOpenPlacementTest}
                     onStartLapsedPractice={handleStartLapsedPractice}
                     onLookupWord={handleLookupWord}
+                    onWordAdded={() => session.refreshQueue()}
                   />
                 )}
                 {activeTab === 'stats' && (
@@ -810,11 +846,28 @@ export function App() {
             )}
           </AnimatePresence>
           <AnimatePresence>
+            {showGlobalSearch && (
+              <GlobalSearchModal
+                catalog={dict.catalog}
+                activeBookId={settings.activeBookId}
+                activeBookName={dict.activeBook.name}
+                installedSet={dict.installedSet}
+                accent={settings.accent}
+                suspended={Boolean(lookupTarget)}
+                onLookupWord={handleLookupWord}
+                onWordAdded={() => session.refreshQueue()}
+                onClose={closeGlobalSearch}
+              />
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
             {lookupTarget && (
               <WordRootSheet
                 target={lookupTarget}
                 accent={settings.accent}
                 activeBookId={settings.activeBookId}
+                catalog={dict.catalog}
+                installedSet={dict.installedSet}
                 aiConfig={settings.aiConfig}
                 shortcuts={settings.shortcuts}
                 onWordAdded={() => session.refreshQueue()}

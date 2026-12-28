@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -12,9 +12,11 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from '@/components/ui/Toast';
-import type { AccentType, AiMnemonicConfig, ShortcutMap, WordItem } from '../../types/vocab';
+import type { AccentType, AiMnemonicConfig, DictBookMeta, ShortcutMap, WordItem } from '../../types/vocab';
 import { DEFAULT_AI_CONFIG, isAiConfigReady } from '../../lib/aiMnemonic';
 import { generateAiWordRootAnalysis } from '../../lib/aiWordRoot';
+import { parseActiveBookIds } from '../../lib/dictLoader';
+import { sortBookIdsForDisplay } from '../../lib/globalSearch';
 import { SHEET_EXIT_TRANSITION, refreshNestedGlass } from '../../lib/motion';
 import { triggerHapticImpact, triggerHapticNotification } from '../../lib/native';
 import { DEFAULT_SHORTCUTS, formatKeyCode, matchesShortcut } from '../../lib/shortcuts';
@@ -43,6 +45,7 @@ import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useMobileResizableSheet } from '../../hooks/useMobileResizableSheet';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
+import { BookBadgeList } from '../vocab/BookBadgeList';
 import {
   DesktopWordRootModal,
   WORD_DRILL_STAGE_VARIANTS,
@@ -57,6 +60,8 @@ interface WordRootSheetProps {
   target: WordLookupTarget;
   accent: AccentType;
   activeBookId: string;
+  catalog?: DictBookMeta[];
+  installedSet?: Set<string>;
   aiConfig?: AiMnemonicConfig;
   shortcuts?: ShortcutMap;
   onWordAdded?: (word: WordItem) => void;
@@ -94,6 +99,8 @@ export function WordRootSheet({
   target,
   accent,
   activeBookId,
+  catalog = [],
+  installedSet: installedSetProp,
   aiConfig = DEFAULT_AI_CONFIG,
   shortcuts = DEFAULT_SHORTCUTS,
   onWordAdded,
@@ -518,6 +525,20 @@ export function WordRootSheet({
   }, [result, savingToMnemonic, savedToMnemonic, onWordAdded]);
 
   const aiReady = isAiConfigReady(aiConfig);
+  const installedSet = useMemo(() => installedSetProp ?? new Set<string>(), [installedSetProp]);
+  const catalogMap = useMemo(() => new Map(catalog.map((b) => [b.id, b])), [catalog]);
+  const activeBookSet = useMemo(() => {
+    const parsed = parseActiveBookIds(activeBookId);
+    if (!parsed) return new Set(installedSet);
+    return new Set(parsed);
+  }, [activeBookId, installedSet]);
+  const displayBookIds = useMemo(
+    () =>
+      result?.bookIds && result.bookIds.length > 0
+        ? sortBookIdsForDisplay(result.bookIds, activeBookSet, installedSet)
+        : [],
+    [result?.bookIds, activeBookSet, installedSet]
+  );
   const analysis = result?.analysis;
   const hasRootContent = Boolean(
     analysis &&
@@ -646,6 +667,20 @@ export function WordRootSheet({
                   <p className="mt-2 text-[13px] text-[var(--text-muted)]">
                     本地离线词典暂未收录该词释义，已自动尝试下方词根词缀拆解。
                   </p>
+                )}
+
+                {displayBookIds.length > 0 && (
+                  <div className="mt-2.5">
+                    <BookBadgeList
+                      bookIds={displayBookIds}
+                      catalogMap={catalogMap}
+                      activeBookSet={activeBookSet}
+                      installedSet={installedSet}
+                      maxVisible={4}
+                      compact
+                      showPrefixIcon
+                    />
+                  </div>
                 )}
               </div>
 
@@ -940,6 +975,10 @@ export function WordRootSheet({
         currentWord={currentTarget.word}
         accent={accent}
         result={result}
+        displayBookIds={displayBookIds}
+        catalogMap={catalogMap}
+        activeBookSet={activeBookSet}
+        installedSet={installedSet}
         loading={loading}
         analysis={analysis}
         hasRootContent={hasRootContent}

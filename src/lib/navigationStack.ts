@@ -10,6 +10,7 @@ export interface StatsViewSnapshot {
 export interface VocabViewSnapshot {
   filter: VocabFilterKey;
   query: string;
+  searchScope?: 'book' | 'all';
   selectedLapsedTiers: LapsedTier[];
   lapsedTimeRange: LapsedTimeRange;
   lapsedSortBy: LapsedSortMode;
