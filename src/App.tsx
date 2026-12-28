@@ -367,7 +367,7 @@ export function App() {
     [updateSettings]
   );
 
-  useTheme(settings.theme, settingsLoaded);
+  const isDark = useTheme(settings.theme, settingsLoaded);
 
   useEffect(() => {
     setNativeHapticsEnabled(settings.hapticsEnabled ?? true);
@@ -459,7 +459,7 @@ export function App() {
   );
 
   const handleToggleTheme = () => {
-    const next = settings.theme === 'dark' ? 'light' : 'dark';
+    const next = isDark ? 'light' : 'dark';
     void updateSettings({ theme: next });
   };
 
@@ -663,7 +663,7 @@ export function App() {
               accountName={settings.syncProvider !== 'none' ? auth.displayName || undefined : undefined}
               onSyncClick={handleSyncClick}
               onAccountClick={handleOpenSyncSettings}
-              theme={settings.theme}
+              isDark={isDark}
               onToggleTheme={handleToggleTheme}
               mainRef={mainRef}
               restoreScrollTopRef={pendingScrollTopRef}

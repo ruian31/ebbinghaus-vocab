@@ -1,5 +1,12 @@
-import { useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
-import { motion } from 'motion/react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type MutableRefObject,
+  type ReactNode,
+} from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   BookOpen,
   Download,
@@ -13,12 +20,13 @@ import {
 } from 'lucide-react';
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
-import type { TabKey, ThemeMode } from '../../types/vocab';
+import type { TabKey } from '../../types/vocab';
 import type { SyncStatus } from '../../hooks/useSync';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { useMobileKeyboardOpen } from '../../hooks/useMobileKeyboardOpen';
 import { GITHUB_REPO_URL } from '../../lib/appInstall';
 import { SPRING_SNAPPY } from '../../lib/motion';
+import { recordThemeTransitionOriginFromEvent } from '../../lib/themeTransition';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { NativeLiveReloadBadge } from '../ui/NativeLiveReloadBadge';
 import { InstallAppGuideModal } from '../settings/InstallAppGuideModal';
@@ -33,12 +41,39 @@ interface AppShellProps {
   accountName?: string;
   onSyncClick: () => void;
   onAccountClick: () => void;
-  theme: ThemeMode;
+  isDark: boolean;
   onToggleTheme: () => void;
   mainRef?: MutableRefObject<HTMLElement | null>;
   restoreScrollTopRef?: MutableRefObject<number | null>;
   scrollRestoreKey?: string;
   children: ReactNode;
+}
+
+function ThemeToggleIcon({
+  isDark,
+  className = 'h-4 w-4',
+}: {
+  isDark: boolean;
+  className?: string;
+}) {
+  const reducedMotion = useReducedMotion();
+  if (reducedMotion) {
+    return isDark ? <Sun className={className} /> : <Moon className={className} />;
+  }
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.span
+        key={isDark ? 'sun' : 'moon'}
+        initial={{ opacity: 0, rotate: isDark ? -45 : 45, scale: 0.72 }}
+        animate={{ opacity: 1, rotate: 0, scale: 1 }}
+        exit={{ opacity: 0, rotate: isDark ? 45 : -45, scale: 0.72 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        className="inline-flex items-center justify-center"
+      >
+        {isDark ? <Sun className={className} /> : <Moon className={className} />}
+      </motion.span>
+    </AnimatePresence>
+  );
 }
 
 function GitHubIcon({ className }: { className?: string }) {
@@ -76,7 +111,7 @@ export function AppShell({
   accountName,
   onSyncClick,
   onAccountClick,
-  theme,
+  isDark,
   onToggleTheme,
   mainRef,
   restoreScrollTopRef,
@@ -84,11 +119,15 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const glass = useLiquidGlassEnabled();
-  const isDark = theme === 'dark';
   const internalMainRef = useRef<HTMLElement | null>(null);
   const pwaInstall = usePwaInstall();
   const mobileKeyboardOpen = useMobileKeyboardOpen();
   const [installModalOpen, setInstallModalOpen] = useState(false);
+
+  const handleToggleThemeClick = (e: ReactMouseEvent<HTMLElement>) => {
+    recordThemeTransitionOriginFromEvent(e);
+    onToggleTheme();
+  };
 
   const handleOneClickInstallFromShell = async () => {
     const outcome = await pwaInstall.triggerPrompt();
@@ -321,12 +360,12 @@ export function AppShell({
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.92 }}
-                    onClick={onToggleTheme}
+                    onClick={handleToggleThemeClick}
                     aria-label="切换深浅色主题"
                     title={isDark ? '切换到浅色模式' : '切换到深色模式'}
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                   >
-                    {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                    <ThemeToggleIcon isDark={isDark} className="h-4 w-4" />
                   </motion.button>
                 </div>
               </>
@@ -357,12 +396,12 @@ export function AppShell({
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.92 }}
-                  onClick={onToggleTheme}
+                  onClick={handleToggleThemeClick}
                   aria-label="切换深浅色主题"
                   title={isDark ? '切换到浅色模式' : '切换到深色模式'}
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                 >
-                  {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                  <ThemeToggleIcon isDark={isDark} className="h-4 w-4" />
                 </motion.button>
               </div>
             )}
@@ -405,11 +444,11 @@ export function AppShell({
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.9 }}
-                onClick={onToggleTheme}
+                onClick={handleToggleThemeClick}
                 aria-label="切换深浅色主题"
                 className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] active:bg-[var(--bg-subtle)]"
               >
-                {isDark ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+                <ThemeToggleIcon isDark={isDark} className="h-[18px] w-[18px]" />
               </motion.button>
               {cloudSyncEnabled && (
                 <motion.button
@@ -601,7 +640,7 @@ export function AppShell({
                   size="sm"
                   material="clear"
                   icon={isDark ? <Sun /> : <Moon />}
-                  onClick={onToggleTheme}
+                  onClick={handleToggleThemeClick}
                   aria-label="切换深浅色主题"
                   title={isDark ? '切换到浅色模式' : '切换到深色模式'}
                   className="w-8 !px-0"
@@ -642,7 +681,7 @@ export function AppShell({
                 size="sm"
                 material="clear"
                 icon={isDark ? <Sun /> : <Moon />}
-                onClick={onToggleTheme}
+                onClick={handleToggleThemeClick}
                 aria-label="切换深浅色主题"
                 title={isDark ? '切换到浅色模式' : '切换到深色模式'}
                 className="w-8 !px-0"
@@ -686,11 +725,11 @@ export function AppShell({
             </a>
             <button
               type="button"
-              onClick={onToggleTheme}
+              onClick={handleToggleThemeClick}
               aria-label="切换深浅色主题"
               className="flex h-8 w-8 items-center justify-center rounded-full border border-black/8 bg-white/75 text-[var(--text-secondary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_1px_4px_rgba(15,23,42,0.06)] active:scale-90 transition-transform dark:border-white/14 dark:bg-white/10 dark:text-white/90 cursor-pointer"
             >
-              {isDark ? <Sun className="h-[16px] w-[16px]" /> : <Moon className="h-[16px] w-[16px]" />}
+              <ThemeToggleIcon isDark={isDark} className="h-[16px] w-[16px]" />
             </button>
             {cloudSyncEnabled && (
               <button

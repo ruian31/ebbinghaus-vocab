@@ -150,7 +150,7 @@
     <script>
       (function () {
         try {
-          var saved = localStorage.getItem('ebbinghaus-theme') || 'light';
+          var saved = localStorage.getItem('ebbinghaus-theme') || 'system';
           var isDark =
             saved === 'dark' ||
             (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);

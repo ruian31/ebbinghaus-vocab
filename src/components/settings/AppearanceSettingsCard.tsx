@@ -5,6 +5,7 @@ import type { MobileRatingLayout, ThemeMode, UserSettings } from '../../types/vo
 import { SPRING_SNAPPY } from '../../lib/motion';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { triggerHapticImpact } from '../../lib/native';
+import { recordThemeTransitionOriginFromEvent } from '../../lib/themeTransition';
 import { Switch } from '../ui/Controls';
 
 interface AppearanceSettingsCardProps {
@@ -114,13 +115,19 @@ export function AppearanceSettingsCard({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-[13.5px] font-medium text-[var(--text-primary)]">主题模式</span>
           {glass ? (
-            <GlassTabs
-              aria-label="界面主题"
-              size="sm"
-              value={settings.theme}
-              onValueChange={(theme) => void onUpdate({ theme })}
-              options={THEMES.map((t) => ({ value: t.id, label: t.label }))}
-            />
+            <div
+              className="inline-flex"
+              onPointerDownCapture={(e) => recordThemeTransitionOriginFromEvent(e)}
+              onKeyDownCapture={(e) => recordThemeTransitionOriginFromEvent(e)}
+            >
+              <GlassTabs
+                aria-label="界面主题"
+                size="sm"
+                value={settings.theme}
+                onValueChange={(theme) => void onUpdate({ theme })}
+                options={THEMES.map((t) => ({ value: t.id, label: t.label }))}
+              />
+            </div>
           ) : (
             <div className="inline-flex h-[34px] items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 select-none">
               {THEMES.map((t) => {
@@ -129,7 +136,10 @@ export function AppearanceSettingsCard({
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => void onUpdate({ theme: t.id })}
+                    onClick={(e) => {
+                      recordThemeTransitionOriginFromEvent(e);
+                      void onUpdate({ theme: t.id });
+                    }}
                     className={`relative inline-flex h-full items-center justify-center rounded-lg px-2.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
                       active
                         ? 'text-[var(--accent)]'

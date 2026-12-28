@@ -120,7 +120,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   accent: 'en-US',
   autoSpeak: false,
   studyMode: 'recall',
-  theme: 'light',
+  theme: 'system',
   liquidGlass: true,
   mobileRatingLayout: 'grid2x2',
   mobileRatingSticky: true,

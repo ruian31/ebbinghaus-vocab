@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ThemeMode, UserSettings } from '../types/vocab';
 import { DEFAULT_SETTINGS } from '../lib/ebbinghaus';
 import { loadSettings, saveSettings } from '../lib/db';
@@ -23,6 +23,7 @@ export function useSettings() {
     liquidGlass: isLiquidGlassEnabled(),
   }));
   const [loaded, setLoaded] = useState(false);
+  const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     let active = true;
@@ -58,11 +59,29 @@ export function useSettings() {
   }, []);
 
   const updateSettings = useCallback(async (partial: Partial<UserSettings>) => {
-    const next = await saveSettings(partial);
+    // 主题切换立即乐观更新，不等 IndexedDB / WebCrypto 异步落盘，保证点击零延迟响应
+    if (partial.theme !== undefined) {
+      const nextTheme = partial.theme;
+      try {
+        localStorage.setItem('ebbinghaus-theme', nextTheme);
+      } catch {
+        // ignore storage errors
+      }
+      setSettings((prev) => (prev.theme === nextTheme ? prev : { ...prev, theme: nextTheme }));
+    }
+
+    const runSave = saveQueueRef.current
+      .catch(() => undefined)
+      .then(() => saveSettings(partial));
+    saveQueueRef.current = runSave;
+
+    const next = await runSave;
     if (typeof partial.liquidGlass === 'boolean') {
       setLiquidGlassEnabled(partial.liquidGlass);
     }
-    setSettings(next);
+    if (saveQueueRef.current === runSave) {
+      setSettings(next);
+    }
     return next;
   }, []);
 
