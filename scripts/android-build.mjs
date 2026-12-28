@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   ANDROID_DIR,
   DEBUG_APK_PATH,
+  DEBUG_APP_ID,
   RELEASE_SIGNED_APK_PATH,
   RELEASE_UNSIGNED_APK_PATH,
   ROOT_DIR,
@@ -15,6 +16,7 @@ import {
   launchAndroidApp,
   readGeneratedCapacitorServerUrl,
   recordDeviceInstallState,
+  resolveAndroidAppId,
   resolveBuiltReleaseApkPath,
   resolveReleaseSigningConfig,
   resolveTargetDevice,
@@ -165,15 +167,19 @@ function main() {
       process.exit(1);
     }
 
-    console.log(`\n正在通过 adb 安装离线包到设备 ${deviceResult.serial}...`);
+    const targetAppId = resolveAndroidAppId(options.isRelease ? 'release' : 'debug');
+    console.log(`\n正在通过 adb 安装离线包 (${targetAppId}) 到设备 ${deviceResult.serial}...`);
     installApk(env, deviceResult.serial, apkFullPath);
-    recordDeviceInstallState(deviceResult.serial, {
-      mode: 'static',
-      serverUrl: null,
-      nativeFingerprint: computeNativeFingerprint(),
-    });
-    console.log('✅ 已安装到真机，正在启动应用...');
-    launchAndroidApp(env, deviceResult.serial, { forceStop: true });
+    if (!options.isRelease) {
+      recordDeviceInstallState(deviceResult.serial, {
+        appId: DEBUG_APP_ID,
+        mode: 'static',
+        serverUrl: null,
+        nativeFingerprint: computeNativeFingerprint(),
+      });
+    }
+    console.log(`✅ 已安装到真机，正在启动应用 (${targetAppId})...`);
+    launchAndroidApp(env, deviceResult.serial, { forceStop: true, appId: targetAppId });
   }
 }
 

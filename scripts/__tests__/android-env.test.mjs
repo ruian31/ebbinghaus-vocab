@@ -1,12 +1,16 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  DEBUG_APP_ID,
+  RELEASE_APP_ID,
   createAndroidEnv,
   parseAdbDevicesOutput,
   parseKeystoreProperties,
   pickBestLanIpv4,
+  resolveAndroidAppId,
   resolveBuiltReleaseApkPath,
   resolveDevServerUrl,
+  resolveMainActivityComponent,
   resolveReleaseSigningConfig,
   shouldRebuildDevShell,
 } from '../android-env.mjs';
@@ -68,8 +72,22 @@ describe('android-env helpers', () => {
     expect(() => resolveDevServerUrl({ url: 'ftp://example.com' })).toThrow(/http:\/\/ 或 https:\/\//);
   });
 
+  it('resolves distinct debug and release app IDs and main activity components', () => {
+    expect(RELEASE_APP_ID).toBe('app.ebbinghaus.vocab');
+    expect(DEBUG_APP_ID).toBe('app.ebbinghaus.vocab.debug');
+    expect(resolveAndroidAppId('debug')).toBe('app.ebbinghaus.vocab.debug');
+    expect(resolveAndroidAppId('release')).toBe('app.ebbinghaus.vocab');
+    expect(resolveMainActivityComponent(RELEASE_APP_ID)).toBe(
+      'app.ebbinghaus.vocab/app.ebbinghaus.vocab.MainActivity'
+    );
+    expect(resolveMainActivityComponent(DEBUG_APP_ID)).toBe(
+      'app.ebbinghaus.vocab.debug/app.ebbinghaus.vocab.MainActivity'
+    );
+  });
+
   it('decides accurately when to rebuild vs reuse dev shell APK', () => {
     const baseState = {
+      appId: DEBUG_APP_ID,
       mode: 'live-reload',
       serverUrl: 'http://localhost:5173',
       nativeFingerprint: 'abc123456789',
@@ -127,6 +145,16 @@ describe('android-env helpers', () => {
         deviceState: baseState,
         serverUrl: 'http://localhost:5173',
         nativeFingerprint: 'abc123456789',
+      }).rebuild
+    ).toBe(true);
+
+    expect(
+      shouldRebuildDevShell({
+        appInstalled: true,
+        deviceState: { ...baseState, appId: RELEASE_APP_ID },
+        serverUrl: 'http://localhost:5173',
+        nativeFingerprint: 'abc123456789',
+        appId: DEBUG_APP_ID,
       }).rebuild
     ).toBe(true);
   });

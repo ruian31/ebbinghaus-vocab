@@ -43,6 +43,7 @@
 
 ## Android 构建与调试（`scripts/android-dev.mjs` / `scripts/android-build.mjs`）
 
+- **Debug / Release 共存隔离**：`android/app/build.gradle` 为 `debug` 构建配置了 `applicationIdSuffix ".debug"` 与 `versionNameSuffix "-debug"`，并在 `android/app/src/debug/res/` 提供独立的「背单词 Dev」名称及带 `DEV` 标识的深色图标。开发版包名为 `app.ebbinghaus.vocab.debug`，可与正式版 `app.ebbinghaus.vocab` 在同一部手机上共存且本地数据完全隔离。
 - 环境要求：本地 Android SDK（自动检查 `ANDROID_HOME`、`ANDROID_SDK_ROOT`、`~/Android/Sdk` 等）+ **JDK 17+**（脚本优先选 **JDK 21 LTS** 以兼容 Capacitor 9 / AGP）。脚本会自动写入 `android/local.properties`。
 - 真机热重载（Live Reload，改代码保存秒级刷新，免重复装 APK）：
   ```bash

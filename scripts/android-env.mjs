@@ -7,7 +7,18 @@ import { spawnSync } from 'node:child_process';
 export const ROOT_DIR = process.cwd();
 export const ANDROID_DIR = path.join(ROOT_DIR, 'android');
 export const APP_ID = 'app.ebbinghaus.vocab';
-export const MAIN_ACTIVITY = `${APP_ID}/.MainActivity`;
+export const RELEASE_APP_ID = APP_ID;
+export const DEBUG_APP_ID = `${APP_ID}.debug`;
+
+export function resolveAndroidAppId(variant = 'debug') {
+  return variant === 'release' ? RELEASE_APP_ID : DEBUG_APP_ID;
+}
+
+export function resolveMainActivityComponent(appId = APP_ID) {
+  return `${appId}/${APP_ID}.MainActivity`;
+}
+
+export const MAIN_ACTIVITY = resolveMainActivityComponent(APP_ID);
 export const LIVE_RELOAD_STATE_PATH = path.join(ANDROID_DIR, '.live-reload-state.json');
 export const CAPACITOR_GENERATED_CONFIG_PATH = path.join(
   ANDROID_DIR,
@@ -301,10 +312,10 @@ export function resolveTargetDevice(env, requestedSerial = process.env.ANDROID_S
   return { serial: null, devices, error: null };
 }
 
-export function isAppInstalled(env, serial) {
+export function isAppInstalled(env, serial, appId = DEBUG_APP_ID) {
   const args = serial
-    ? ['-s', serial, 'shell', 'pm', 'path', APP_ID]
-    : ['shell', 'pm', 'path', APP_ID];
+    ? ['-s', serial, 'shell', 'pm', 'path', appId]
+    : ['shell', 'pm', 'path', appId];
   const res = spawnSync('adb', args, {
     cwd: ROOT_DIR,
     env,
@@ -332,10 +343,15 @@ export function installApk(env, serial, apkPath) {
   runOrFail('adb', args, { cwd: ROOT_DIR, env });
 }
 
-export function launchAndroidApp(env, serial, { forceStop = false } = {}) {
+export function launchAndroidApp(
+  env,
+  serial,
+  { forceStop = false, appId = DEBUG_APP_ID } = {}
+) {
   const prefix = serial ? ['-s', serial] : [];
+  const mainActivity = resolveMainActivityComponent(appId);
   if (forceStop) {
-    spawnSync('adb', [...prefix, 'shell', 'am', 'force-stop', APP_ID], {
+    spawnSync('adb', [...prefix, 'shell', 'am', 'force-stop', appId], {
       cwd: ROOT_DIR,
       env,
       stdio: 'ignore',
@@ -344,7 +360,7 @@ export function launchAndroidApp(env, serial, { forceStop = false } = {}) {
 
   const startRes = spawnSync(
     'adb',
-    [...prefix, 'shell', 'am', 'start', '-n', MAIN_ACTIVITY],
+    [...prefix, 'shell', 'am', 'start', '-n', mainActivity],
     {
       cwd: ROOT_DIR,
       env,
@@ -357,7 +373,7 @@ export function launchAndroidApp(env, serial, { forceStop = false } = {}) {
 
   runOrFail(
     'adb',
-    [...prefix, 'shell', 'monkey', '-p', APP_ID, '-c', 'android.intent.category.LAUNCHER', '1'],
+    [...prefix, 'shell', 'monkey', '-p', appId, '-c', 'android.intent.category.LAUNCHER', '1'],
     { cwd: ROOT_DIR, env }
   );
 }
@@ -501,6 +517,7 @@ export function computeNativeFingerprint(rootDir = ROOT_DIR) {
     path.join(rootDir, 'android', 'app', 'build.gradle'),
     path.join(rootDir, 'android', 'app', 'src', 'main', 'AndroidManifest.xml'),
     ...collectFilesRecursive(path.join(rootDir, 'android', 'app', 'src', 'main', 'java')),
+    ...collectFilesRecursive(path.join(rootDir, 'android', 'app', 'src', 'debug')),
   ];
 
   for (const filePath of watchedFiles) {
@@ -550,15 +567,22 @@ export function shouldRebuildDevShell({
   deviceState = null,
   serverUrl,
   nativeFingerprint,
+  appId = DEBUG_APP_ID,
 }) {
   if (forceRebuild) {
     return { rebuild: true, reason: '已指定强制重装调试壳 APK' };
   }
   if (!appInstalled) {
-    return { rebuild: true, reason: '设备上尚未安装应用' };
+    return { rebuild: true, reason: `设备上尚未安装开发版应用（${appId}）` };
   }
   if (!deviceState || deviceState.mode !== 'live-reload') {
-    return { rebuild: true, reason: '设备当前不是热重载调试壳（可能为离线正式包）' };
+    return { rebuild: true, reason: '设备当前开发版不是热重载调试壳（可能为离线调试包）' };
+  }
+  if (deviceState.appId && deviceState.appId !== appId) {
+    return {
+      rebuild: true,
+      reason: `调试壳包名已变更（${deviceState.appId} -> ${appId}）`,
+    };
   }
   if (deviceState.serverUrl !== serverUrl) {
     return {

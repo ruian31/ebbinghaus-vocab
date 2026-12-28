@@ -4,6 +4,8 @@ import { spawn } from 'node:child_process';
 import {
   ANDROID_DIR,
   DEBUG_APK_PATH,
+  DEBUG_APP_ID,
+  RELEASE_APP_ID,
   ROOT_DIR,
   computeNativeFingerprint,
   createAndroidEnv,
@@ -43,9 +45,10 @@ function printHelp() {
   -h, --help                          显示此帮助信息
 
 提示：
-  1. 首次运行会自动安装一次“调试壳 APK”；后续只要原生插件和地址未变，将自动跳过重装。
-  2. 可在电脑 Chrome 打开 chrome://inspect 实时查看手机 WebView 控制台和网络请求。
-  3. 调试完成后如需切回离线正式包，运行 npm run android:install 或 npm run android:apk。`);
+  1. 开发版使用独立包名 ${DEBUG_APP_ID}，可与正式版 ${RELEASE_APP_ID} 在手机上共存且数据隔离。
+  2. 首次运行会自动安装一次“调试壳 APK”；后续只要原生插件和地址未变，将自动跳过重装。
+  3. 可在电脑 Chrome 打开 chrome://inspect 实时查看手机 WebView 控制台和网络请求。
+  4. 如需将开发版切回离线包，运行 npm run android:install 或 npm run android:apk。`);
 }
 
 function parseArgs(argv) {
@@ -252,6 +255,7 @@ async function main() {
   console.log('==================================================');
   console.log(`热重载模式  : ${modeLabel}`);
   console.log(`热重载地址  : ${target.serverUrl}`);
+  console.log(`开发版包名  : ${DEBUG_APP_ID}（与正式版 ${RELEASE_APP_ID} 共存）`);
   console.log(`目标设备    : ${deviceSerial || '未连接 USB（仅启动开发服务器）'}`);
   console.log('==================================================');
 
@@ -260,10 +264,11 @@ async function main() {
       const state = readLiveReloadState();
       const decision = shouldRebuildDevShell({
         forceRebuild: options.forceRebuild,
-        appInstalled: isAppInstalled(baseEnv, deviceSerial),
+        appInstalled: isAppInstalled(baseEnv, deviceSerial, DEBUG_APP_ID),
         deviceState: state.devices[deviceSerial] || null,
         serverUrl: target.serverUrl,
         nativeFingerprint,
+        appId: DEBUG_APP_ID,
       });
 
       console.log(`调试壳检查  : ${decision.reason}`);
@@ -273,14 +278,15 @@ async function main() {
           sdkDir,
           javaInfo,
         });
-        console.log(`\n正在安装调试壳 APK 到设备 ${deviceSerial}...`);
+        console.log(`\n正在安装开发版调试壳 APK (${DEBUG_APP_ID}) 到设备 ${deviceSerial}...`);
         installApk(baseEnv, deviceSerial, DEBUG_APK_PATH);
         recordDeviceInstallState(deviceSerial, {
+          appId: DEBUG_APP_ID,
           mode: 'live-reload',
           serverUrl: target.serverUrl,
           nativeFingerprint,
         });
-        console.log('✅ 调试壳 APK 安装完成（后续无需重复安装）');
+        console.log('✅ 开发版调试壳 APK 安装完成（后续无需重复安装）');
       }
     } else if (
       options.forceRebuild ||
@@ -322,8 +328,8 @@ async function main() {
   if (portStatus === 'vite') {
     console.log(`\n检测到 Vite 已在端口 ${target.port} 运行，直接复用当前开发服务器。`);
     if (deviceSerial) {
-      console.log('正在手机上拉起并刷新应用...');
-      launchAndroidApp(baseEnv, deviceSerial, { forceStop: true });
+      console.log(`正在手机上拉起并刷新开发版应用 (${DEBUG_APP_ID})...`);
+      launchAndroidApp(baseEnv, deviceSerial, { forceStop: true, appId: DEBUG_APP_ID });
     }
     console.log(
       `\n✅ 热重载已就绪！修改代码保存后手机将自动实时更新。\n` +
@@ -365,16 +371,16 @@ async function main() {
   }
 
   if (deviceSerial) {
-    console.log('\n✅ Vite 已就绪，正在手机上启动应用...');
-    launchAndroidApp(baseEnv, deviceSerial, { forceStop: true });
+    console.log(`\n✅ Vite 已就绪，正在手机上启动开发版应用 (${DEBUG_APP_ID})...`);
+    launchAndroidApp(baseEnv, deviceSerial, { forceStop: true, appId: DEBUG_APP_ID });
   } else {
-    console.log('\n✅ Vite 已就绪，请在手机上直接打开调试壳应用。');
+    console.log('\n✅ Vite 已就绪，请在手机上直接打开开发版（背单词 Dev）调试壳应用。');
   }
 
   console.log(
     '\n🔥 手机热重载已开启：修改 src/ 下代码保存后自动刷新，无需重装 APK。\n' +
       '   - WebView 调试：电脑 Chrome 打开 chrome://inspect\n' +
-      '   - 切回离线包：npm run android:install 或 npm run android:apk\n' +
+      '   - 开发版切回离线包：npm run android:install 或 npm run android:apk\n' +
       '   - 结束调试：按 Ctrl+C\n'
   );
 
