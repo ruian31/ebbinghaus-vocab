@@ -44,6 +44,7 @@ import {
 import { BookSelectorModal } from './components/vocab/BookSelectorModal';
 import { PlacementTestModal } from './components/placement/PlacementTestModal';
 import { DailyReviewModal } from './components/study/DailyReviewModal';
+import { WordRootSheet, type WordLookupTarget } from './components/study/WordRootSheet';
 import { CheckinPosterModal } from './components/stats/CheckinPosterModal';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { StudyPage } from './pages/StudyPage';
@@ -264,6 +265,15 @@ export function App() {
   }, []);
   const closeCheckinPoster = useCallback(() => {
     setShowCheckinPoster(false);
+  }, []);
+  const [lookupTarget, setLookupTarget] = useState<WordLookupTarget | null>(null);
+  const handleLookupWord = useCallback((word: string, knownWord?: WordItem) => {
+    const cleaned = word.trim();
+    if (!cleaned) return;
+    setLookupTarget({ word: cleaned, knownWord });
+  }, []);
+  const closeWordLookup = useCallback(() => {
+    setLookupTarget(null);
   }, []);
   const { settings, loaded: settingsLoaded, updateSettings, reloadSettings } = useSettings();
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -676,12 +686,14 @@ export function App() {
                     onOpenDailyReview={handleOpenTodayReview}
                     onOpenCheckinPoster={openCheckinPoster}
                     onOpenAiSettings={handleOpenAiSettings}
+                    onLookupWord={handleLookupWord}
                     isActive={
                       activeTab === 'study' &&
                       !showDemoConfirm &&
                       !showCheckinPoster &&
                       !showBookModal &&
-                      !placementModalState.open
+                      !placementModalState.open &&
+                      !lookupTarget
                     }
                   />
                 )}
@@ -699,6 +711,7 @@ export function App() {
                     onOpenBookSelector={handleOpenBookSelector}
                     onOpenPlacementTest={handleOpenPlacementTest}
                     onStartLapsedPractice={handleStartLapsedPractice}
+                    onLookupWord={handleLookupWord}
                   />
                 )}
                 {activeTab === 'stats' && (
@@ -793,6 +806,19 @@ export function App() {
                 activeBookName={dict.activeBook.name}
                 dailyLimit={settings.dailyLimit}
                 onClose={closeCheckinPoster}
+              />
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
+            {lookupTarget && (
+              <WordRootSheet
+                target={lookupTarget}
+                accent={settings.accent}
+                activeBookId={settings.activeBookId}
+                aiConfig={settings.aiConfig}
+                onWordAdded={() => session.refreshQueue()}
+                onOpenAiSettings={handleOpenAiSettings}
+                onClose={closeWordLookup}
               />
             )}
           </AnimatePresence>

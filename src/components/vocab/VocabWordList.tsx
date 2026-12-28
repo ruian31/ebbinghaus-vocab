@@ -27,6 +27,7 @@ interface VocabWordListProps {
   maskLapsedMeaning: boolean;
   revealedLapsedIds: Set<string>;
   onToggleRevealWord: (wordId: string) => void;
+  onLookupWord?: (word: string, knownWord?: WordItem) => void;
   onToggleMasterWord: (word: WordItem) => void;
   onEditWord: (word: WordItem) => void;
   onDeleteWord: (word: WordItem) => void;
@@ -51,6 +52,7 @@ export const VocabWordList = memo(function VocabWordList({
   maskLapsedMeaning,
   revealedLapsedIds,
   onToggleRevealWord,
+  onLookupWord,
   onToggleMasterWord,
   onEditWord,
   onDeleteWord,
@@ -108,9 +110,23 @@ export const VocabWordList = memo(function VocabWordList({
                   {filter === 'lapsed' && lapsedEntry ? (
                     <>
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="truncate text-[15.5px] font-semibold text-[var(--text-primary)]">
-                          {item.word}
-                        </span>
+                        {onLookupWord && !isMasked ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onLookupWord(item.word, item);
+                            }}
+                            title="点击查看词根词缀与同根词"
+                            className="truncate text-left text-[15.5px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] hover:underline decoration-dashed underline-offset-4 transition-colors cursor-pointer"
+                          >
+                            {item.word}
+                          </button>
+                        ) : (
+                          <span className="truncate text-[15.5px] font-semibold text-[var(--text-primary)]">
+                            {item.word}
+                          </span>
+                        )}
                         {item.phonetic && (
                           <span className="hidden sm:inline truncate font-mono text-[12px] text-[var(--text-muted)]">
                             {item.phonetic}
@@ -171,9 +187,23 @@ export const VocabWordList = memo(function VocabWordList({
                   ) : (
                     <>
                       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                        <span className="text-[15.5px] font-semibold text-[var(--text-primary)]">
-                          {item.word}
-                        </span>
+                        {onLookupWord ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onLookupWord(item.word, item);
+                            }}
+                            title="点击查看词根词缀与同根词"
+                            className="text-left text-[15.5px] font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] hover:underline decoration-dashed underline-offset-4 transition-colors cursor-pointer"
+                          >
+                            {item.word}
+                          </button>
+                        ) : (
+                          <span className="text-[15.5px] font-semibold text-[var(--text-primary)]">
+                            {item.word}
+                          </span>
+                        )}
                         {item.phonetic && (
                           <span className="font-mono text-[12px] text-[var(--text-muted)]">
                             {item.phonetic}

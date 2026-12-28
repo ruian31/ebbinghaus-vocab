@@ -57,6 +57,7 @@ interface FlashcardDeckProps {
   aiConfig?: AiMnemonicConfig;
   onUpdateAiStyles?: (styles: AiMnemonicStyle[]) => Promise<void>;
   onOpenAiSettings?: () => void;
+  onLookupWord?: (word: string, knownWord?: WordItem) => void;
 }
 
 const LAYER_STYLE = [
@@ -402,6 +403,7 @@ export function FlashcardDeck({
   aiConfig,
   onUpdateAiStyles,
   onOpenAiSettings,
+  onLookupWord,
 }: FlashcardDeckProps) {
   const glass = useLiquidGlassEnabled();
   const deckSlotRef = useRef<HTMLDivElement | null>(null);
@@ -1246,6 +1248,7 @@ export function FlashcardDeck({
                 aiConfig={aiConfig}
                 onUpdateAiStyles={onUpdateAiStyles}
                 onOpenAiSettings={onOpenAiSettings}
+                onLookupWord={onLookupWord}
                 style={{
                   zIndex: LAYER_STYLE[0].z,
                   transform: frontTransform,

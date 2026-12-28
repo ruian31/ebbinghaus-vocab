@@ -6,7 +6,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCheck, Sparkles, Volume2 } from 'lucide-react';
+import { CheckCheck, GitBranch, Sparkles, Volume2 } from 'lucide-react';
 import {
   GlassButtonGroup,
   GlassButtonGroupItem,
@@ -28,6 +28,7 @@ import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { triggerHapticImpact } from '../../lib/native';
 import type { SpellingResultSummary } from '../../lib/spelling';
 import { isSpeechMatching, speakExample, stopSpeaking } from '../../lib/speech';
+import { tokenizeSentenceForLookup } from '../../lib/wordRoots';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { SpeakingWaveIcon, useSpeechPlaybackState } from '../ui/SpeakingWaveIcon';
 import { ListeningPrompt } from './ListeningPrompt';
@@ -215,6 +216,7 @@ export interface FlashcardProps
   aiConfig?: AiMnemonicConfig;
   onUpdateAiStyles?: (styles: AiMnemonicStyle[]) => Promise<void>;
   onOpenAiSettings?: () => void;
+  onLookupWord?: (word: string, knownWord?: WordItem) => void;
 }
 
 const NOOP_ASYNC = async () => {};
@@ -258,6 +260,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
     aiConfig,
     onUpdateAiStyles,
     onOpenAiSettings,
+    onLookupWord,
     ...rest
   },
   ref
@@ -547,11 +550,33 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
         </>
       ) : (
         <>
-          {/* Main Word (+ optional spelling completion badge) */}
+          {/* Main Word (+ optional spelling completion badge & tap-for-roots trigger when revealed) */}
           <div className="flex flex-wrap items-baseline gap-2.5">
-            <h1 className="text-[26px] md:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--text-primary)] break-words">
-              {word.word}
-            </h1>
+            {interactive && revealed && onLookupWord ? (
+              <button
+                type="button"
+                data-drag-passthrough="true"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  triggerHapticImpact('light');
+                  onLookupWord(word.word, word);
+                }}
+                title="点击查看词根词缀与同根词"
+                className="group/word inline-flex max-w-full flex-wrap items-baseline gap-2 text-left cursor-pointer"
+              >
+                <h1 className="text-[26px] md:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--text-primary)] group-hover/word:text-[var(--accent)] transition-colors break-words">
+                  {word.word}
+                </h1>
+                <span className="inline-flex translate-y-[-2px] items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-black/[0.03] dark:bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] group-hover/word:border-[var(--accent)]/40 group-hover/word:bg-[var(--accent-soft)] group-hover/word:text-[var(--accent)] transition-colors">
+                  <GitBranch className="h-2.5 w-2.5 shrink-0" />
+                  <span className="text-trim">词根</span>
+                </span>
+              </button>
+            ) : (
+              <h1 className="text-[26px] md:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--text-primary)] break-words">
+                {word.word}
+              </h1>
+            )}
             {activeSpellingBadge && (
               <motion.span
                 initial={{ opacity: 0, scale: 0.9 }}
@@ -608,30 +633,66 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
                   {word.example && (
                     <div className="space-y-0.5">
                       {interactive ? (
-                        <button
-                          type="button"
-                          data-drag-passthrough="true"
-                          onClick={handleSpeakExample}
-                          title={isSpeakingExample ? '点击停止朗读' : '点击朗读例句'}
-                          aria-label={isSpeakingExample ? '停止朗读例句' : `朗读例句：${word.example}`}
-                          aria-pressed={isSpeakingExample}
-                          className="group flex max-w-full items-start gap-1.5 py-0.5 text-left transition-opacity active:opacity-75 cursor-pointer"
-                        >
-                          {isSpeakingExample ? (
-                            <SpeakingWaveIcon className="mt-[3px] md:mt-[4px] h-3.5 w-3.5 text-[var(--accent)]" />
-                          ) : (
-                            <Volume2 className="mt-[3px] md:mt-[4px] h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors" />
-                          )}
-                          <span
-                            className={`text-[13px] md:text-[14px] italic leading-relaxed transition-colors ${
-                              isSpeakingExample
-                                ? 'text-[var(--accent)]'
-                                : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
-                            }`}
+                        <div className="flex max-w-full items-start gap-1.5 py-0.5">
+                          <button
+                            type="button"
+                            data-drag-passthrough="true"
+                            onClick={handleSpeakExample}
+                            title={isSpeakingExample ? '点击停止朗读' : '点击朗读例句'}
+                            aria-label={isSpeakingExample ? '停止朗读例句' : `朗读例句：${word.example}`}
+                            aria-pressed={isSpeakingExample}
+                            className="mt-[2px] md:mt-[3px] flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--accent)] active:scale-90 transition cursor-pointer"
                           >
-                            {word.example}
-                          </span>
-                        </button>
+                            {isSpeakingExample ? (
+                              <SpeakingWaveIcon className="h-3.5 w-3.5 text-[var(--accent)]" />
+                            ) : (
+                              <Volume2 className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                          {onLookupWord ? (
+                            <p
+                              className={`min-w-0 flex-1 text-[13px] md:text-[14px] italic leading-relaxed transition-colors ${
+                                isSpeakingExample
+                                  ? 'text-[var(--accent)]'
+                                  : 'text-[var(--text-secondary)]'
+                              }`}
+                            >
+                              {tokenizeSentenceForLookup(word.example).map((token, idx) =>
+                                token.lookupWord ? (
+                                  <button
+                                    key={`${token.lookupWord}-${idx}`}
+                                    type="button"
+                                    data-drag-passthrough="true"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      triggerHapticImpact('light');
+                                      onLookupWord(token.lookupWord!);
+                                    }}
+                                    title={`点击查「${token.lookupWord}」词根词缀与翻译`}
+                                    className="inline italic rounded-[4px] border-b border-dashed border-black/15 dark:border-white/18 px-[1px] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] active:bg-[var(--accent-soft)] active:text-[var(--accent)] transition-colors cursor-pointer"
+                                  >
+                                    {token.text}
+                                  </button>
+                                ) : (
+                                  <span key={idx}>{token.text}</span>
+                                )
+                              )}
+                            </p>
+                          ) : (
+                            <button
+                              type="button"
+                              data-drag-passthrough="true"
+                              onClick={handleSpeakExample}
+                              className={`min-w-0 flex-1 text-left text-[13px] md:text-[14px] italic leading-relaxed transition-colors cursor-pointer ${
+                                isSpeakingExample
+                                  ? 'text-[var(--accent)]'
+                                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              {word.example}
+                            </button>
+                          )}
+                        </div>
                       ) : (
                         <p className="text-[13px] md:text-[14px] italic leading-relaxed text-[var(--text-secondary)]">
                           {word.example}
@@ -640,7 +701,7 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
                       {word.exampleCn && (
                         <p
                           className={`text-[12px] md:text-[13px] leading-relaxed text-[var(--text-muted)] ${
-                            interactive ? 'pl-5' : ''
+                            interactive ? 'pl-6' : ''
                           }`}
                         >
                           （{word.exampleCn}）

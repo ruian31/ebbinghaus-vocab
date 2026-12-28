@@ -1,0 +1,789 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  ArrowLeft,
+  BookmarkPlus,
+  BookPlus,
+  Check,
+  GitBranch,
+  Loader2,
+  Sparkles,
+  Volume2,
+  X,
+} from 'lucide-react';
+import { GlassCard } from '@/components/liquid-glass';
+import { toast } from '@/components/ui/Toast';
+import type { AccentType, AiMnemonicConfig, WordItem } from '../../types/vocab';
+import { DEFAULT_AI_CONFIG, isAiConfigReady } from '../../lib/aiMnemonic';
+import { generateAiWordRootAnalysis } from '../../lib/aiWordRoot';
+import { SHEET_EXIT_TRANSITION, refreshNestedGlass } from '../../lib/motion';
+import { triggerHapticImpact, triggerHapticNotification } from '../../lib/native';
+import { speakWord } from '../../lib/speech';
+import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import {
+  buildWordRootAnalysis,
+  formatRootAnalysisAsMnemonic,
+  type AnalyzedMorphemePart,
+} from '../../lib/wordRoots';
+import {
+  addLookupResultToVocab,
+  findMorphemeFamilyWords,
+  lookupWordWithRoots,
+  persistAiRootMnemonicToWord,
+  persistAiWordRootAnalysis,
+  type MorphemeFamilyResult,
+  type WordLookupResult,
+} from '../../lib/wordLookup';
+import { useAnchoredModal } from '../../hooks/useAnchoredModal';
+import { useBackInterceptor } from '../../hooks/useBackInterceptor';
+import { useGlassReady } from '../../hooks/useGlassReady';
+import { useIsMobile } from '../../hooks/useIsMobile';
+import { useMobileResizableSheet } from '../../hooks/useMobileResizableSheet';
+import { ModalBackdrop } from '../ui/ModalBackdrop';
+
+export interface WordLookupTarget {
+  word: string;
+  knownWord?: WordItem;
+}
+
+interface WordRootSheetProps {
+  target: WordLookupTarget;
+  accent: AccentType;
+  activeBookId: string;
+  aiConfig?: AiMnemonicConfig;
+  onWordAdded?: (word: WordItem) => void;
+  onOpenAiSettings?: () => void;
+  onClose: () => void;
+}
+
+function getMorphemeChipStyle(kind: AnalyzedMorphemePart['kind'], selected: boolean): string {
+  if (kind === 'prefix') {
+    return selected
+      ? 'border-blue-500/70 bg-blue-500/18 text-blue-700 ring-2 ring-blue-500/20 dark:border-blue-400/70 dark:bg-blue-500/24 dark:text-blue-200'
+      : 'border-blue-500/30 bg-blue-500/[0.09] text-blue-700 hover:border-blue-500/55 dark:border-blue-400/30 dark:bg-blue-500/15 dark:text-blue-300';
+  }
+  if (kind === 'root') {
+    return selected
+      ? 'border-violet-500/70 bg-violet-500/18 text-violet-700 ring-2 ring-violet-500/20 dark:border-violet-400/70 dark:bg-violet-500/24 dark:text-violet-200'
+      : 'border-violet-500/30 bg-violet-500/[0.09] text-violet-700 hover:border-violet-500/55 dark:border-violet-400/30 dark:bg-violet-500/15 dark:text-violet-300';
+  }
+  if (kind === 'suffix') {
+    return selected
+      ? 'border-emerald-500/70 bg-emerald-500/18 text-emerald-700 ring-2 ring-emerald-500/20 dark:border-emerald-400/70 dark:bg-emerald-500/24 dark:text-emerald-200'
+      : 'border-emerald-500/30 bg-emerald-500/[0.09] text-emerald-700 hover:border-emerald-500/55 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300';
+  }
+  return 'border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-primary)]';
+}
+
+function getMorphemeKindLabel(kind: AnalyzedMorphemePart['kind']): string {
+  if (kind === 'prefix') return '前缀';
+  if (kind === 'root') return '词根';
+  if (kind === 'suffix') return '后缀';
+  return '词干';
+}
+
+export function WordRootSheet({
+  target,
+  accent,
+  activeBookId,
+  aiConfig = DEFAULT_AI_CONFIG,
+  onWordAdded,
+  onOpenAiSettings,
+  onClose,
+}: WordRootSheetProps) {
+  const glass = useLiquidGlassEnabled();
+  const isMobile = useIsMobile();
+  const useWebGLModal = glass && !isMobile;
+  const mobileGlass = glass && isMobile;
+
+  const [history, setHistory] = useState<WordLookupTarget[]>([target]);
+  const [result, setResult] = useState<WordLookupResult | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [activeMorphemeId, setActiveMorphemeId] = useState<string | null>(null);
+  const [familyResult, setFamilyResult] = useState<MorphemeFamilyResult | null>(null);
+  const [loadingFamily, setLoadingFamily] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [savingToMnemonic, setSavingToMnemonic] = useState(false);
+  const [savedToMnemonic, setSavedToMnemonic] = useState(false);
+
+  const currentTarget = history[history.length - 1] ?? target;
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
+
+  useAnchoredModal({
+    dialogRef,
+    ready: useWebGLModal ? glassReady : true,
+    fallbackY: useWebGLModal ? 0 : 16,
+    disabled: isMobile,
+    onEntered: () => {
+      if (useWebGLModal) refreshNestedGlass(dialogRef.current);
+    },
+  });
+
+  const mobileSheet = useMobileResizableSheet({
+    enabled: isMobile,
+    storageKey: 'ebbinghaus-word-root-sheet-ratio-v1',
+    minRatio: 0.46,
+    defaultRatio: 0.68,
+    maxRatio: 0.9,
+    dismissRatio: 0.3,
+    onClose,
+  });
+
+  // 外部 target 变更时重置历史栈
+  useEffect(() => {
+    setHistory([target]);
+  }, [target]);
+
+  const handleBackOrClose = useCallback(() => {
+    if (history.length > 1) {
+      triggerHapticImpact('light');
+      setHistory((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
+      return;
+    }
+    onClose();
+  }, [history.length, onClose]);
+
+  useBackInterceptor(true, handleBackOrClose);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        handleBackOrClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [handleBackOrClose]);
+
+  // 查询当前目标词
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setAiError(null);
+    setSavedToMnemonic(false);
+    setFamilyResult(null);
+
+    void lookupWordWithRoots(currentTarget.word, currentTarget.knownWord)
+      .then((res) => {
+        if (cancelled) return;
+        setResult(res);
+        setActiveMorphemeId(res.analysis.explorableMorphemeIds[0] ?? null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentTarget]);
+
+  // 查询当前选中词根/词缀的同族词
+  useEffect(() => {
+    if (!activeMorphemeId || !result) {
+      setFamilyResult(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingFamily(true);
+    void findMorphemeFamilyWords(activeMorphemeId, result.word)
+      .then((fam) => {
+        if (!cancelled) setFamilyResult(fam);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingFamily(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMorphemeId, result?.word]);
+
+  const handleDrillWord = useCallback((nextWord: string) => {
+    const cleaned = nextWord.trim();
+    if (!cleaned) return;
+    triggerHapticImpact('light');
+    setHistory((prev) => {
+      const top = prev[prev.length - 1];
+      if (top && top.word.toLowerCase() === cleaned.toLowerCase()) return prev;
+      return [...prev.slice(-11), { word: cleaned }];
+    });
+  }, []);
+
+  const handleAddToVocab = useCallback(async () => {
+    if (!result || adding || result.existingWord) return;
+    setAdding(true);
+    try {
+      const added = await addLookupResultToVocab(result, activeBookId);
+      setResult((prev) =>
+        prev
+          ? {
+              ...prev,
+              existingWord: added,
+              dictionarySource: 'local-vocab',
+            }
+          : prev
+      );
+      onWordAdded?.(added);
+      triggerHapticNotification('success');
+      toast.success(`已将「${added.word}」加入词库`);
+    } catch {
+      toast.error('加入词库失败，请稍后重试');
+    } finally {
+      setAdding(false);
+    }
+  }, [result, adding, activeBookId, onWordAdded]);
+
+  const handleAiBreakdown = useCallback(async () => {
+    if (!result || aiLoading) return;
+    if (!isAiConfigReady(aiConfig)) {
+      if (onOpenAiSettings) {
+        onClose();
+        onOpenAiSettings();
+      } else {
+        toast.info('请先在「设置 → AI 助记」中配置模型与 API Key');
+      }
+      return;
+    }
+
+    setAiLoading(true);
+    setAiError(null);
+    setSavedToMnemonic(false);
+    try {
+      const generated = await generateAiWordRootAnalysis(
+        {
+          word: result.word,
+          phonetic: result.phonetic,
+          pos: result.pos,
+          meaning: result.meaning || result.word,
+        },
+        aiConfig
+      );
+      const saved = (await persistAiWordRootAnalysis(generated.analysis)) ?? generated.analysis;
+      const nextAnalysis = buildWordRootAnalysis(result.word, result.mnemonics, saved);
+      setResult((prev) =>
+        prev
+          ? {
+              ...prev,
+              analysis: nextAnalysis,
+            }
+          : prev
+      );
+      setActiveMorphemeId(nextAnalysis.explorableMorphemeIds[0] ?? null);
+      toast.success('AI 词根词缀拆解已生成并同步保存');
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'AI 拆解失败，请稍后重试');
+    } finally {
+      setAiLoading(false);
+    }
+  }, [result, aiLoading, aiConfig, onOpenAiSettings, onClose]);
+
+  const handleSaveRootToMnemonic = useCallback(async () => {
+    if (!result?.existingWord || !result.analysis || savingToMnemonic || savedToMnemonic) return;
+    const text = formatRootAnalysisAsMnemonic(result.analysis).trim();
+    if (!text) return;
+    setSavingToMnemonic(true);
+    try {
+      const updated = await persistAiRootMnemonicToWord(result.existingWord.id, text);
+      if (updated) {
+        setResult((prev) =>
+          prev
+            ? {
+                ...prev,
+                existingWord: updated,
+                mnemonics: [text, ...prev.mnemonics.filter((m) => m !== text)],
+              }
+            : prev
+        );
+        setSavedToMnemonic(true);
+        onWordAdded?.(updated);
+        toast.success('已同步添加到该词的助记');
+      }
+    } catch {
+      toast.error('存入助记失败，请稍后重试');
+    } finally {
+      setSavingToMnemonic(false);
+    }
+  }, [result, savingToMnemonic, savedToMnemonic, onWordAdded]);
+
+  const aiReady = isAiConfigReady(aiConfig);
+  const analysis = result?.analysis;
+  const hasRootContent = Boolean(
+    analysis &&
+      (analysis.parts.length > 0 || analysis.logic.trim() || analysis.etymology?.trim())
+  );
+  const cognates = analysis?.cognates ?? [];
+  const otherMnemonics = (result?.mnemonics ?? []).filter(
+    (m) =>
+      m &&
+      m !== analysis?.rawFormula &&
+      !m.startsWith('同根词：') &&
+      !m.startsWith('同根词:') &&
+      !m.startsWith('高频搭配：') &&
+      !m.startsWith('高频搭配:')
+  );
+
+  const modalBody = (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Mobile Drag Handle */}
+      {isMobile && (
+        <div
+          className="flex shrink-0 touch-none items-center justify-center pt-2.5 pb-1 cursor-grab active:cursor-grabbing"
+          {...mobileSheet.dragHandlers}
+        >
+          <span className="h-1 w-10 rounded-full bg-black/15 dark:bg-white/20" />
+        </div>
+      )}
+
+      {/* Top Header */}
+      <div
+        className={`flex shrink-0 items-center justify-between gap-2 px-5 ${
+          isMobile ? 'pt-1.5 pb-3' : 'pt-4 pb-3'
+        } border-b border-[var(--border-subtle)]`}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          {history.length > 1 ? (
+            <button
+              type="button"
+              onClick={handleBackOrClose}
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)]/80 px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+              <span>返回</span>
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--text-secondary)]">
+              <GitBranch className="h-3.5 w-3.5 text-[var(--accent)]" />
+              <span>词根词缀与释义</span>
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="关闭查词抽屉"
+          className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-black/6 hover:text-[var(--text-primary)] dark:hover:bg-white/10 active:scale-90 transition cursor-pointer"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Scrollable Content */}
+      <div
+        style={
+          isMobile
+            ? { paddingBottom: Math.max(24, mobileSheet.bottomScrollPad + 20) }
+            : undefined
+        }
+        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-4 ${
+          isMobile ? '' : 'pb-5'
+        }`}
+      >
+        {loading || !result ? (
+          <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[var(--text-muted)]">
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--accent)]" />
+            <span>正在检索词根词缀与释义…</span>
+          </div>
+        ) : (
+          <>
+            {/* Word Identity & Translation */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-[22px] font-bold tracking-[-0.02em] leading-tight text-[var(--text-primary)] break-words">
+                    {result.word}
+                  </h3>
+                  {result.phonetic && (
+                    <span className="font-mono text-[12.5px] text-[var(--text-muted)]">
+                      {result.phonetic}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void speakWord(result.word, accent)}
+                    aria-label={`朗读 ${result.word}`}
+                    title="朗读发音"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 text-[var(--text-secondary)] hover:border-[var(--accent)]/40 hover:text-[var(--accent)] active:scale-90 transition cursor-pointer"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {result.matchedLemma &&
+                  result.queryWord.toLowerCase() !== result.word.toLowerCase() && (
+                    <p className="mt-1 text-[11.5px] text-[var(--text-muted)]">
+                      由例句词形 <span className="font-mono text-[var(--text-secondary)]">{result.queryWord}</span> 自动还原原型
+                    </p>
+                  )}
+
+                {result.meaning ? (
+                  <p className="mt-2 text-[14.5px] font-medium leading-relaxed text-[var(--text-primary)]">
+                    {result.pos ? (
+                      <span className="mr-1.5 inline-block rounded bg-black/[0.05] dark:bg-white/[0.08] px-1.5 py-0.5 font-mono text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                        {result.pos}
+                      </span>
+                    ) : null}
+                    {result.meaning}
+                  </p>
+                ) : (
+                  <p className="mt-2 text-[13px] text-[var(--text-muted)]">
+                    本地离线词典暂未收录该词释义，已自动尝试下方词根词缀拆解。
+                  </p>
+                )}
+              </div>
+
+              {/* Add to Vocab Button */}
+              {result.existingWord ? (
+                <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 text-[12px] font-medium text-emerald-600 dark:text-emerald-400">
+                  <Check className="h-3.5 w-3.5 shrink-0" />
+                  <span>已在词库</span>
+                </span>
+              ) : result.meaning ? (
+                <button
+                  type="button"
+                  disabled={adding}
+                  onClick={() => void handleAddToVocab()}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3 text-[12px] font-medium text-white shadow-xs hover:opacity-92 active:scale-95 disabled:opacity-50 transition cursor-pointer"
+                >
+                  {adding ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <BookPlus className="h-3.5 w-3.5" />
+                  )}
+                  <span>加入词库</span>
+                </button>
+              ) : null}
+            </div>
+
+            {/* Structured Root & Affix Breakdown */}
+            <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/65 dark:bg-white/[0.03] p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--text-primary)]">
+                  <span>词根词缀拆解</span>
+                  {analysis && analysis.source !== 'none' && (
+                    <span className="rounded-full bg-black/[0.05] dark:bg-white/[0.08] px-2 py-0.5 text-[10.5px] font-normal text-[var(--text-muted)]">
+                      {analysis.source === 'ai-saved'
+                        ? 'AI 拆解'
+                        : analysis.source === 'dict-formula'
+                        ? '词库拆解'
+                        : '词根引擎'}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {hasRootContent && analysis?.source === 'ai-saved' && result.existingWord && (
+                    <button
+                      type="button"
+                      disabled={savingToMnemonic || savedToMnemonic}
+                      onClick={() => void handleSaveRootToMnemonic()}
+                      title="可选：将此拆解复制一条到闪卡助记中"
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)]/80 px-2.5 py-1 text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 disabled:opacity-60 transition cursor-pointer"
+                    >
+                      {savedToMnemonic ? (
+                        <Check className="h-3 w-3 text-emerald-500" />
+                      ) : savingToMnemonic ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <BookmarkPlus className="h-3 w-3" />
+                      )}
+                      <span>{savedToMnemonic ? '已存入助记' : '存入助记'}</span>
+                    </button>
+                  )}
+                  {aiReady && (
+                    <button
+                      type="button"
+                      disabled={aiLoading}
+                      onClick={() => void handleAiBreakdown()}
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--accent)] hover:opacity-90 active:scale-95 disabled:opacity-50 transition cursor-pointer"
+                    >
+                      {aiLoading ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3 w-3" />
+                      )}
+                      <span>
+                        {aiLoading
+                          ? '拆解中…'
+                          : analysis?.source === 'ai-saved'
+                          ? '重新拆解'
+                          : 'AI 拆解'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {analysis && hasRootContent ? (
+                <>
+                  {analysis.parts.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {analysis.parts.map((part, idx) => {
+                        const clickable = Boolean(part.morphemeId);
+                        const isSelected = Boolean(
+                          part.morphemeId && part.morphemeId === activeMorphemeId
+                        );
+                        return (
+                          <div key={`${part.text}-${idx}`} className="inline-flex items-center gap-1.5">
+                            {idx > 0 && (
+                              <span className="text-[12px] font-bold text-[var(--text-muted)]">+</span>
+                            )}
+                            <button
+                              type="button"
+                              disabled={!clickable}
+                              onClick={() => {
+                                if (!part.morphemeId) return;
+                                triggerHapticImpact('light');
+                                setActiveMorphemeId((prev) =>
+                                  prev === part.morphemeId ? null : part.morphemeId!
+                                );
+                              }}
+                              title={clickable ? '点击查看该词根/词缀的同族词' : undefined}
+                              className={`rounded-xl border px-2.5 py-1.5 text-left transition ${getMorphemeChipStyle(
+                                part.kind,
+                                isSelected
+                              )} ${clickable ? 'cursor-pointer active:scale-95' : 'cursor-default'}`}
+                            >
+                              <div className="flex items-center gap-1">
+                                <span className="font-mono text-[13px] font-bold leading-none">
+                                  {part.text}
+                                </span>
+                                <span className="text-[10.5px] opacity-75">
+                                  {getMorphemeKindLabel(part.kind)}
+                                </span>
+                              </div>
+                              <div className="mt-1 text-[11.5px] leading-snug text-[var(--text-primary)] opacity-90">
+                                {part.meaning}
+                              </div>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {analysis.logic && (
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 dark:bg-black/20 px-3 py-2 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                      <span className="mr-1 font-medium text-[var(--text-primary)]">推导：</span>
+                      {analysis.logic}
+                    </div>
+                  )}
+
+                  {analysis.etymology && analysis.etymology !== analysis.logic && (
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/65 dark:bg-black/15 px-3 py-2 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                      <span className="mr-1 font-medium text-[var(--text-primary)]">词源：</span>
+                      {analysis.etymology}
+                    </div>
+                  )}
+
+                  {analysis.explorableMorphemeIds.length > 0 && (
+                    <p className="text-[11px] text-[var(--text-muted)]">
+                      提示：点击上方带色词根或词缀块，可展开同根/同缀词族并继续点词串查。
+                    </p>
+                  )}
+                </>
+              ) : (
+                <div className="space-y-2 text-[12.5px] text-[var(--text-muted)]">
+                  <p>
+                    该词属于基础根词或暂无现成词根拆分。
+                    {otherMnemonics[0] ? `可参考记忆法：「${otherMnemonics[0]}」` : ''}
+                  </p>
+                  {!aiReady && onOpenAiSettings && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenAiSettings();
+                      }}
+                      className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      <span>配置 AI 助记可对任意生词实时生成词根拆解 →</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {aiError && (
+                <p className="text-[12px] text-rose-600 dark:text-rose-400">{aiError}</p>
+              )}
+            </section>
+
+            {/* Cognates from dictionary `同根词：` */}
+            {cognates.length > 0 && (
+              <section className="space-y-2">
+                <div className="flex items-center justify-between text-[12px] font-semibold text-[var(--text-secondary)]">
+                  <span>同根衍生词</span>
+                  <span className="font-normal text-[var(--text-muted)]">点击直接查词</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {cognates.slice(0, 8).map((c) => (
+                    <button
+                      key={c.word}
+                      type="button"
+                      onClick={() => handleDrillWord(c.word)}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 dark:bg-white/[0.04] px-3 py-2 text-left hover:border-[var(--accent)]/45 active:scale-[0.98] transition cursor-pointer"
+                    >
+                      <div className="truncate font-mono text-[13px] font-semibold text-[var(--text-primary)]">
+                        {c.word}
+                      </div>
+                      <div className="mt-0.5 truncate text-[11.5px] text-[var(--text-muted)]">
+                        {c.pos ? `${c.pos} ` : ''}
+                        {c.meaning}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Expanded Morpheme Word Family */}
+            {(loadingFamily || (familyResult && familyResult.words.length > 0)) && (
+              <section className="space-y-2">
+                <div className="flex items-center justify-between gap-2 text-[12px]">
+                  <span className="font-semibold text-[var(--text-secondary)]">
+                    {familyResult
+                      ? `${getMorphemeKindLabel(familyResult.morpheme.kind)}「${familyResult.morpheme.label}」同族词 · ${familyResult.morpheme.meaning}`
+                      : '正在加载同族词…'}
+                  </span>
+                </div>
+                {loadingFamily ? (
+                  <div className="flex items-center gap-1.5 py-2 text-[12px] text-[var(--text-muted)]">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>匹配词库中…</span>
+                  </div>
+                ) : (
+                  familyResult && (
+                    <div className="grid grid-cols-2 gap-2">
+                      {familyResult.words.map((item) => (
+                        <button
+                          key={item.word}
+                          type="button"
+                          onClick={() => handleDrillWord(item.word)}
+                          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 dark:bg-white/[0.04] px-3 py-2 text-left hover:border-violet-500/45 active:scale-[0.98] transition cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="truncate font-mono text-[13px] font-semibold text-[var(--text-primary)]">
+                              {item.word}
+                            </span>
+                            {item.inVocab && (
+                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" title="已在本地词库" />
+                            )}
+                          </div>
+                          <div className="mt-0.5 truncate text-[11.5px] text-[var(--text-muted)]">
+                            {item.pos ? `${item.pos} ` : ''}
+                            {item.meaning}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )
+                )}
+              </section>
+            )}
+
+            {/* Compact Example Sentence (useful when drilling into a cognate or sentence word) */}
+            {result.example && (
+              <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 dark:bg-white/[0.025] px-3.5 py-2.5 space-y-1">
+                <div className="text-[11px] font-medium text-[var(--text-muted)]">例句</div>
+                <p className="text-[13px] italic leading-relaxed text-[var(--text-secondary)]">
+                  {result.example}
+                </p>
+                {result.exampleCn && (
+                  <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
+                    {result.exampleCn}
+                  </p>
+                )}
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+
+  if (!useWebGLModal) {
+    return (
+      <div
+        data-glass-skip=""
+        data-no-drag="true"
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerMove={(e) => e.stopPropagation()}
+        onPointerUp={(e) => e.stopPropagation()}
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center overflow-clip sm:p-4"
+      >
+        <ModalBackdrop
+          onClick={onClose}
+          dragOpacity={isMobile ? mobileSheet.dragBackdropOpacity : undefined}
+        />
+        {isMobile ? (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${currentTarget.word} · 词根词缀与释义`}
+            style={{
+              y: mobileSheet.sheetY,
+              height: mobileSheet.metrics.maxHeight + mobileSheet.sheetBottomSkirt,
+              marginBottom: -mobileSheet.sheetBottomSkirt,
+            }}
+            exit={{
+              y: mobileSheet.metrics.maxHeight + mobileSheet.sheetBottomSkirt,
+              transition: SHEET_EXIT_TRANSITION,
+            }}
+            onClick={(e) => e.stopPropagation()}
+            className={`relative z-10 flex w-full flex-col overflow-hidden rounded-t-[28px] will-change-transform ${
+              mobileGlass
+                ? 'border-t border-x border-black/10 bg-[#fbfcfe] shadow-[0_-12px_40px_rgba(15,23,42,0.2)] dark:border-white/14 dark:bg-[#141923] dark:shadow-[0_-14px_46px_rgba(0,0,0,0.58)]'
+                : 'border-t border-x border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
+            }`}
+          >
+            {modalBody}
+          </motion.div>
+        ) : (
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${currentTarget.word} · 词根词缀与释义`}
+            onClick={(e) => e.stopPropagation()}
+            className="relative z-10 flex max-h-[82vh] w-full sm:max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl will-change-transform"
+          >
+            {modalBody}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-no-drag="true"
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerMove={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    >
+      <ModalBackdrop onClick={onClose} />
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${currentTarget.word} · 词根词缀与释义`}
+        onClick={(e) => e.stopPropagation()}
+        className="relative z-10 w-full sm:max-w-lg will-change-transform"
+      >
+        <GlassCard
+          tint={0.78}
+          blur={12}
+          className="flex max-h-[82vh] w-full flex-col rounded-[28px]"
+        >
+          <div data-glass-skip="" className="flex max-h-[82vh] w-full flex-col">
+            {modalBody}
+          </div>
+        </GlassCard>
+      </div>
+    </div>
+  );
+}

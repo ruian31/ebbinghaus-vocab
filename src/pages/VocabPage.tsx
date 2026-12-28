@@ -63,6 +63,7 @@ interface VocabPageProps {
   onOpenBookSelector: () => void;
   onOpenPlacementTest?: (mode: 'quiz' | 'result') => void;
   onStartLapsedPractice: (words: WordItem[]) => void;
+  onLookupWord?: (word: string, knownWord?: WordItem) => void;
 }
 
 const DESKTOP_PAGE_SIZE = 60;
@@ -89,6 +90,7 @@ export const VocabPage = memo(function VocabPage({
   onOpenBookSelector,
   onOpenPlacementTest,
   onStartLapsedPractice,
+  onLookupWord,
 }: VocabPageProps) {
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
@@ -770,6 +772,7 @@ export const VocabPage = memo(function VocabPage({
           maskLapsedMeaning={maskLapsedMeaning}
           revealedLapsedIds={revealedLapsedIds}
           onToggleRevealWord={handleToggleRevealWord}
+          onLookupWord={onLookupWord}
           onToggleMasterWord={handleToggleMasterWord}
           onEditWord={handleEditWord}
           onDeleteWord={handleDelete}

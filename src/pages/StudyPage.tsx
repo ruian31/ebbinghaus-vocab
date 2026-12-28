@@ -10,6 +10,7 @@ import type {
   ReviewRating,
   StudyMode,
   UserSettings,
+  WordItem,
 } from '../types/vocab';
 import { isNoBookSelected } from '../lib/dictLoader';
 import { normalizeAiConfig } from '../lib/aiMnemonic';
@@ -81,6 +82,7 @@ interface StudyPageProps {
   onOpenDailyReview: () => void;
   onOpenCheckinPoster?: () => void;
   onOpenAiSettings?: () => void;
+  onLookupWord?: (word: string, knownWord?: WordItem) => void;
   isActive: boolean;
 }
 
@@ -99,6 +101,7 @@ export const StudyPage = memo(function StudyPage({
   onOpenDailyReview,
   onOpenCheckinPoster,
   onOpenAiSettings,
+  onLookupWord,
   isActive,
 }: StudyPageProps) {
   const {
@@ -795,6 +798,7 @@ export const StudyPage = memo(function StudyPage({
                 aiConfig={settings.aiConfig}
                 onUpdateAiStyles={handleUpdateAiStyles}
                 onOpenAiSettings={onOpenAiSettings}
+                onLookupWord={onLookupWord}
               />
 
               {!useStickyMobileDock && !isMobileSpellingKeyboard && (
