@@ -9,7 +9,12 @@ import {
   subscribeWordsTableCleared,
   type CompactDictEntryRecord,
 } from './db';
-import { parseActiveBookIds } from './dictLoader';
+import { getWordBookIds, parseActiveBookIds } from './dictLoader';
+import {
+  lookupInGlobalSearchIndex,
+  lookupInGlobalSearchIndexSync,
+  type GlobalSearchIndexEntry,
+} from './globalSearch';
 import { appendMnemonicOnWord, getWordMnemonics } from './mnemonics';
 import {
   buildWordRootAnalysis,
@@ -36,7 +41,9 @@ export interface WordLookupResult {
   /** 是否通过词形还原命中原形 */
   matchedLemma?: boolean;
   /** 数据来源 */
-  dictionarySource: 'local-vocab' | 'dict-cache' | 'bundled-dict' | 'morpheme-only';
+  dictionarySource: 'local-vocab' | 'dict-cache' | 'search-index' | 'bundled-dict' | 'morpheme-only';
+  /** 单词归属的词书 ID 列表（用于展示“所属词书”） */
+  bookIds?: string[];
   /** 词根词缀结构化分析 */
   analysis: WordRootAnalysis;
 }
@@ -186,25 +193,29 @@ async function getLocalVocabMap(): Promise<Map<string, WordItem>> {
 
 async function findInDictCache(
   candidates: string[]
-): Promise<{ matchedKey: string; entry: CompactDictEntryRecord } | null> {
+): Promise<{ matchedKey: string; entry: CompactDictEntryRecord; bookIds: string[] } | null> {
   const cachedBooks = await db.dictCache.toArray();
   if (cachedBooks.length === 0) return null;
 
   const candidateSet = new Set(candidates);
-  const found = new Map<string, CompactDictEntryRecord>();
+  const found = new Map<string, { entry: CompactDictEntryRecord; bookIds: string[] }>();
 
   for (const book of cachedBooks) {
     for (const entry of book.entries) {
       const key = normalizeLookupWord(entry.w);
-      if (candidateSet.has(key) && !found.has(key)) {
-        found.set(key, entry);
+      if (!candidateSet.has(key)) continue;
+      const existing = found.get(key);
+      if (!existing) {
+        found.set(key, { entry, bookIds: [book.bookId] });
+      } else if (!existing.bookIds.includes(book.bookId)) {
+        existing.bookIds.push(book.bookId);
       }
     }
   }
 
   for (const key of candidates) {
-    const entry = found.get(key);
-    if (entry) return { matchedKey: key, entry };
+    const hit = found.get(key);
+    if (hit) return { matchedKey: key, entry: hit.entry, bookIds: hit.bookIds };
   }
   return null;
 }
@@ -222,6 +233,11 @@ function findSavedAiAnalysis(
   return null;
 }
 
+function mergeBookIdsForLookup(primary?: string[], extra?: string[]): string[] | undefined {
+  const merged = Array.from(new Set([...(primary ?? []), ...(extra ?? [])].filter(Boolean)));
+  return merged.length > 0 ? merged : undefined;
+}
+
 function buildResultFromWordItem(
   queryWord: string,
   item: WordItem,
@@ -230,6 +246,7 @@ function buildResultFromWordItem(
   bankEntry?: PrebuiltWordRootInput | null
 ): WordLookupResult {
   const mnemonics = getWordMnemonics(item);
+  const indexHit = lookupInGlobalSearchIndexSync([item.word]);
   return {
     queryWord,
     word: item.word,
@@ -242,6 +259,7 @@ function buildResultFromWordItem(
     existingWord: item,
     matchedLemma,
     dictionarySource: 'local-vocab',
+    bookIds: mergeBookIdsForLookup(getWordBookIds(item), indexHit?.entry.bookIds),
     analysis: buildWordRootAnalysis(item.word, mnemonics, savedAi, bankEntry),
   };
 }
@@ -252,9 +270,11 @@ function buildResultFromCompactEntry(
   matchedLemma: boolean,
   source: 'dict-cache' | 'bundled-dict',
   savedAi?: SavedWordRootAnalysis | null,
-  bankEntry?: PrebuiltWordRootInput | null
+  bankEntry?: PrebuiltWordRootInput | null,
+  bookIds?: string[]
 ): WordLookupResult {
   const mnemonics = collectCompactMnemonics(entry);
+  const indexHit = lookupInGlobalSearchIndexSync([entry.w]);
   return {
     queryWord,
     word: entry.w,
@@ -266,7 +286,31 @@ function buildResultFromCompactEntry(
     mnemonics,
     matchedLemma,
     dictionarySource: source,
+    bookIds: mergeBookIdsForLookup(bookIds, indexHit?.entry.bookIds),
     analysis: buildWordRootAnalysis(entry.w, mnemonics, savedAi, bankEntry),
+  };
+}
+
+function buildResultFromSearchIndexEntry(
+  queryWord: string,
+  entry: GlobalSearchIndexEntry,
+  matchedLemma: boolean,
+  savedAi?: SavedWordRootAnalysis | null,
+  bankEntry?: PrebuiltWordRootInput | null
+): WordLookupResult {
+  return {
+    queryWord,
+    word: entry.word,
+    phonetic: entry.phonetic,
+    pos: entry.pos,
+    meaning: entry.meaning,
+    example: '',
+    exampleCn: '',
+    mnemonics: [],
+    matchedLemma,
+    dictionarySource: 'search-index',
+    bookIds: entry.bookIds.length > 0 ? [...entry.bookIds] : undefined,
+    analysis: buildWordRootAnalysis(entry.word, [], savedAi, bankEntry),
   };
 }
 
@@ -303,6 +347,21 @@ export function lookupWordWithRootsSync(
         if (bankEntry === undefined) return null;
         return buildResultFromWordItem(displayQuery, hit, i > 0, savedAi, bankEntry);
       }
+    }
+
+    const searchIndexSyncHit = lookupInGlobalSearchIndexSync(candidates);
+    if (searchIndexSyncHit) {
+      const keys = [searchIndexSyncHit.entry.word, candidates[0]];
+      const savedAi = findSavedAiAnalysis(savedAiCache, keys);
+      const bankEntry = savedAi ? null : lookupInWordRootsBankSync(keys);
+      if (bankEntry === undefined) return null;
+      return buildResultFromSearchIndexEntry(
+        displayQuery,
+        searchIndexSyncHit.entry,
+        searchIndexSyncHit.matchedKey !== candidates[0],
+        savedAi,
+        bankEntry
+      );
     }
 
     if (bundledDictIndexCache) {
@@ -394,11 +453,27 @@ export async function lookupWordWithRoots(
       cacheHit.matchedKey !== candidates[0],
       'dict-cache',
       savedAi,
+      bankEntry,
+      cacheHit.bookIds
+    );
+  }
+
+  // 3. 懒加载全词书跨书索引（覆盖全部 35 本静态词书 + 内置入门词书）
+  const searchIndexHit = await lookupInGlobalSearchIndex(candidates);
+  if (searchIndexHit) {
+    const keys = [searchIndexHit.entry.word, candidates[0]];
+    const savedAi = findSavedAiAnalysis(savedAiCache, keys);
+    const bankEntry = savedAi ? null : await lookupInWordRootsBank(keys);
+    return buildResultFromSearchIndexEntry(
+      displayQuery,
+      searchIndexHit.entry,
+      searchIndexHit.matchedKey !== candidates[0],
+      savedAi,
       bankEntry
     );
   }
 
-  // 3. 懒加载内置核心静态词书
+  // 4. 懒加载内置核心静态词书（兜底）
   const bundledIndex = await loadBundledDictIndex();
   for (let i = 0; i < candidates.length; i += 1) {
     const hit = bundledIndex.get(candidates[i]);
@@ -568,6 +643,29 @@ export async function addLookupResultToVocab(
   const normalized = normalizeLookupWord(result.word) || result.word.trim().toLowerCase();
   const selectedIds = parseActiveBookIds(activeBookId);
   const bookIds = Array.from(new Set([...(selectedIds ?? []), 'custom']));
+
+  // 若本机存在同词的软删除记录，直接无损恢复（保留原例句、助记与进度），避免产生重复词条
+  const allWords = await db.words.toArray();
+  const existingDeleted = allWords
+    .filter((w) => w.deleted && w.word.trim().toLowerCase() === result.word.trim().toLowerCase())
+    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+
+  if (existingDeleted) {
+    const restored: WordItem = {
+      ...existingDeleted,
+      deleted: false,
+      bookIds: Array.from(new Set([...getWordBookIds(existingDeleted), ...bookIds])),
+      phonetic: existingDeleted.phonetic || result.phonetic,
+      pos: existingDeleted.pos || result.pos,
+      meaning: existingDeleted.meaning || result.meaning || '（待补充释义）',
+      example: existingDeleted.example || result.example,
+      exampleCn: existingDeleted.exampleCn || result.exampleCn,
+      updatedAt: now,
+    };
+    await db.words.put(restored);
+    notifyLocalDataChanged();
+    return restored;
+  }
 
   const item: WordItem = {
     id: `custom-${normalized}-${now.toString(36)}`,
