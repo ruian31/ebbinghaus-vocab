@@ -46,6 +46,7 @@ const CHAR_TO_KIND: Record<'p' | 'r' | 's' | 't', SavedMorphemePart['kind']> = {
 };
 
 let bankLoadPromise: Promise<Record<string, CompactWordRootBankEntry>> | null = null;
+let loadedBankEntries: Record<string, CompactWordRootBankEntry> | null = null;
 
 /**
  * 将静态包中的紧凑词条解码为结构化 SavedWordRootAnalysis（供查词引擎和单元测试直接复用）
@@ -108,24 +109,53 @@ export function decodeBankRootEntry(
  * 懒加载静态去重词根包 `/dicts/word-roots-bank.json`（首次点词查词根时按需加载并常驻内存，零启动开销）
  */
 export function loadWordRootsBankEntries(): Promise<Record<string, CompactWordRootBankEntry>> {
+  if (loadedBankEntries) return Promise.resolve(loadedBankEntries);
   if (bankLoadPromise) return bankLoadPromise;
 
   bankLoadPromise = (async () => {
-    if (typeof fetch === 'undefined') return {};
+    if (typeof fetch === 'undefined') {
+      loadedBankEntries = {};
+      return loadedBankEntries;
+    }
     try {
       const res = await fetch('/dicts/word-roots-bank.json');
-      if (!res.ok) return {};
+      if (!res.ok) {
+        loadedBankEntries = {};
+        return loadedBankEntries;
+      }
       const parsed = (await res.json()) as Partial<WordRootsBankFile>;
       if (parsed && parsed.entries && typeof parsed.entries === 'object') {
-        return parsed.entries;
+        loadedBankEntries = parsed.entries;
+        return loadedBankEntries;
       }
     } catch {
       // 离线且未预缓存时静默回退到本机词库与规则引擎
     }
-    return {};
+    loadedBankEntries = {};
+    return loadedBankEntries;
   })();
 
   return bankLoadPromise;
+}
+
+/**
+ * 同步查表：仅在词根包已常驻内存时返回结果（命中返回解码项，未命中返回 null）；
+ * 若尚未加载则返回 undefined，由调用方回退到异步加载。
+ */
+export function lookupInWordRootsBankSync(
+  words: string[]
+): DecodedBankRootEntry | null | undefined {
+  if (!loadedBankEntries) return undefined;
+  for (const w of words) {
+    const key = normalizeLookupWord(w);
+    if (!key) continue;
+    const hit = loadedBankEntries[key];
+    if (hit) {
+      const decoded = decodeBankRootEntry(w, hit);
+      if (decoded) return decoded;
+    }
+  }
+  return null;
 }
 
 export async function lookupInWordRootsBank(

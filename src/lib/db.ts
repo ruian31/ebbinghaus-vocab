@@ -32,6 +32,22 @@ const localChangeListeners = new Set<LocalChangeListener>();
 type PlacementResultListener = (result: PlacementResult | null) => void;
 const placementResultListeners = new Set<PlacementResultListener>();
 
+type WordsClearedListener = () => void;
+const wordsClearedListeners = new Set<WordsClearedListener>();
+
+export function subscribeWordsTableCleared(listener: WordsClearedListener): () => void {
+  wordsClearedListeners.add(listener);
+  return () => {
+    wordsClearedListeners.delete(listener);
+  };
+}
+
+function notifyWordsTableCleared(): void {
+  for (const listener of wordsClearedListeners) {
+    listener();
+  }
+}
+
 export function subscribePlacementResultChanged(listener: PlacementResultListener): () => void {
   placementResultListeners.add(listener);
   return () => {
@@ -214,6 +230,7 @@ async function applyDemoDataInTransaction(): Promise<void> {
     });
   });
   clearPersistedExtraQueueStorage();
+  notifyWordsTableCleared();
 }
 
 export function ensureInitialized(options?: { requestDemo?: boolean }): Promise<InitResult> {
@@ -353,10 +370,24 @@ export async function savePlacementResult(
   return null;
 }
 
+let cachedWordRootAnalyses: WordRootCacheMap | null = null;
+
+export function getCachedWordRootAnalyses(): WordRootCacheMap | null {
+  return cachedWordRootAnalyses;
+}
+
+export function resetWordRootAnalysesCache(): void {
+  cachedWordRootAnalyses = null;
+}
+
 export async function loadWordRootAnalyses(): Promise<WordRootCacheMap> {
+  if (cachedWordRootAnalyses) {
+    return cachedWordRootAnalyses;
+  }
   try {
     const row = await db.meta.get(WORD_ROOT_ANALYSES_KEY);
-    return sanitizeWordRootCacheMap(row?.value);
+    cachedWordRootAnalyses = sanitizeWordRootCacheMap(row?.value);
+    return cachedWordRootAnalyses;
   } catch {
     return {};
   }
@@ -370,6 +401,7 @@ export async function saveWordRootAnalyses(
     ? sanitizeWordRootCacheMap(incoming)
     : mergeWordRootAnalyses(await loadWordRootAnalyses(), incoming);
   await db.meta.put({ key: WORD_ROOT_ANALYSES_KEY, value: next });
+  cachedWordRootAnalyses = next;
   if (options?.notifySync !== false) {
     notifyLocalDataChanged({ immediate: true });
   }
@@ -387,6 +419,7 @@ export async function saveWordRootAnalysis(
   const current = await loadWordRootAnalyses();
   const next = mergeWordRootAnalyses(current, { [key]: clean });
   await db.meta.put({ key: WORD_ROOT_ANALYSES_KEY, value: next });
+  cachedWordRootAnalyses = next;
   if (options?.notifySync !== false) {
     notifyLocalDataChanged({ immediate: true });
   }
@@ -434,6 +467,7 @@ export async function exitDemoModeToCleanSeed(): Promise<void> {
     });
   });
   clearPersistedExtraQueueStorage();
+  notifyWordsTableCleared();
 }
 
 type LegacySavedSettings = Partial<UserSettings> & {
@@ -593,6 +627,7 @@ export async function replaceAllData(
     if (words.length > 0) await db.words.bulkPut(words);
     if (reviewLogs.length > 0) await db.reviewLogs.bulkPut(reviewLogs);
   });
+  notifyWordsTableCleared();
   notifyLocalDataChanged({ immediate: true });
 }
 

@@ -2,9 +2,11 @@ import type { SavedWordRootAnalysis, WordItem, WordRootCacheMap } from '../types
 import { getMorphemeById, type MorphemeEntry } from '../data/morphemes';
 import {
   db,
+  getCachedWordRootAnalyses,
   loadWordRootAnalyses,
   notifyLocalDataChanged,
   saveWordRootAnalysis,
+  subscribeWordsTableCleared,
   type CompactDictEntryRecord,
 } from './db';
 import { parseActiveBookIds } from './dictLoader';
@@ -16,7 +18,7 @@ import {
   type PrebuiltWordRootInput,
   type WordRootAnalysis,
 } from './wordRoots';
-import { lookupInWordRootsBank } from './wordRootsBank';
+import { lookupInWordRootsBank, lookupInWordRootsBankSync } from './wordRootsBank';
 
 export interface WordLookupResult {
   /** 用户点击的原始词 */
@@ -55,11 +57,51 @@ export interface MorphemeFamilyResult {
 const FALLBACK_BUNDLED_BOOKS = [
   'cet4-core.json',
   'cet6-core.json',
-  'senior-core.json',
+  'gaokao-core.json',
   'kaoyan-core.json',
 ];
 
 let bundledDictIndexPromise: Promise<Map<string, CompactDictEntryRecord>> | null = null;
+let bundledDictIndexCache: Map<string, CompactDictEntryRecord> | null = null;
+let localVocabMapCache: Map<string, WordItem> | null = null;
+let localVocabMapPromise: Promise<Map<string, WordItem>> | null = null;
+let localVocabMapVersion = 0;
+let localVocabHooksInstalled = false;
+
+export function invalidateLocalVocabMapCache(): void {
+  localVocabMapVersion += 1;
+  localVocabMapCache = null;
+  localVocabMapPromise = null;
+}
+
+function ensureLocalVocabCacheHooks(): void {
+  if (localVocabHooksInstalled) return;
+  localVocabHooksInstalled = true;
+
+  subscribeWordsTableCleared(invalidateLocalVocabMapCache);
+
+  if (typeof db?.words?.hook !== 'function') return;
+
+  db.words.hook('creating', () => {
+    invalidateLocalVocabMapCache();
+  });
+
+  db.words.hook('deleting', () => {
+    invalidateLocalVocabMapCache();
+  });
+
+  db.words.hook('updating', (modifications, _primKey, obj) => {
+    if (!localVocabMapCache) return;
+    if ('word' in modifications || 'deleted' in modifications) {
+      invalidateLocalVocabMapCache();
+      return;
+    }
+    const key = normalizeLookupWord(obj.word);
+    if (key && localVocabMapCache.has(key)) {
+      localVocabMapCache.set(key, { ...obj, ...modifications } as WordItem);
+    }
+  });
+}
 
 function collectCompactMnemonics(entry: CompactDictEntryRecord): string[] {
   const list: string[] = [];
@@ -75,11 +117,15 @@ function collectCompactMnemonics(entry: CompactDictEntryRecord): string[] {
 }
 
 function loadBundledDictIndex(): Promise<Map<string, CompactDictEntryRecord>> {
+  if (bundledDictIndexCache) return Promise.resolve(bundledDictIndexCache);
   if (bundledDictIndexPromise) return bundledDictIndexPromise;
 
   bundledDictIndexPromise = (async () => {
     const map = new Map<string, CompactDictEntryRecord>();
-    if (typeof fetch === 'undefined') return map;
+    if (typeof fetch === 'undefined') {
+      bundledDictIndexCache = map;
+      return map;
+    }
 
     await Promise.all(
       FALLBACK_BUNDLED_BOOKS.map(async (file) => {
@@ -105,6 +151,7 @@ function loadBundledDictIndex(): Promise<Map<string, CompactDictEntryRecord>> {
         }
       })
     );
+    bundledDictIndexCache = map;
     return map;
   })();
 
@@ -112,17 +159,29 @@ function loadBundledDictIndex(): Promise<Map<string, CompactDictEntryRecord>> {
 }
 
 async function getLocalVocabMap(): Promise<Map<string, WordItem>> {
-  const allWords = await db.words.toArray();
-  const map = new Map<string, WordItem>();
-  for (const w of allWords) {
-    if (w.deleted) continue;
-    const key = normalizeLookupWord(w.word);
-    if (!key) continue;
-    if (!map.has(key)) {
-      map.set(key, w);
+  ensureLocalVocabCacheHooks();
+  if (localVocabMapCache) return localVocabMapCache;
+  if (localVocabMapPromise) return localVocabMapPromise;
+
+  const version = localVocabMapVersion;
+  localVocabMapPromise = (async () => {
+    const allWords = await db.words.toArray();
+    const map = new Map<string, WordItem>();
+    for (const w of allWords) {
+      if (w.deleted) continue;
+      const key = normalizeLookupWord(w.word);
+      if (!key) continue;
+      if (!map.has(key)) {
+        map.set(key, w);
+      }
     }
-  }
-  return map;
+    if (localVocabMapVersion === version) {
+      localVocabMapCache = map;
+    }
+    return map;
+  })();
+
+  return localVocabMapPromise;
 }
 
 async function findInDictCache(
@@ -209,6 +268,44 @@ function buildResultFromCompactEntry(
     dictionarySource: source,
     analysis: buildWordRootAnalysis(entry.w, mnemonics, savedAi, bankEntry),
   };
+}
+
+/**
+ * 同步快速路径：当静态词根包与 AI 词根缓存均已常驻内存时，首帧直接返回查词结果，
+ * 避免抽屉滑升动画期间出现 loading 骨架屏到正文的二次闪烁。
+ */
+export function lookupWordWithRootsSync(
+  rawWord: string,
+  knownWord?: WordItem
+): WordLookupResult | null {
+  const savedAiCache = getCachedWordRootAnalyses();
+  if (!savedAiCache) return null;
+
+  const normalized = normalizeLookupWord(rawWord) || rawWord.trim();
+  const displayQuery = rawWord.trim() || normalized;
+
+  if (knownWord && normalizeLookupWord(knownWord.word) === normalized) {
+    const keys = [knownWord.word, normalized];
+    const savedAi = findSavedAiAnalysis(savedAiCache, keys);
+    const bankEntry = savedAi ? null : lookupInWordRootsBankSync(keys);
+    if (bankEntry === undefined) return null;
+    return buildResultFromWordItem(displayQuery, knownWord, false, savedAi, bankEntry);
+  }
+
+  if (!localVocabMapCache) return null;
+  const candidates = getWordStemCandidates(normalized);
+  for (let i = 0; i < candidates.length; i += 1) {
+    const hit = localVocabMapCache.get(candidates[i]);
+    if (hit) {
+      const keys = [hit.word, candidates[0]];
+      const savedAi = findSavedAiAnalysis(savedAiCache, keys);
+      const bankEntry = savedAi ? null : lookupInWordRootsBankSync(keys);
+      if (bankEntry === undefined) return null;
+      return buildResultFromWordItem(displayQuery, hit, i > 0, savedAi, bankEntry);
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -309,20 +406,23 @@ export async function lookupWordWithRoots(
   };
 }
 
-/**
- * 检索指定词根/词缀的同族词（结合内置精选示例词 + 本机已装词库 + 静态核心词库释义）
- */
-export async function findMorphemeFamilyWords(
-  morphemeId: string,
-  excludeWord?: string
-): Promise<MorphemeFamilyResult | null> {
-  const morpheme = getMorphemeById(morphemeId);
-  if (!morpheme) return null;
+function areAllMorphemeExamplesInVocab(
+  morpheme: MorphemeEntry,
+  excludeKey: string,
+  vocabMap: Map<string, WordItem>
+): boolean {
+  return morpheme.examples.every((exampleWord) => {
+    const key = normalizeLookupWord(exampleWord);
+    return !key || key === excludeKey || vocabMap.has(key);
+  });
+}
 
-  const excludeKey = excludeWord ? normalizeLookupWord(excludeWord) : '';
-  const vocabMap = await getLocalVocabMap();
-  const bundledIndex = await loadBundledDictIndex();
-
+function buildMorphemeFamilyWords(
+  morpheme: MorphemeEntry,
+  excludeKey: string,
+  vocabMap: Map<string, WordItem>,
+  bundledIndex: Map<string, CompactDictEntryRecord> | null
+): MorphemeFamilyResult {
   const seen = new Set<string>();
   const words: MorphemeFamilyWord[] = [];
 
@@ -341,7 +441,7 @@ export async function findMorphemeFamilyWords(
       });
       return;
     }
-    const bundledHit = bundledIndex.get(key);
+    const bundledHit = bundledIndex?.get(key);
     if (bundledHit) {
       seen.add(key);
       words.push({
@@ -391,6 +491,45 @@ export async function findMorphemeFamilyWords(
     morpheme,
     words: words.slice(0, 12),
   };
+}
+
+/**
+ * 同步快速路径：当本地词库映射与所需兜底词典均已常驻内存时，零延迟返回同族词；
+ * 缓存未就绪时返回 undefined，由调用方在动画结束后异步加载。
+ */
+export function findMorphemeFamilyWordsSync(
+  morphemeId: string,
+  excludeWord?: string
+): MorphemeFamilyResult | null | undefined {
+  const morpheme = getMorphemeById(morphemeId);
+  if (!morpheme) return null;
+  if (!localVocabMapCache) return undefined;
+
+  const excludeKey = excludeWord ? normalizeLookupWord(excludeWord) : '';
+  const allExamplesInVocab = areAllMorphemeExamplesInVocab(morpheme, excludeKey, localVocabMapCache);
+  if (!allExamplesInVocab && !bundledDictIndexCache) return undefined;
+
+  return buildMorphemeFamilyWords(morpheme, excludeKey, localVocabMapCache, bundledDictIndexCache);
+}
+
+/**
+ * 检索指定词根/词缀的同族词（结合内置精选示例词 + 本机已装词库 + 静态核心词库释义）
+ */
+export async function findMorphemeFamilyWords(
+  morphemeId: string,
+  excludeWord?: string
+): Promise<MorphemeFamilyResult | null> {
+  const morpheme = getMorphemeById(morphemeId);
+  if (!morpheme) return null;
+
+  const excludeKey = excludeWord ? normalizeLookupWord(excludeWord) : '';
+  const vocabMap = await getLocalVocabMap();
+  const allExamplesInVocab = areAllMorphemeExamplesInVocab(morpheme, excludeKey, vocabMap);
+  const bundledIndex = allExamplesInVocab
+    ? bundledDictIndexCache
+    : await loadBundledDictIndex();
+
+  return buildMorphemeFamilyWords(morpheme, excludeKey, vocabMap, bundledIndex);
 }
 
 /**

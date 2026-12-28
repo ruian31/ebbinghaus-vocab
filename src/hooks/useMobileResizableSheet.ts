@@ -119,6 +119,7 @@ export function useMobileResizableSheet({
   const [sheetRatio, setSheetRatio] = useState<number>(() =>
     loadRatio(storageKey, minRatio, maxRatio, defaultRatio)
   );
+  const [hasEntered, setHasEntered] = useState<boolean>(() => !enabled);
 
   const metrics = useMemo(
     () =>
@@ -180,13 +181,30 @@ export function useMobileResizableSheet({
   );
 
   useLayoutEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setHasEntered(true);
+      return;
+    }
+    let settled = false;
+    const markEntered = () => {
+      if (settled) return;
+      settled = true;
+      setHasEntered(true);
+    };
+
+    setHasEntered(false);
     prevViewportHeightRef.current = viewportHeight;
     dragBackdropOpacity.set(1);
     sheetY.set(metrics.maxHeight);
     activeAnimRef.current?.stop();
-    activeAnimRef.current = animate(sheetY, metrics.targetOffsetY, SHEET_ENTER_TRANSITION);
+    activeAnimRef.current = animate(sheetY, metrics.targetOffsetY, {
+      ...SHEET_ENTER_TRANSITION,
+      onComplete: markEntered,
+    });
+    const fallbackTimer = window.setTimeout(markEntered, 430);
     return () => {
+      settled = true;
+      window.clearTimeout(fallbackTimer);
       activeAnimRef.current?.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -229,6 +247,7 @@ export function useMobileResizableSheet({
     (e: ReactPointerEvent<HTMLDivElement>) => {
       if (!enabled) return;
       if ((e.target as HTMLElement).closest('button, input, a')) return;
+      setHasEntered(true);
       activeAnimRef.current?.stop();
       e.currentTarget.setPointerCapture(e.pointerId);
       const now = performance.now();
@@ -342,6 +361,7 @@ export function useMobileResizableSheet({
     footerY,
     dragBackdropOpacity,
     metrics,
+    hasEntered,
     isNearExpanded: sheetRatio >= maxRatio - 0.06,
     bottomScrollPad: metrics.targetOffsetY + SHEET_BOTTOM_SKIRT,
     sheetBottomSkirt: SHEET_BOTTOM_SKIRT,

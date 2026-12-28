@@ -28,7 +28,9 @@ import {
 import {
   addLookupResultToVocab,
   findMorphemeFamilyWords,
+  findMorphemeFamilyWordsSync,
   lookupWordWithRoots,
+  lookupWordWithRootsSync,
   persistAiRootMnemonicToWord,
   persistAiWordRootAnalysis,
   type MorphemeFamilyResult,
@@ -96,12 +98,41 @@ export function WordRootSheet({
   const useWebGLModal = glass && !isMobile;
   const mobileGlass = glass && isMobile;
 
+  const initialSyncRef = useRef<{
+    result: WordLookupResult | null;
+    activeMorphemeId: string | null;
+    familyResult: MorphemeFamilyResult | null;
+    familyKey: string | null;
+  } | null>(null);
+  if (initialSyncRef.current === null) {
+    const syncResult = lookupWordWithRootsSync(target.word, target.knownWord);
+    const syncMorphemeId = syncResult?.analysis.explorableMorphemeIds[0] ?? null;
+    const syncFamily =
+      syncResult && syncMorphemeId
+        ? findMorphemeFamilyWordsSync(syncMorphemeId, syncResult.word)
+        : undefined;
+    initialSyncRef.current = {
+      result: syncResult,
+      activeMorphemeId: syncMorphemeId,
+      familyResult: syncFamily ?? null,
+      familyKey:
+        syncResult && syncMorphemeId && syncFamily !== undefined
+          ? `${syncResult.word}::${syncMorphemeId}`
+          : null,
+    };
+  }
+
   const [history, setHistory] = useState<WordLookupTarget[]>([target]);
-  const [result, setResult] = useState<WordLookupResult | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [activeMorphemeId, setActiveMorphemeId] = useState<string | null>(null);
-  const [familyResult, setFamilyResult] = useState<MorphemeFamilyResult | null>(null);
+  const [result, setResult] = useState<WordLookupResult | null>(() => initialSyncRef.current!.result);
+  const [loading, setLoading] = useState(() => !initialSyncRef.current!.result);
+  const [activeMorphemeId, setActiveMorphemeId] = useState<string | null>(
+    () => initialSyncRef.current!.activeMorphemeId
+  );
+  const [familyResult, setFamilyResult] = useState<MorphemeFamilyResult | null>(
+    () => initialSyncRef.current!.familyResult
+  );
   const [loadingFamily, setLoadingFamily] = useState(false);
+  const [desktopEntered, setDesktopEntered] = useState(() => isMobile);
   const [adding, setAdding] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -110,6 +141,11 @@ export function WordRootSheet({
 
   const currentTarget = history[history.length - 1] ?? target;
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const prevTargetRef = useRef(target);
+  const loadedTargetRef = useRef<WordLookupTarget | null>(
+    initialSyncRef.current.result ? target : null
+  );
+  const loadedFamilyKeyRef = useRef<string | null>(initialSyncRef.current.familyKey);
   const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
 
   useAnchoredModal({
@@ -118,6 +154,7 @@ export function WordRootSheet({
     fallbackY: useWebGLModal ? 0 : 16,
     disabled: isMobile,
     onEntered: () => {
+      setDesktopEntered(true);
       if (useWebGLModal) refreshNestedGlass(dialogRef.current);
     },
   });
@@ -132,8 +169,12 @@ export function WordRootSheet({
     onClose,
   });
 
-  // 外部 target 变更时重置历史栈
+  const sheetEntered = isMobile ? mobileSheet.hasEntered : desktopEntered;
+
+  // 外部 target 变更时重置历史栈（跳过首帧冗余更新）
   useEffect(() => {
+    if (prevTargetRef.current === target) return;
+    prevTargetRef.current = target;
     setHistory([target]);
   }, [target]);
 
@@ -159,9 +200,32 @@ export function WordRootSheet({
     return () => window.removeEventListener('keydown', onKey);
   }, [handleBackOrClose]);
 
-  // 查询当前目标词
+  // 查询当前目标词（优先命中内存同步快路径，避免首帧及串查时骨架屏闪烁）
   useEffect(() => {
+    if (loadedTargetRef.current === currentTarget) return;
+
+    const syncRes = lookupWordWithRootsSync(currentTarget.word, currentTarget.knownWord);
+    if (syncRes) {
+      const nextMorphemeId = syncRes.analysis.explorableMorphemeIds[0] ?? null;
+      const syncFamily = nextMorphemeId
+        ? findMorphemeFamilyWordsSync(nextMorphemeId, syncRes.word)
+        : undefined;
+      loadedTargetRef.current = currentTarget;
+      loadedFamilyKeyRef.current =
+        nextMorphemeId && syncFamily !== undefined ? `${syncRes.word}::${nextMorphemeId}` : null;
+      setResult(syncRes);
+      setActiveMorphemeId(nextMorphemeId);
+      setFamilyResult(syncFamily ?? null);
+      setLoadingFamily(false);
+      setLoading(false);
+      setAiError(null);
+      setSavedToMnemonic(false);
+      return;
+    }
+
     let cancelled = false;
+    loadedTargetRef.current = null;
+    loadedFamilyKeyRef.current = null;
     setLoading(true);
     setAiError(null);
     setSavedToMnemonic(false);
@@ -170,8 +234,19 @@ export function WordRootSheet({
     void lookupWordWithRoots(currentTarget.word, currentTarget.knownWord)
       .then((res) => {
         if (cancelled) return;
+        const nextMorphemeId = res.analysis.explorableMorphemeIds[0] ?? null;
+        const syncFamily = nextMorphemeId
+          ? findMorphemeFamilyWordsSync(nextMorphemeId, res.word)
+          : undefined;
+        loadedTargetRef.current = currentTarget;
+        loadedFamilyKeyRef.current =
+          nextMorphemeId && syncFamily !== undefined ? `${res.word}::${nextMorphemeId}` : null;
         setResult(res);
-        setActiveMorphemeId(res.analysis.explorableMorphemeIds[0] ?? null);
+        setActiveMorphemeId(nextMorphemeId);
+        if (syncFamily !== undefined) {
+          setFamilyResult(syncFamily);
+          setLoadingFamily(false);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -182,25 +257,55 @@ export function WordRootSheet({
     };
   }, [currentTarget]);
 
-  // 查询当前选中词根/词缀的同族词
+  // 查询当前选中词根/词缀的同族词：
+  // 缓存已热时同步秒出；首次冷启动需扫描 IndexedDB / 词典 JSON 时延后至抽屉入场动画结束后再执行，
+  // 彻底避免滑升至顶部附近时阻塞主线程与二次重排闪烁。
   useEffect(() => {
     if (!activeMorphemeId || !result) {
+      loadedFamilyKeyRef.current = null;
       setFamilyResult(null);
+      setLoadingFamily(false);
       return;
     }
+
+    const familyKey = `${result.word}::${activeMorphemeId}`;
+    if (loadedFamilyKeyRef.current === familyKey) {
+      return;
+    }
+
+    const syncFamily = findMorphemeFamilyWordsSync(activeMorphemeId, result.word);
+    if (syncFamily !== undefined) {
+      loadedFamilyKeyRef.current = familyKey;
+      setFamilyResult(syncFamily);
+      setLoadingFamily(false);
+      return;
+    }
+
+    if (!sheetEntered) {
+      return;
+    }
+
     let cancelled = false;
-    setLoadingFamily(true);
+    const spinnerTimer = window.setTimeout(() => {
+      if (!cancelled) setLoadingFamily(true);
+    }, 80);
+
     void findMorphemeFamilyWords(activeMorphemeId, result.word)
       .then((fam) => {
-        if (!cancelled) setFamilyResult(fam);
+        if (cancelled) return;
+        loadedFamilyKeyRef.current = familyKey;
+        setFamilyResult(fam);
       })
       .finally(() => {
+        window.clearTimeout(spinnerTimer);
         if (!cancelled) setLoadingFamily(false);
       });
+
     return () => {
       cancelled = true;
+      window.clearTimeout(spinnerTimer);
     };
-  }, [activeMorphemeId, result?.word]);
+  }, [activeMorphemeId, result?.word, sheetEntered]);
 
   const handleDrillWord = useCallback((nextWord: string) => {
     const cleaned = nextWord.trim();
@@ -331,6 +436,7 @@ export function WordRootSheet({
       {/* Mobile Drag Handle */}
       {isMobile && (
         <div
+          data-sheet-handle="true"
           className="flex shrink-0 touch-none items-center justify-center pt-2.5 pb-1 cursor-grab active:cursor-grabbing"
           {...mobileSheet.dragHandlers}
         >
@@ -375,8 +481,11 @@ export function WordRootSheet({
       <div
         style={
           isMobile
-            ? { paddingBottom: Math.max(24, mobileSheet.bottomScrollPad + 20) }
-            : undefined
+            ? {
+                paddingBottom: Math.max(24, mobileSheet.bottomScrollPad + 20),
+                contain: 'layout style',
+              }
+            : { contain: 'layout style' }
         }
         className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-4 ${
           isMobile ? '' : 'pb-5'
