@@ -1,5 +1,12 @@
 import Dexie, { type Table } from 'dexie';
-import type { PlacementResult, ReviewLog, UserSettings, WordItem } from '../types/vocab';
+import type {
+  PlacementResult,
+  ReviewLog,
+  SavedWordRootAnalysis,
+  UserSettings,
+  WordItem,
+  WordRootCacheMap,
+} from '../types/vocab';
 import { clamp, DEFAULT_SETTINGS } from './ebbinghaus';
 import {
   generateNonExtractableLocalKey,
@@ -11,6 +18,12 @@ import { normalizeAiConfig } from './aiMnemonic';
 import { isValidPlacementResult } from './placement';
 import { DEFAULT_SHORTCUTS } from './shortcuts';
 import { mergeSyncData } from './sync';
+import {
+  mergeWordRootAnalyses,
+  normalizeLookupWord,
+  sanitizeSavedWordRootAnalysis,
+  sanitizeWordRootCacheMap,
+} from './wordRoots';
 import { createDemoData, createSeedData } from '../data/seedWords';
 
 type LocalChangeListener = (options: { immediate: boolean }) => void;
@@ -102,6 +115,7 @@ const ONBOARDING_STATUS_KEY = 'onboarding_status_v1';
 const DEMO_MODE_KEY = 'demo_mode_v1';
 const LOCAL_AI_DEVICE_KEY_META = 'ai_local_device_key_v1';
 const PLACEMENT_RESULT_KEY = 'placement_result_v1';
+const WORD_ROOT_ANALYSES_KEY = 'word_root_analyses_v1';
 const EXTRA_QUEUE_STORAGE_KEY = 'ebbinghaus-extra-queue-v1';
 
 export type OnboardingStatus = 'pending' | 'completed';
@@ -337,6 +351,46 @@ export async function savePlacementResult(
   await db.meta.delete(PLACEMENT_RESULT_KEY);
   notifyPlacementResultChanged(null);
   return null;
+}
+
+export async function loadWordRootAnalyses(): Promise<WordRootCacheMap> {
+  try {
+    const row = await db.meta.get(WORD_ROOT_ANALYSES_KEY);
+    return sanitizeWordRootCacheMap(row?.value);
+  } catch {
+    return {};
+  }
+}
+
+export async function saveWordRootAnalyses(
+  incoming: WordRootCacheMap,
+  options?: { notifySync?: boolean; replace?: boolean }
+): Promise<WordRootCacheMap> {
+  const next = options?.replace
+    ? sanitizeWordRootCacheMap(incoming)
+    : mergeWordRootAnalyses(await loadWordRootAnalyses(), incoming);
+  await db.meta.put({ key: WORD_ROOT_ANALYSES_KEY, value: next });
+  if (options?.notifySync !== false) {
+    notifyLocalDataChanged({ immediate: true });
+  }
+  return next;
+}
+
+export async function saveWordRootAnalysis(
+  entry: SavedWordRootAnalysis,
+  options?: { notifySync?: boolean }
+): Promise<SavedWordRootAnalysis | null> {
+  const clean = sanitizeSavedWordRootAnalysis(entry);
+  if (!clean) return null;
+  const key = normalizeLookupWord(clean.word);
+  if (!key) return null;
+  const current = await loadWordRootAnalyses();
+  const next = mergeWordRootAnalyses(current, { [key]: clean });
+  await db.meta.put({ key: WORD_ROOT_ANALYSES_KEY, value: next });
+  if (options?.notifySync !== false) {
+    notifyLocalDataChanged({ immediate: true });
+  }
+  return clean;
 }
 
 export async function isDemoModeActive(): Promise<boolean> {

@@ -5,9 +5,13 @@ import type {
   SyncPayload,
   UserSettings,
   WordItem,
+  WordRootCacheMap,
 } from '../types/vocab';
 import { isValidEncryptedAiConfigBlob } from './aiCrypto';
 import { isValidPlacementResult } from './placement';
+import { mergeWordRootAnalyses } from './wordRoots';
+
+export { mergeWordRootAnalyses };
 
 const GIST_FILENAME = 'ebbinghaus-vocab-sync.json';
 const STARTER_BOOK_ID = 'starter-core';
@@ -46,6 +50,7 @@ export interface SyncDataSnapshot {
   progressResetAt?: number;
   encryptedAiConfig?: EncryptedAiConfigBlob | null;
   placementResult?: PlacementResult | null;
+  wordRootAnalyses?: WordRootCacheMap | null;
 }
 
 export interface BookSyncState {
@@ -71,6 +76,7 @@ export interface SyncResult {
   progressResetAt: number;
   encryptedAiConfig?: EncryptedAiConfigBlob | null;
   placementResult?: PlacementResult | null;
+  wordRootAnalyses?: WordRootCacheMap;
 }
 
 /**
@@ -451,6 +457,7 @@ function mergeWithRemotePayload(
   bookState: BookSyncState;
   encryptedAiConfig: EncryptedAiConfigBlob | null;
   placementResult: PlacementResult | null;
+  wordRootAnalyses: WordRootCacheMap;
   nextPayload: SyncPayload;
   now: number;
 } {
@@ -496,6 +503,12 @@ function mergeWithRemotePayload(
     remotePayload && typeof remotePayload === 'object' ? remotePayload.placementResult : null
   );
 
+  const mergedWordRootAnalyses = mergeWordRootAnalyses(
+    localData.wordRootAnalyses,
+    remotePayload && typeof remotePayload === 'object' ? remotePayload.wordRootAnalyses : null
+  );
+  const hasWordRootAnalyses = Object.keys(mergedWordRootAnalyses).length > 0;
+
   const now = Date.now();
   const nextPayload: SyncPayload = {
     version: 1,
@@ -508,6 +521,7 @@ function mergeWithRemotePayload(
     progressResetAt: merged.progressResetAt,
     ...(mergedEncryptedAiConfig ? { encryptedAiConfig: mergedEncryptedAiConfig } : {}),
     ...(mergedPlacementResult ? { placementResult: mergedPlacementResult } : {}),
+    ...(hasWordRootAnalyses ? { wordRootAnalyses: mergedWordRootAnalyses } : {}),
   };
 
   return {
@@ -515,6 +529,7 @@ function mergeWithRemotePayload(
     bookState,
     encryptedAiConfig: mergedEncryptedAiConfig ?? null,
     placementResult: mergedPlacementResult,
+    wordRootAnalyses: mergedWordRootAnalyses,
     nextPayload,
     now,
   };
@@ -552,7 +567,7 @@ export async function syncWithSupabase(
   }
 
   const remotePayload = (await pullRes.json()) as SyncPayload | null;
-  const { merged, bookState, encryptedAiConfig, placementResult, nextPayload, now } =
+  const { merged, bookState, encryptedAiConfig, placementResult, wordRootAnalyses, nextPayload, now } =
     mergeWithRemotePayload(settings, localData, remotePayload);
 
   // 2. 写回合并后的最新快照（仅上传瘦身后的学习进度与自定义词）
@@ -579,6 +594,7 @@ export async function syncWithSupabase(
     ...bookState,
     encryptedAiConfig,
     placementResult,
+    wordRootAnalyses,
     syncedAt: now,
   };
 }
@@ -619,7 +635,7 @@ export async function syncWithSupabaseAccount(
 
   const rows = (await getRes.json()) as Array<{ payload?: SyncPayload }>;
   const remotePayload = rows[0]?.payload;
-  const { merged, bookState, encryptedAiConfig, placementResult, nextPayload, now } =
+  const { merged, bookState, encryptedAiConfig, placementResult, wordRootAnalyses, nextPayload, now } =
     mergeWithRemotePayload(settings, localData, remotePayload);
 
   // 2. 写回合并后的最新快照（仅上传瘦身后的学习进度与自定义词）
@@ -649,6 +665,7 @@ export async function syncWithSupabaseAccount(
     ...bookState,
     encryptedAiConfig,
     placementResult,
+    wordRootAnalyses,
     syncedAt: now,
   };
 }
@@ -691,7 +708,7 @@ export async function syncWithGist(
     }
   }
 
-  const { merged, bookState, encryptedAiConfig, placementResult, nextPayload, now } =
+  const { merged, bookState, encryptedAiConfig, placementResult, wordRootAnalyses, nextPayload, now } =
     mergeWithRemotePayload(settings, localData, remotePayload);
 
   // 2. 更新或自动新建私有 Gist
@@ -732,6 +749,7 @@ export async function syncWithGist(
     ...bookState,
     encryptedAiConfig,
     placementResult,
+    wordRootAnalyses,
     syncedAt: now,
     gistId,
   };

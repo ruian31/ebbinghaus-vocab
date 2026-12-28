@@ -8,7 +8,13 @@ import type { NavigateOptions } from '../hooks/useRouteState';
 import type { SyncStatus } from '../hooks/useSync';
 import type { SupabaseAuthState } from '../hooks/useSupabaseAuth';
 import { useIsMobile } from '../hooks/useIsMobile';
-import { db, replaceAllData, resetLearningProgress } from '../lib/db';
+import {
+  db,
+  loadWordRootAnalyses,
+  replaceAllData,
+  resetLearningProgress,
+  saveWordRootAnalyses,
+} from '../lib/db';
 import { DEFAULT_SETTINGS, HAS_ENV_SUPABASE } from '../lib/ebbinghaus';
 import { mergeSyncData } from '../lib/sync';
 import { SPRING_SNAPPY } from '../lib/motion';
@@ -117,15 +123,17 @@ export function SettingsPage({
   };
 
   const handleExportJson = async () => {
-    const [words, reviewLogs] = await Promise.all([
+    const [words, reviewLogs, wordRootAnalyses] = await Promise.all([
       db.words.toArray(),
       db.reviewLogs.toArray(),
+      loadWordRootAnalyses(),
     ]);
     const payload: SyncPayload = {
       version: 1,
       exportedAt: Date.now(),
       words,
       reviewLogs,
+      ...(Object.keys(wordRootAnalyses).length > 0 ? { wordRootAnalyses } : {}),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json',
@@ -159,6 +167,9 @@ export function SettingsPage({
         { words: parsed.words, reviewLogs: parsed.reviewLogs || [] }
       );
       await replaceAllData(merged.words, merged.reviewLogs);
+      if (parsed.wordRootAnalyses && Object.keys(parsed.wordRootAnalyses).length > 0) {
+        await saveWordRootAnalyses(parsed.wordRootAnalyses);
+      }
       onRefreshQueue();
       flashNotice(`已恢复备份，当前共 ${merged.words.length} 个单词`);
     } catch (err) {

@@ -13,8 +13,10 @@ import {
   db,
   loadPlacementResult,
   loadSettings,
+  loadWordRootAnalyses,
   mergeAndCommitSyncedData,
   savePlacementResult,
+  saveWordRootAnalyses,
   subscribeLocalDataChanged,
 } from '../lib/db';
 import {
@@ -206,12 +208,14 @@ export function useSync(
 
       let outcome: SyncRunOutcome = { ok: false };
       try {
-        const [words, reviewLogs, freshSettings, localPlacementResult] = await Promise.all([
-          db.words.toArray(),
-          db.reviewLogs.toArray(),
-          loadSettings(),
-          loadPlacementResult(),
-        ]);
+        const [words, reviewLogs, freshSettings, localPlacementResult, localWordRootAnalyses] =
+          await Promise.all([
+            db.words.toArray(),
+            db.reviewLogs.toArray(),
+            loadSettings(),
+            loadPlacementResult(),
+            loadWordRootAnalyses(),
+          ]);
 
         const effectiveSettings: UserSettings = {
           ...settings,
@@ -262,6 +266,7 @@ export function useSync(
           progressResetAt: effectiveSettings.progressResetAt,
           encryptedAiConfig: localEncryptedAiConfig,
           placementResult: localPlacementResult,
+          wordRootAnalyses: localWordRootAnalyses,
         };
 
         let syncResult: SyncResult | null = null;
@@ -303,6 +308,14 @@ export function useSync(
               syncResult.placementResult.testedAt > localPlacementResult.testedAt)
           ) {
             await savePlacementResult(syncResult.placementResult, { notifySync: false });
+          }
+
+          // 同步独立缓存的 AI 词根词缀拆解结果（按单词 LWW 合并，不触发重复上传）
+          if (
+            syncResult.wordRootAnalyses &&
+            Object.keys(syncResult.wordRootAnalyses).length > 0
+          ) {
+            await saveWordRootAnalyses(syncResult.wordRootAnalyses, { notifySync: false });
           }
 
           const { removedIds, missingIds } = await reconcileRemovedBooksAndFindMissing(
