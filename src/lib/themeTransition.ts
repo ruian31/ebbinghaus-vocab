@@ -29,6 +29,26 @@ let transitionSeq = 0;
 let transitionInProgress = false;
 let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
 const idleResolvers: Array<() => void> = [];
+const syncThemeFlushers = new Set<() => void>();
+
+/** 注册需要在主题 View Transition 新快照提交前同步重绘的渲染器（如 WebGL2 液态玻璃画布） */
+export function registerThemeSyncFlusher(fn: () => void): () => void {
+  syncThemeFlushers.add(fn);
+  return () => {
+    syncThemeFlushers.delete(fn);
+  };
+}
+
+function runRegisteredThemeFlushers(root: HTMLElement): void {
+  if (root.classList.contains('no-liquid-glass') || syncThemeFlushers.size === 0) return;
+  for (const flush of syncThemeFlushers) {
+    try {
+      flush();
+    } catch {
+      // ignore WebGL context errors during theme sync
+    }
+  }
+}
 
 function flushIdleResolvers(): void {
   if (idleResolvers.length === 0) return;
@@ -215,11 +235,13 @@ export function runThemeTransition(
   try {
     // 必须同步提交 DOM 变更：View Transitions 回调期间浏览器会暂停渲染管线，
     // 严禁在回调内 await requestAnimationFrame，否则会导致界面冻结卡顿。
-    // 将 data-theme-transition 放在回调内与 .dark 同帧写入，避免快照捕获前触发一次多余的样式重算与闪动。
+    // 将 data-theme-transition 放在回调内与 .dark 同帧写入，并在捕获新快照前同步刷新可见 WebGL2 玻璃画布，
+    // 彻底避免桌面端/卡片页在扩散期间先出现旧主题底色、动画结束再闪回正常的现象。
     transition = startViewTransition(() => {
       if (seq !== transitionSeq) return;
       root.dataset.themeTransition = mode;
       applyDom();
+      runRegisteredThemeFlushers(root);
     });
   } catch {
     if (seq === transitionSeq) {

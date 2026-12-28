@@ -8,7 +8,7 @@
 // Plain WebGL2, no dependencies. It was written on three.js (WebGPURenderer on its WebGL
 // backend, the shader as a TSL node graph), and this draws the same pixels: FRAGMENT is the GLSL
 // three made of that graph, statement for statement, with its variables given names.
-import { isThemeTransitionActive } from '@/lib/themeTransition'
+import { isThemeTransitionActive, registerThemeSyncFlusher } from '@/lib/themeTransition'
 import { HANDED_ON, LIGHT, stepSpring, type Spring } from '../../engine'
 import type { LensState } from './physics'
 import { glassTokens, hexToRgb, type GlassThemeName, type GlassTokens } from './tokens'
@@ -497,11 +497,45 @@ async function createRuntime() {
     wake()
   })
   // Theme switches anywhere re-render every view.
+  let syncedDuringThemeTransition = false
   const themeChanged = () => {
+    if (isThemeTransitionActive() || document.documentElement.dataset.themeTransition) {
+      if (syncedDuringThemeTransition) {
+        views.forEach((v) => {
+          if (!v.visible) v.dirty = true
+        })
+      } else {
+        views.forEach((v) => (v.dirty = true))
+      }
+      return
+    }
     views.forEach((v) => (v.dirty = true))
-    if (!isThemeTransitionActive() && !document.documentElement.dataset.themeTransition) wake()
+    wake()
   }
-  window.addEventListener('theme-transition-end', themeChanged)
+  const flushVisibleThemeSync = () => {
+    if (!alive) return
+    syncedDuringThemeTransition = true
+    for (const v of views) {
+      if (!v.visible) {
+        v.dirty = true
+        continue
+      }
+      v.dirty = false
+      render(v, true)
+    }
+  }
+  const onThemeTransitionEnd = () => {
+    const alreadySynced = syncedDuringThemeTransition
+    syncedDuringThemeTransition = false
+    for (const v of views) {
+      if (!alreadySynced) v.dirty = true
+    }
+    if (!isThemeTransitionActive() && !document.documentElement.dataset.themeTransition) {
+      wake()
+    }
+  }
+  registerThemeSyncFlusher(flushVisibleThemeSync)
+  window.addEventListener('theme-transition-end', onThemeTransitionEnd)
   new MutationObserver(themeChanged).observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['data-theme'],

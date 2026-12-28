@@ -8,6 +8,7 @@ import {
   isThemeTransitionActive,
   recordThemeTransitionOrigin,
   recordThemeTransitionOriginFromEvent,
+  registerThemeSyncFlusher,
   waitForThemeTransitionIdle,
 } from '../themeTransition';
 
@@ -258,6 +259,60 @@ describe('themeTransition', () => {
       expect(isThemeTransitionActive()).toBe(false);
       expect(dataset.themeTransition).toBeUndefined();
     } finally {
+      Object.defineProperty(globalThis, 'document', { configurable: true, value: prevDoc });
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: prevWin });
+    }
+  });
+
+  it('invokes registered theme sync flushers right after applyDom inside startViewTransition callback', async () => {
+    const { runThemeTransition } = await import('../themeTransition');
+    const order: string[] = [];
+    const dataset: Record<string, string> = {};
+    const unregister = registerThemeSyncFlusher(() => {
+      order.push(`flush:${dataset.themeTransition}`);
+    });
+
+    const startViewTransition = vi.fn((cb: () => void) => {
+      cb();
+      return {
+        ready: Promise.resolve(),
+        finished: Promise.resolve(),
+        skipTransition: vi.fn(),
+      };
+    });
+
+    const mockRoot = {
+      dataset,
+      classList: { contains: () => false, add: vi.fn(), remove: vi.fn() },
+      animate: vi.fn(),
+    };
+
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: {
+        documentElement: mockRoot,
+        startViewTransition,
+      },
+    });
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        innerWidth: 1440,
+        innerHeight: 900,
+        matchMedia: () => ({ matches: false }),
+      },
+    });
+
+    try {
+      recordThemeTransitionOrigin({ x: 200, y: 860 });
+      runThemeTransition(() => {
+        order.push(`applyDom:${dataset.themeTransition}`);
+      });
+      expect(order).toEqual(['applyDom:radial', 'flush:radial']);
+    } finally {
+      unregister();
       Object.defineProperty(globalThis, 'document', { configurable: true, value: prevDoc });
       Object.defineProperty(globalThis, 'window', { configurable: true, value: prevWin });
     }

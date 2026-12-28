@@ -679,7 +679,7 @@ export function AppShell({
                 </span>
               </GlassButton>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 <GlassButton
                   size="sm"
                   material="clear"
@@ -728,7 +728,7 @@ export function AppShell({
               </div>
             </>
           ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <GlassButton
                 size="sm"
                 material="clear"

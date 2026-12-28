@@ -1,5 +1,5 @@
 import { isLiquidGlassEnabled } from '@/lib/liquidGlassMode'
-import { isThemeTransitionActive } from '@/lib/themeTransition'
+import { isThemeTransitionActive, registerThemeSyncFlusher } from '@/lib/themeTransition'
 
 // Liquid Glass engine — one shared WebGL2 context that draws every glass surface on the
 // page and copies each result into the surface's own 2D <canvas>, so a page full of
@@ -3250,17 +3250,100 @@ function createEngine(): GlassEngine | null {
   const wake = () => {
     if (!raf && !dead) raf = requestAnimationFrame(frame)
   }
+  let syncedDuringThemeTransition = false
   const invalidateAll = () => {
+    if (isThemeTransitionActive() || document.documentElement.dataset.themeTransition) {
+      if (syncedDuringThemeTransition) {
+        for (const v of views) {
+          if (!v.visible) v.dirty = true
+        }
+      } else {
+        for (const v of views) v.dirty = true
+      }
+      return
+    }
     for (const v of views) v.dirty = true
-    if (!isThemeTransitionActive() && !document.documentElement.dataset.themeTransition) wake()
+    wake()
+  }
+  const flushVisibleThemeSync = () => {
+    if (dead) return
+    syncedDuringThemeTransition = true
+    const prevBusy = busy
+    busy = false
+    const melting = COHESION.on
+    const due: GlassView[] = []
+    try {
+      // 清空点击切换主题瞬间遗留的按压高光与闪烁弹簧，避免被凝固进新快照或在过渡结束后延迟 460ms 突然闪白
+      for (const f of flashes.values()) {
+        f.glow.x = f.glow.v = f.spread.x = f.spread.v = f.hold = 0
+        f.by = -1
+        f.key = false
+      }
+      for (const s of lights.values()) {
+        s.glow.x = s.glow.v = 0
+        s.press = false
+        s.key = false
+      }
+      // 先清空所有可见玻璃画布的旧主题像素，避免上方按钮执行 drawAround 时把下方尚未重绘的旧浅色/深色画布反射进底边高光
+      for (const v of views) {
+        if (v.visible) {
+          v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)
+        }
+      }
+      for (const v of views) {
+        themeRefreshPending.delete(v)
+        turning.delete(v)
+        const a = mirrored.get(v)
+        if (a) {
+          a.at = 0
+          a.since = 0
+          a.glance = null
+          a.busy = false
+          if (a.timer) {
+            clearTimeout(a.timer)
+            a.timer = 0
+          }
+        }
+        if (!v.visible) {
+          v.dirty = true
+          continue
+        }
+        v.dirty = false
+        v.repaint = false
+        if (melting && v.button === true) {
+          due.push(v)
+        } else {
+          draw(v, true, true, undefined, false, false)
+        }
+      }
+      if (melting && due.length) {
+        const lensOf = new Map<GlassView, GlassLens | null>()
+        for (const v of due) lensOf.set(v, v.lens(true))
+        cohere(lensOf)
+        for (const v of due) draw(v, true, true, lensOf.get(v), false, false)
+      }
+      pictured.length = 0
+    } finally {
+      busy = prevBusy
+    }
   }
   const invalidateAfterThemeTransition = () => {
+    const alreadySynced = syncedDuringThemeTransition
+    syncedDuringThemeTransition = false
     for (const v of views) {
-      v.dirty = true
-      if (v.visible) themeRefreshPending.add(v)
+      if (!alreadySynced) {
+        v.dirty = true
+      }
+      if (v.dirty && v.visible) {
+        themeRefreshPending.add(v)
+      }
     }
-    if (!isThemeTransitionActive() && !document.documentElement.dataset.themeTransition) wake()
+    // 无论画布是否已同步重绘，结束后都需唤醒一次主循环，让点击主题按钮触发的按压高光/缩放弹簧继续自然收尾
+    if (!isThemeTransitionActive() && !document.documentElement.dataset.themeTransition) {
+      wake()
+    }
   }
+  const unregisterThemeFlusher = registerThemeSyncFlusher(flushVisibleThemeSync)
 
   // A box that scrolls within a rim's reach changes what that rim mirrors, under the glass or
   // beside it (a column of slides next to a button), and tells the glass nothing. So the engine
@@ -3553,6 +3636,7 @@ function createEngine(): GlassEngine | null {
   window.addEventListener('resize', invalidateAll, { passive: true })
   glCanvas.addEventListener('webglcontextlost', () => {
     dead = true
+    unregisterThemeFlusher()
     for (const v of views) {
       v.lost()
       v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)

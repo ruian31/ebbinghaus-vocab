@@ -828,11 +828,12 @@ export function GlassLayer({
             const next = mixRgb(surface, [fill[0], fill[1], fill[2]], fill[3])
             const nextBorder: Rgb | null = bw > 0 && bc[3] > 0.02 ? mixRgb(next, [bc[0], bc[1], bc[2]], bc[3]) : null
             unpaintable = cannot || (fill[3] < 0.02 && !nextBorder)
+            const instant = Boolean(document.documentElement.dataset.themeTransition)
             const now = sampled ? mixRgb(color[0], color[1], colorT) : next
             const nowBorder = sampled && border ? mixRgb(border[0], border[1], colorT) : (nextBorder ?? next)
-            const changed = sampled && (now.some((v, i) => Math.abs(v - next[i]) > 0.004) || !!border !== !!nextBorder)
-            color = [now, next]
-            border = nextBorder ? [nowBorder, nextBorder] : null
+            const changed = !instant && sampled && (now.some((v, i) => Math.abs(v - next[i]) > 0.004) || !!border !== !!nextBorder)
+            color = [instant ? next : now, next]
+            border = nextBorder ? [instant ? nextBorder : nowBorder, nextBorder] : null
             colorT = changed ? 0 : 1
             sampled = true
             if (changed) engine.wake()
@@ -1084,7 +1085,8 @@ export function GlassLayer({
                   // when the colour of the page itself has changed: a theme.)
                   const aged = now - page.at > (live ? 12 : 120)
                   const carried = rides && byScroll
-                  const again = !!page.ctx && (page.stale || (holds ? recoloured : (moved && !rides) || (aged && !carried)))
+                  const themeSync = recoloured || Boolean(document.documentElement.dataset.themeTransition)
+                  const again = !!page.ctx && (page.stale || themeSync || (!holds && ((moved && !rides) || (aged && !carried))))
                   clearTimeout(page.timer)
                   page.timer = 0
                   if (page.ctx && again) {
