@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { GlassButton, GlassCard } from '@/components/liquid-glass';
+import { GlassButton } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { AiMnemonicConfig, AiMnemonicStyle, WordItem } from '../../types/vocab';
 import {
@@ -21,15 +21,12 @@ import {
   formatAiStyleSummary,
 } from '../../lib/ai';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
-import { SHEET_EXIT_TRANSITION, refreshNestedGlass } from '../../lib/motion';
-import { useAnchoredModal } from '../../hooks/useAnchoredModal';
-import { useMobileResizableSheet } from '../../hooks/useMobileResizableSheet';
-import { useGlassReady } from '../../hooks/useGlassReady';
-import { useIsMobile } from '../../hooks/useIsMobile';
-import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { useAiMnemonicGenerator } from '../../hooks/useAiMnemonicGenerator';
-import { ModalBackdrop } from '../ui/ModalBackdrop';
+import {
+  AdaptiveModalSheet,
+  MobileSheetGrabHandle,
+  type AdaptiveModalSheetContext,
+} from '../ui/AdaptiveModalSheet';
 import { AiStylePopover } from './AiStylePopover';
 
 interface MnemonicPickerModalProps {
@@ -55,10 +52,6 @@ export function MnemonicPickerModal({
   onOpenAiSettings,
   onClose,
 }: MnemonicPickerModalProps) {
-  const glass = useLiquidGlassEnabled();
-  const isMobile = useIsMobile();
-  const useWebGLModal = glass && !isMobile;
-  const mobileGlass = glass && isMobile;
   const list = getWordMnemonics(word);
   const activeIdx = getActiveMnemonicIndex(word);
 
@@ -74,28 +67,6 @@ export function MnemonicPickerModal({
   useEffect(() => {
     setSelectedStyles([...(aiConfig.styles || [])]);
   }, [configStylesKey]);
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-  const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLModal);
-  useAnchoredModal({
-    dialogRef,
-    ready: useWebGLModal ? glassReady : true,
-    fallbackY: useWebGLModal ? 0 : 16,
-    disabled: isMobile,
-    onEntered: () => {
-      if (useWebGLModal) refreshNestedGlass(dialogRef.current);
-    },
-  });
-  const mobileSheet = useMobileResizableSheet({
-    enabled: isMobile,
-    storageKey: 'ebbinghaus-mnemonic-sheet-ratio-v1',
-    minRatio: 0.48,
-    defaultRatio: 0.72,
-    maxRatio: 0.9,
-    dismissRatio: 0.32,
-    onClose,
-  });
-
-  useBackInterceptor(true, onClose);
 
   const appendBatch = async (wordId: string, texts: string[]) => {
     if (onAppendMnemonics) {
@@ -156,7 +127,12 @@ export function MnemonicPickerModal({
     ? 'AI 一键生成'
     : styleBadge;
 
-  const bottomAppendBar = (
+  const renderBottomAppendBar = ({
+    glass,
+    isMobile,
+    useWebGL: useWebGLModal,
+    mobileGlass,
+  }: AdaptiveModalSheetContext) => (
     <div
       className={`shrink-0 border-t p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${
         isMobile
@@ -233,38 +209,47 @@ export function MnemonicPickerModal({
     </div>
   );
 
-  const modalBody = (
-    <div
-      className={
-        isMobile
-          ? 'flex h-full min-h-0 w-full flex-col overflow-hidden'
-          : glass
-          ? 'flex max-h-[82vh] w-full flex-col overflow-hidden rounded-[28px]'
-          : 'flex max-h-[82vh] w-full flex-col overflow-hidden'
-      }
+  return (
+    <AdaptiveModalSheet
+      ariaLabel={`${word.word} · 选择助记`}
+      storageKey="ebbinghaus-mnemonic-sheet-ratio-v1"
+      minRatio={0.48}
+      defaultRatio={0.72}
+      maxRatio={0.9}
+      dismissRatio={0.32}
+      zIndexClass="z-50"
+      mobileRadiusClass="rounded-t-[28px]"
+      mobileGlassSurfaceClassName="border-black/10 bg-[#fbfcfe] shadow-[0_-12px_40px_rgba(15,23,42,0.2)] dark:border-white/14 dark:bg-[#141923] dark:shadow-[0_-14px_46px_rgba(0,0,0,0.58)]"
+      desktopSizeClass="w-full sm:max-w-lg"
+      desktopOverlayPaddingClass="p-4"
+      desktopSurfaceClassName="max-h-[82vh] rounded-2xl"
+      glassTint={0.78}
+      glassBlur={12}
+      glassCardClassName="flex max-h-[82vh] w-full flex-col rounded-[28px]"
+      glassInnerClassName="flex max-h-[82vh] w-full flex-col"
+      onClose={onClose}
+      mobileFooter={renderBottomAppendBar}
     >
-      {/* Draggable Grab Handle + Header */}
-      <div
-        {...(isMobile ? mobileSheet.dragHandlers : undefined)}
-        className={`shrink-0 border-b select-none ${
-          isMobile ? 'touch-none cursor-grab active:cursor-grabbing' : ''
-        } ${glass ? 'border-black/8 dark:border-white/10' : 'border-[var(--border-subtle)]'}`}
-      >
-        {isMobile && (
+      {(ctx) => {
+        const { glass, isMobile, useWebGL: useWebGLModal, mobileGlass, mobileSheet, mobileDragProps } = ctx;
+        return (
           <div
-            data-sheet-handle="true"
-            title="上下拖动调节高度，轻点切换展开"
-            className="flex justify-center pt-2.5 pb-1"
+            className={
+              isMobile
+                ? 'flex h-full min-h-0 w-full flex-col overflow-hidden'
+                : glass
+                ? 'flex max-h-[82vh] w-full flex-col overflow-hidden rounded-[28px]'
+                : 'flex max-h-[82vh] w-full flex-col overflow-hidden'
+            }
           >
-            <span
-              className={`h-1 rounded-full transition-[width,background-color] duration-200 ${
-                mobileSheet.isNearExpanded
-                  ? 'w-11 bg-black/22 dark:bg-white/30'
-                  : 'w-9 bg-black/15 dark:bg-white/22'
-              }`}
-            />
-          </div>
-        )}
+            {/* Draggable Grab Handle + Header */}
+            <div
+              {...mobileDragProps}
+              className={`shrink-0 border-b select-none ${
+                isMobile ? 'touch-none cursor-grab active:cursor-grabbing' : ''
+              } ${glass ? 'border-black/8 dark:border-white/10' : 'border-[var(--border-subtle)]'}`}
+            >
+              {isMobile && <MobileSheetGrabHandle isNearExpanded={mobileSheet.isNearExpanded} />}
         <div
           className={`flex items-center justify-between ${
             isMobile ? 'px-4 pt-1.5 pb-3' : 'px-5 py-4'
@@ -570,7 +555,7 @@ export function MnemonicPickerModal({
       </div>
 
       {/* Bottom Append Custom Mnemonic Bar (desktop inline; mobile uses viewport-pinned dock below) */}
-      {!isMobile && bottomAppendBar}
+      {!isMobile && renderBottomAppendBar(ctx)}
 
       {ai.ready && onUpdateAiStyles && (
         <AiStylePopover
@@ -584,96 +569,8 @@ export function MnemonicPickerModal({
         />
       )}
     </div>
-  );
-
-  if (!useWebGLModal) {
-    return (
-      <div
-        data-glass-skip=""
-        data-no-drag="true"
-        onPointerDown={(e) => e.stopPropagation()}
-        onPointerMove={(e) => e.stopPropagation()}
-        onPointerUp={(e) => e.stopPropagation()}
-        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center overflow-clip sm:p-4"
-      >
-        <ModalBackdrop
-          onClick={onClose}
-          dragOpacity={isMobile ? mobileSheet.dragBackdropOpacity : undefined}
-        />
-        {isMobile ? (
-          <>
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-label={`${word.word} · 选择助记`}
-              style={{
-                y: mobileSheet.sheetY,
-                height: mobileSheet.metrics.maxHeight + mobileSheet.sheetBottomSkirt,
-                marginBottom: -mobileSheet.sheetBottomSkirt,
-              }}
-              exit={{
-                y: mobileSheet.metrics.maxHeight + mobileSheet.sheetBottomSkirt,
-                transition: SHEET_EXIT_TRANSITION,
-              }}
-              onClick={(e) => e.stopPropagation()}
-              className={`relative z-10 flex w-full flex-col overflow-hidden rounded-t-[28px] will-change-transform ${
-                mobileGlass
-                  ? 'border-t border-x border-black/10 bg-[#fbfcfe] shadow-[0_-12px_40px_rgba(15,23,42,0.2)] dark:border-white/14 dark:bg-[#141923] dark:shadow-[0_-14px_46px_rgba(0,0,0,0.58)]'
-                  : 'border-t border-x border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
-              }`}
-            >
-              {modalBody}
-            </motion.div>
-            <motion.div
-              style={{ y: mobileSheet.footerY }}
-              exit={{ y: '100%', transition: SHEET_EXIT_TRANSITION }}
-              onClick={(e) => e.stopPropagation()}
-              className="absolute inset-x-0 bottom-0 z-20 will-change-transform"
-            >
-              {bottomAppendBar}
-            </motion.div>
-          </>
-        ) : (
-          <div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            className="relative z-10 flex max-h-[82vh] w-full sm:max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl will-change-transform"
-          >
-            {modalBody}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      data-no-drag="true"
-      onPointerDown={(e) => e.stopPropagation()}
-      onPointerMove={(e) => e.stopPropagation()}
-      onPointerUp={(e) => e.stopPropagation()}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-    >
-      <ModalBackdrop onClick={onClose} />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        onClick={(e) => e.stopPropagation()}
-        className="relative z-10 w-full sm:max-w-lg will-change-transform"
-      >
-        <GlassCard
-          tint={0.78}
-          blur={12}
-          className="flex max-h-[82vh] w-full flex-col rounded-[28px]"
-        >
-          <div data-glass-skip="" className="flex max-h-[82vh] w-full flex-col">
-            {modalBody}
-          </div>
-        </GlassCard>
-      </div>
-    </div>
+        );
+      }}
+    </AdaptiveModalSheet>
   );
 }

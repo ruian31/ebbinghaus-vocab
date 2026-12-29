@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useId, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { RotateCw, Volume2, X } from 'lucide-react';
-import { GlassButton, GlassCard } from '@/components/liquid-glass';
+import { GlassButton } from '@/components/liquid-glass';
 import type { AccentType, WordItem } from '../../types/vocab';
 import type {
   MemoryCurveCluster,
@@ -10,19 +9,9 @@ import type {
   MemoryCurveWordEntry,
   MemoryCurveZone,
 } from '../../lib/memoryCurve';
-import {
-  SHEET_EXIT_TRANSITION,
-  SPRING_SNAPPY,
-  refreshNestedGlass,
-} from '../../lib/motion';
+import { SPRING_SNAPPY } from '../../lib/motion';
 import { isSpeechMatching, speakWord, stopSpeaking } from '../../lib/speech';
-import { useAnchoredModal } from '../../hooks/useAnchoredModal';
-import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { useGlassReady } from '../../hooks/useGlassReady';
-import { useIsMobile } from '../../hooks/useIsMobile';
-import { useMobileResizableSheet } from '../../hooks/useMobileResizableSheet';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
-import { ModalBackdrop } from '../ui/ModalBackdrop';
+import { AdaptiveModalSheet, MobileSheetGrabHandle } from '../ui/AdaptiveModalSheet';
 import { SpeakingWaveIcon, useSpeechPlaybackState } from '../ui/SpeakingWaveIcon';
 
 export type MemoryCurveSheetFilter = 'all' | MemoryCurveZone;
@@ -81,10 +70,8 @@ export function MemoryCurveSheet({
   onLookupWord,
   onClose,
 }: MemoryCurveSheetProps) {
-  const glass = useLiquidGlassEnabled();
-  const isMobile = useIsMobile();
-  const useWebGLSheet = glass && !isMobile;
   const speechState = useSpeechPlaybackState();
+  const pillScopeId = useId();
 
   const [filter, setFilter] = useState<MemoryCurveSheetFilter>(request.filter);
   const [hasFilterChanged, setHasFilterChanged] = useState(false);
@@ -92,43 +79,6 @@ export function MemoryCurveSheet({
     request.clusterId ?? null
   );
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-  const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLSheet);
-
-  useAnchoredModal({
-    dialogRef,
-    ready: useWebGLSheet ? glassReady : true,
-    fallbackY: useWebGLSheet ? 0 : 14,
-    disabled: isMobile,
-    onEntered: () => {
-      if (useWebGLSheet) refreshNestedGlass(dialogRef.current);
-    },
-  });
-
-  useBackInterceptor(true, onClose);
-
-  useEffect(() => {
-    if (isMobile) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isMobile, onClose]);
-
-  const mobileSheet = useMobileResizableSheet({
-    enabled: isMobile,
-    storageKey: 'ebbinghaus-memory-curve-sheet-ratio-v1',
-    minRatio: 0.48,
-    defaultRatio: 0.68,
-    maxRatio: 0.9,
-    dismissRatio: 0.32,
-    onClose,
-  });
 
   const activeCluster: MemoryCurveCluster | null = useMemo(() => {
     if (!activeClusterId) return null;
@@ -224,34 +174,64 @@ export function MemoryCurveSheet({
 
   const footerVisible = Boolean(onStartPractice && practiceCount > 0);
   const footerHeightReserve = footerVisible ? 76 : 20;
-  const dividerClass = glass
-    ? 'border-black/8 dark:border-white/10'
-    : 'border-[var(--border-subtle)]';
 
-  const modalBody = (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
-      {/* Header + Drag Zone */}
-      <div
-        className={`shrink-0 border-b select-none ${
-          isMobile ? 'touch-none cursor-grab active:cursor-grabbing' : ''
-        } ${dividerClass}`}
-        {...(isMobile ? mobileSheet.dragHandlers : {})}
-      >
-        {isMobile && (
-          <div
-            data-sheet-handle="true"
-            title="上下拖动调节高度，轻点切换展开"
-            className="flex justify-center pt-2.5 pb-1"
-          >
-            <span
-              className={`h-1 rounded-full transition-[width,background-color] duration-200 ${
-                mobileSheet.isNearExpanded
-                  ? 'w-11 bg-black/22 dark:bg-white/30'
-                  : 'w-9 bg-black/15 dark:bg-white/22'
-              }`}
-            />
-          </div>
-        )}
+  return (
+    <AdaptiveModalSheet
+      ariaLabel="遗忘曲线词单"
+      storageKey="ebbinghaus-memory-curve-sheet-ratio-v1"
+      minRatio={0.48}
+      defaultRatio={0.68}
+      maxRatio={0.9}
+      dismissRatio={0.32}
+      zIndexClass="z-40"
+      portal
+      closeOnEscape
+      fallbackY={14}
+      onClose={onClose}
+      mobileFooterClassName="fixed inset-x-0 bottom-0 z-20 will-change-transform"
+      mobileFooterExitY={120}
+      mobileFooter={
+        footerVisible
+          ? ({ glass }) => (
+              <div
+                className={`border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${
+                  glass
+                    ? 'border-black/8 bg-[#fbfcfe]/95 backdrop-blur-md dark:border-white/10 dark:bg-[#151a24]/95'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/96 backdrop-blur-md'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={handlePracticeClick}
+                  className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-[13.5px] font-medium text-white active:scale-[0.985] transition cursor-pointer"
+                >
+                  <RotateCw className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {isUrgentSelection
+                      ? `抢救 ${practiceCount} 词`
+                      : `巩固 ${practiceCount} 词`}
+                  </span>
+                </button>
+              </div>
+            )
+          : undefined
+      }
+    >
+      {({ glass, isMobile, useWebGL: useWebGLSheet, entered, mobileSheet, mobileDragProps }) => {
+        const dividerClass = glass
+          ? 'border-black/8 dark:border-white/10'
+          : 'border-[var(--border-subtle)]';
+
+        return (
+          <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+            {/* Header + Drag Zone */}
+            <div
+              className={`shrink-0 border-b select-none ${
+                isMobile ? 'touch-none cursor-grab active:cursor-grabbing' : ''
+              } ${dividerClass}`}
+              {...mobileDragProps}
+            >
+              {isMobile && <MobileSheetGrabHandle isNearExpanded={mobileSheet.isNearExpanded} />}
 
         <div className="flex items-center justify-between gap-3 px-4 pt-2 pb-3 sm:px-5 sm:py-4">
           <div className="min-w-0">
@@ -331,13 +311,16 @@ export function MemoryCurveSheet({
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                {active && (
-                  <motion.span
-                    layoutId="memory-curve-sheet-tab"
-                    transition={SPRING_SNAPPY}
-                    className="absolute inset-0 rounded-lg bg-white shadow-2xs dark:bg-white/14"
-                  />
-                )}
+                {active &&
+                  (entered || hasFilterChanged ? (
+                    <motion.span
+                      layoutId={`memory-curve-sheet-tab-${pillScopeId}`}
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-lg bg-white shadow-2xs dark:bg-white/14"
+                    />
+                  ) : (
+                    <span className="absolute inset-0 rounded-lg bg-white shadow-2xs dark:bg-white/14" />
+                  ))}
                 {tab.dotClass && (
                   <span
                     aria-hidden="true"
@@ -508,111 +491,9 @@ export function MemoryCurveSheet({
           </button>
         </div>
       )}
-    </div>
-  );
-
-  const content = isMobile ? (
-    <div
-      data-glass-skip=""
-      data-no-drag="true"
-      onPointerDown={(e) => e.stopPropagation()}
-      onPointerMove={(e) => e.stopPropagation()}
-      onPointerUp={(e) => e.stopPropagation()}
-      className="fixed inset-0 z-40 flex items-end justify-center overflow-clip"
-    >
-      <ModalBackdrop onClick={onClose} dragOpacity={mobileSheet.dragBackdropOpacity} />
-
-      <motion.div
-        role="dialog"
-        aria-modal="true"
-        aria-label="遗忘曲线词单"
-        style={{
-          y: mobileSheet.sheetY,
-          height: mobileSheet.metrics.maxHeight + mobileSheet.sheetBottomSkirt,
-          marginBottom: -mobileSheet.sheetBottomSkirt,
-        }}
-        exit={{
-          y: mobileSheet.metrics.maxHeight + mobileSheet.sheetBottomSkirt,
-          transition: SHEET_EXIT_TRANSITION,
-        }}
-        onClick={(e) => e.stopPropagation()}
-        className={`relative z-10 flex w-full flex-col overflow-hidden rounded-t-[24px] border-t border-x will-change-transform ${
-          glass
-            ? 'border-black/10 bg-[#fbfcfe] shadow-[0_-10px_36px_rgba(15,23,42,0.18)] dark:border-white/14 dark:bg-[#151a24] dark:shadow-[0_-12px_40px_rgba(0,0,0,0.55)]'
-            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
-        }`}
-      >
-        {modalBody}
-      </motion.div>
-
-      {/* Mobile Bottom Sticky CTA synced to sheet GPU motion */}
-      {footerVisible && (
-        <motion.div
-          style={{ y: mobileSheet.footerY }}
-          exit={{
-            y: 120,
-            transition: SHEET_EXIT_TRANSITION,
-          }}
-          onClick={(e) => e.stopPropagation()}
-          className={`fixed inset-x-0 bottom-0 z-20 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] will-change-transform ${
-            glass
-              ? 'border-black/8 bg-[#fbfcfe]/95 backdrop-blur-md dark:border-white/10 dark:bg-[#151a24]/95'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/96 backdrop-blur-md'
-          }`}
-        >
-          <button
-            type="button"
-            onClick={handlePracticeClick}
-            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-[13.5px] font-medium text-white active:scale-[0.985] transition cursor-pointer"
-          >
-            <RotateCw className="h-3.5 w-3.5 shrink-0" />
-            <span>
-              {isUrgentSelection
-                ? `抢救 ${practiceCount} 词`
-                : `巩固 ${practiceCount} 词`}
-            </span>
-          </button>
-        </motion.div>
-      )}
-    </div>
-  ) : useWebGLSheet ? (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-5">
-      <ModalBackdrop onClick={onClose} />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="遗忘曲线词单"
-        onClick={(e) => e.stopPropagation()}
-        className="relative z-10 h-[min(78dvh,640px)] w-full max-w-[540px] will-change-transform"
-      >
-        <GlassCard
-          tint={0.82}
-          blur={12}
-          className="h-full w-full overflow-hidden rounded-[26px]"
-        >
-          <div data-glass-skip="" className="h-full w-full">
-            {modalBody}
           </div>
-        </GlassCard>
-      </div>
-    </div>
-  ) : (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-5">
-      <ModalBackdrop onClick={onClose} />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="遗忘曲线词单"
-        onClick={(e) => e.stopPropagation()}
-        className="relative z-10 flex h-[min(78dvh,640px)] w-full max-w-[540px] flex-col overflow-hidden rounded-[24px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl will-change-transform"
-      >
-        {modalBody}
-      </div>
-    </div>
+        );
+      }}
+    </AdaptiveModalSheet>
   );
-
-  if (typeof document === 'undefined') return null;
-  return createPortal(content, document.body);
 }

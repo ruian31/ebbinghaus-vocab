@@ -8,7 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { animate, useMotionValue, useTransform } from 'motion/react';
-import { SHEET_ENTER_TRANSITION } from '../lib/motion';
+import { SHEET_BACKDROP_ENTER_TRANSITION, SHEET_ENTER_TRANSITION } from '../lib/motion';
 
 /** 底部隐藏延展裙边，保证向上橡皮筋回弹拖拽时底部绝不露缝 */
 export const SHEET_BOTTOM_SKIRT = 48;
@@ -135,7 +135,7 @@ export function useMobileResizableSheet({
   );
 
   const sheetY = useMotionValue(metrics.maxHeight);
-  const dragBackdropOpacity = useMotionValue(1);
+  const dragBackdropOpacity = useMotionValue(enabled ? 0 : 1);
   const maxRestOffsetYRef = useRef(metrics.maxRestOffsetY);
   maxRestOffsetYRef.current = metrics.maxRestOffsetY;
   // 底部悬浮操作栏（如多选确认栏 / 输入栏）的纯 GPU 同步位移：
@@ -146,6 +146,7 @@ export function useMobileResizableSheet({
     return latestY <= threshold ? 0 : latestY - threshold;
   });
   const activeAnimRef = useRef<ReturnType<typeof animate> | null>(null);
+  const backdropAnimRef = useRef<ReturnType<typeof animate> | null>(null);
   const sheetRatioRef = useRef(sheetRatio);
   sheetRatioRef.current = sheetRatio;
   const prevViewportHeightRef = useRef(viewportHeight);
@@ -194,7 +195,9 @@ export function useMobileResizableSheet({
 
     setHasEntered(false);
     prevViewportHeightRef.current = viewportHeight;
-    dragBackdropOpacity.set(1);
+    dragBackdropOpacity.set(0);
+    backdropAnimRef.current?.stop();
+    backdropAnimRef.current = animate(dragBackdropOpacity, 1, SHEET_BACKDROP_ENTER_TRANSITION);
     sheetY.set(metrics.maxHeight);
     activeAnimRef.current?.stop();
     activeAnimRef.current = animate(sheetY, metrics.targetOffsetY, {
@@ -206,6 +209,7 @@ export function useMobileResizableSheet({
       settled = true;
       window.clearTimeout(fallbackTimer);
       activeAnimRef.current?.stop();
+      backdropAnimRef.current?.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);
@@ -287,9 +291,11 @@ export function useMobileResizableSheet({
       sheetY.set(clampedY);
 
       if (clampedY > metrics.maxRestOffsetY) {
+        backdropAnimRef.current?.stop();
         const span = Math.max(1, metrics.maxHeight - metrics.maxRestOffsetY);
         dragBackdropOpacity.set(Math.max(0, 1 - (clampedY - metrics.maxRestOffsetY) / span));
       } else {
+        backdropAnimRef.current?.stop();
         dragBackdropOpacity.set(1);
       }
     },
@@ -327,7 +333,8 @@ export function useMobileResizableSheet({
         return;
       }
 
-      animate(dragBackdropOpacity, 1, { duration: 0.16, ease: 'easeOut' });
+      backdropAnimRef.current?.stop();
+      backdropAnimRef.current = animate(dragBackdropOpacity, 1, { duration: 0.16, ease: 'easeOut' });
 
       if (vy < -0.45) {
         commitRatio(maxRatio, velocityPxPerSec);

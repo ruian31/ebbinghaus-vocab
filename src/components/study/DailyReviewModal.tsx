@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { animate, motion, useMotionValue } from 'motion/react';
+import { motion } from 'motion/react';
 import { ChevronDown, Eye, EyeOff, Lightbulb, Search, Volume2, X } from 'lucide-react';
-import { GlassButton, GlassCard } from '@/components/liquid-glass';
+import { GlassButton } from '@/components/liquid-glass';
 import type { AccentType, ReviewLog, WordItem } from '../../types/vocab';
 import { db } from '../../lib/db';
 import {
@@ -17,13 +17,8 @@ import {
 import { estimateRetention, getDateKey, getStudyDayStart } from '../../lib/ebbinghaus';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
 import { isSpeechMatching, speakExample, speakWord, stopSpeaking } from '../../lib/speech';
-import { SHEET_ENTER_TRANSITION, SHEET_EXIT_TRANSITION, SPRING_SNAPPY, refreshNestedGlass } from '../../lib/motion';
-import { useAnchoredModal } from '../../hooks/useAnchoredModal';
-import { useGlassReady } from '../../hooks/useGlassReady';
-import { useIsMobile } from '../../hooks/useIsMobile';
-import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
-import { ModalBackdrop } from '../ui/ModalBackdrop';
+import { SPRING_SNAPPY } from '../../lib/motion';
+import { AdaptiveModalSheet, MobileSheetGrabHandle } from '../ui/AdaptiveModalSheet';
 import { SpeakingWaveIcon, useSpeechPlaybackState } from '../ui/SpeakingWaveIcon';
 
 interface DailyReviewModalProps {
@@ -36,66 +31,6 @@ interface DailyReviewModalProps {
 }
 
 const PAGE_SIZE = 40;
-/** 底部隐藏延展裙边，保证向上橡皮筋回弹拖拽时底部绝不露缝 */
-const SHEET_BOTTOM_SKIRT = 48;
-const SHEET_HEIGHT_STORAGE_KEY = 'ebbinghaus-daily-review-sheet-ratio-v1';
-const MIN_SHEET_RATIO = 0.45;
-const DEFAULT_SHEET_RATIO = 0.66;
-const MAX_SHEET_RATIO = 0.88;
-const DISMISS_SHEET_RATIO = 0.32;
-
-function clampSheetRatio(ratio: number): number {
-  if (!Number.isFinite(ratio)) return DEFAULT_SHEET_RATIO;
-  return Math.min(MAX_SHEET_RATIO, Math.max(MIN_SHEET_RATIO, ratio));
-}
-
-function loadSavedSheetRatio(): number {
-  if (typeof window === 'undefined') return DEFAULT_SHEET_RATIO;
-  try {
-    const raw = window.localStorage.getItem(SHEET_HEIGHT_STORAGE_KEY);
-    if (!raw) return DEFAULT_SHEET_RATIO;
-    const parsed = Number(raw);
-    return clampSheetRatio(parsed);
-  } catch {
-    return DEFAULT_SHEET_RATIO;
-  }
-}
-
-function saveSheetRatio(ratio: number): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const clamped = clampSheetRatio(ratio);
-    window.localStorage.setItem(SHEET_HEIGHT_STORAGE_KEY, clamped.toFixed(4));
-  } catch {
-    // ignore storage quota / privacy mode errors
-  }
-}
-
-function computeMobileSheetMetrics(viewportHeight: number, heightRatio: number) {
-  const safeVh = Math.max(480, viewportHeight);
-  const maxHeight = Math.max(360, Math.round(safeVh * MAX_SHEET_RATIO));
-  const minHeight = Math.min(maxHeight, Math.max(260, Math.round(safeVh * MIN_SHEET_RATIO)));
-  const clampedRatio = clampSheetRatio(heightRatio);
-  const targetHeight = Math.min(
-    maxHeight,
-    Math.max(minHeight, Math.round(safeVh * clampedRatio))
-  );
-  const targetOffsetY = Math.max(0, maxHeight - targetHeight);
-  const maxRestOffsetY = Math.max(0, maxHeight - minHeight);
-  const dismissOffsetY = Math.max(
-    maxRestOffsetY + 32,
-    maxHeight - Math.round(safeVh * DISMISS_SHEET_RATIO)
-  );
-  return {
-    safeVh,
-    maxHeight,
-    minHeight,
-    targetHeight,
-    targetOffsetY,
-    maxRestOffsetY,
-    dismissOffsetY,
-  };
-}
 
 export function DailyReviewModal({
   dateKey,
@@ -103,13 +38,8 @@ export function DailyReviewModal({
   accent,
   onClose,
 }: DailyReviewModalProps) {
-  const glass = useLiquidGlassEnabled();
-  const isMobile = useIsMobile();
   const speechState = useSpeechPlaybackState();
-
-  useBackInterceptor(true, onClose);
-  // 移动端禁用大尺寸 WebGL2 GlassCard 与 backdrop-blur 动画重绘，锁死纯 GPU transform 120fps
-  const useWebGLSheet = glass && !isMobile;
+  const pillScopeId = useId();
 
   const targetDateKey = useMemo(
     () => dateKey || getDateKey(getStudyDayStart()),
@@ -146,101 +76,7 @@ export function DailyReviewModal({
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-
-  // Mobile sheet height & 120fps GPU drag state (height ratio persisted in localStorage)
-  const [viewportHeight, setViewportHeight] = useState(() =>
-    typeof window !== 'undefined' ? window.innerHeight : 800
-  );
-  const [sheetRatio, setSheetRatio] = useState<number>(() => loadSavedSheetRatio());
-  const metrics = useMemo(
-    () => computeMobileSheetMetrics(viewportHeight, sheetRatio),
-    [viewportHeight, sheetRatio]
-  );
-
-  const sheetY = useMotionValue(metrics.maxHeight);
-  // 展开瞬间即刻模糊背景（初始值为 1），仅在用户手动向下拖入关闭区时随手指实时淡出
-  const dragBackdropOpacity = useMotionValue(1);
-
-  const dragRef = useRef<{
-    pointerId: number;
-    startClientY: number;
-    startSheetY: number;
-    lastClientY: number;
-    lastTime: number;
-    velocityY: number;
-    moved: boolean;
-  } | null>(null);
-  const activeAnimRef = useRef<ReturnType<typeof animate> | null>(null);
-  const sheetRatioRef = useRef<number>(sheetRatio);
-  sheetRatioRef.current = sheetRatio;
-  const prevViewportHeightRef = useRef(viewportHeight);
-
-  const dialogRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLSheet);
-  useAnchoredModal({
-    dialogRef,
-    ready: useWebGLSheet ? glassReady : true,
-    fallbackY: useWebGLSheet ? 0 : 16,
-    disabled: isMobile,
-    onEntered: () => {
-      if (useWebGLSheet) refreshNestedGlass(dialogRef.current);
-    },
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const handleResize = () => setViewportHeight(window.innerHeight);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  const animateSheetTo = useCallback(
-    (targetY: number, velocityPxPerSec?: number) => {
-      activeAnimRef.current?.stop();
-      activeAnimRef.current = animate(sheetY, targetY, {
-        type: 'spring',
-        bounce: 0,
-        duration: 0.32,
-        ...(typeof velocityPxPerSec === 'number' ? { velocity: velocityPxPerSec } : {}),
-      });
-    },
-    [sheetY]
-  );
-
-  // 移动端首次打开：纯 GPU translateY 非线性指数缓出从底部丝滑弹出到上次记住的高度
-  useLayoutEffect(() => {
-    if (!isMobile) return;
-    prevViewportHeightRef.current = viewportHeight;
-    dragBackdropOpacity.set(1);
-    sheetY.set(metrics.maxHeight);
-    activeAnimRef.current?.stop();
-    activeAnimRef.current = animate(sheetY, metrics.targetOffsetY, SHEET_ENTER_TRANSITION);
-    return () => {
-      activeAnimRef.current?.stop();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMobile]);
-
-  // 仅当屏幕高度真实变化（如旋转或软键盘弹出）时按记住的比例重新对齐，避免覆盖入场动画
-  useEffect(() => {
-    if (!isMobile || dragRef.current) return;
-    if (prevViewportHeightRef.current === viewportHeight) return;
-    prevViewportHeightRef.current = viewportHeight;
-    const nextMetrics = computeMobileSheetMetrics(viewportHeight, sheetRatioRef.current);
-    sheetY.set(nextMetrics.targetOffsetY);
-  }, [isMobile, viewportHeight, sheetY]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
@@ -253,118 +89,6 @@ export function DailyReviewModal({
     if (next === filter) return;
     setHasFilterChanged(true);
     setFilter(next);
-  };
-
-  // 拖拽顶部小白条 / 标题栏控制抽屉高度或下滑关闭
-  const handleSheetDragStart = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!isMobile) return;
-    if ((e.target as HTMLElement).closest('button, input, a')) return;
-    activeAnimRef.current?.stop();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const now = performance.now();
-    dragRef.current = {
-      pointerId: e.pointerId,
-      startClientY: e.clientY,
-      startSheetY: sheetY.get(),
-      lastClientY: e.clientY,
-      lastTime: now,
-      velocityY: 0,
-      moved: false,
-    };
-  };
-
-  const handleSheetDragMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const state = dragRef.current;
-    if (!state || state.pointerId !== e.pointerId) return;
-    const dy = e.clientY - state.startClientY;
-    if (!state.moved && Math.abs(dy) > 4) {
-      state.moved = true;
-    }
-    const now = performance.now();
-    const dt = Math.max(1, now - state.lastTime);
-    const instVel = (e.clientY - state.lastClientY) / dt; // px/ms
-    state.velocityY = state.velocityY * 0.5 + instVel * 0.5;
-    state.lastClientY = e.clientY;
-    state.lastTime = now;
-
-    const rawY = state.startSheetY + dy;
-    // 超过最高点时施加橡皮筋阻尼，限制在底部裙边范围内绝不露缝
-    const clampedY =
-      rawY < 0
-        ? Math.max(-28, rawY * 0.2)
-        : Math.min(metrics.maxHeight, rawY);
-    sheetY.set(clampedY);
-    if (clampedY > metrics.maxRestOffsetY) {
-      const span = Math.max(1, metrics.maxHeight - metrics.maxRestOffsetY);
-      dragBackdropOpacity.set(Math.max(0, 1 - (clampedY - metrics.maxRestOffsetY) / span));
-    } else {
-      dragBackdropOpacity.set(1);
-    }
-  };
-
-  const commitMobileSheetRatio = useCallback(
-    (nextRatio: number, velocityPxPerSec?: number) => {
-      const clamped = clampSheetRatio(nextRatio);
-      setSheetRatio(clamped);
-      saveSheetRatio(clamped);
-      const nextMetrics = computeMobileSheetMetrics(viewportHeight, clamped);
-      animateSheetTo(nextMetrics.targetOffsetY, velocityPxPerSec);
-    },
-    [viewportHeight, animateSheetTo]
-  );
-
-  const handleSheetDragEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const state = dragRef.current;
-    if (!state || state.pointerId !== e.pointerId) return;
-    dragRef.current = null;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    }
-
-    // 轻点小白条（无明显位移）：在默认高度与展开高度之间切换并持久化
-    if (!state.moved) {
-      if ((e.target as HTMLElement).closest('[data-sheet-handle="true"]')) {
-        const nextRatio =
-          sheetRatioRef.current >= MAX_SHEET_RATIO - 0.06
-            ? DEFAULT_SHEET_RATIO
-            : MAX_SHEET_RATIO;
-        commitMobileSheetRatio(nextRatio);
-      }
-      return;
-    }
-
-    const currentY = sheetY.get();
-    const vy = state.velocityY; // px/ms (>0 向下, <0 向上)
-    const velocityPxPerSec = vy * 1000;
-
-    // 拖入底部关闭区，或快速下滑 -> 关闭抽屉（不覆盖用户记住的偏好高度）
-    if (
-      currentY >= metrics.dismissOffsetY ||
-      vy > 0.85 ||
-      (vy > 0.5 && currentY > metrics.maxRestOffsetY * 0.65)
-    ) {
-      onClose();
-      return;
-    }
-
-    animate(dragBackdropOpacity, 1, { duration: 0.16, ease: 'easeOut' });
-
-    // 快速上甩 -> 展开到最高档并记住
-    if (vy < -0.45) {
-      commitMobileSheetRatio(MAX_SHEET_RATIO, velocityPxPerSec);
-      return;
-    }
-
-    // 快速中度下甩（位于高位时）-> 回到默认高度并记住
-    if (vy > 0.5) {
-      commitMobileSheetRatio(DEFAULT_SHEET_RATIO, velocityPxPerSec);
-      return;
-    }
-
-    // 自由松手：记住当前拖到的任意高度位置（自动吸附进有效区间 [45%, 88%]）
-    const visibleHeight = metrics.maxHeight - currentY;
-    const freeRatio = clampSheetRatio(visibleHeight / metrics.safeVh);
-    commitMobileSheetRatio(freeRatio, velocityPxPerSec);
   };
 
   const summary = useMemo(
@@ -421,35 +145,29 @@ export function DailyReviewModal({
 
   const showSearch = summary.totalWords >= 10 || query.length > 0;
   const titleText = summary.isToday ? '今日学习复盘' : `${dateLabel} 复盘`;
-  const isNearExpanded = sheetRatio >= MAX_SHEET_RATIO - 0.06;
-  const mobileBottomScrollPad = isMobile ? metrics.targetOffsetY + SHEET_BOTTOM_SKIRT : 0;
 
-  const modalBody = (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
-      {/* Draggable Grab Handle + Header Zone on Mobile */}
-      <div
-        onPointerDown={handleSheetDragStart}
-        onPointerMove={handleSheetDragMove}
-        onPointerUp={handleSheetDragEnd}
-        onPointerCancel={handleSheetDragEnd}
-        className={`shrink-0 border-b select-none ${
-          isMobile ? 'touch-none cursor-grab active:cursor-grabbing' : ''
-        } ${glass ? 'border-black/8 dark:border-white/10' : 'border-[var(--border-subtle)]'}`}
-      >
-        {/* Mobile Grab Handle Pill (draggable & tappable to toggle height) */}
-        <div
-          data-sheet-handle="true"
-          title="上下拖动调节高度，轻点切换展开"
-          className="flex justify-center pt-2.5 pb-1 sm:hidden"
-        >
-          <span
-            className={`h-1 rounded-full transition-[width,background-color] duration-200 ${
-              isNearExpanded
-                ? 'w-11 bg-black/22 dark:bg-white/30'
-                : 'w-9 bg-black/15 dark:bg-white/22'
-            }`}
-          />
-        </div>
+  return (
+    <AdaptiveModalSheet
+      ariaLabel={titleText}
+      storageKey="ebbinghaus-daily-review-sheet-ratio-v1"
+      minRatio={0.45}
+      defaultRatio={0.66}
+      maxRatio={0.88}
+      dismissRatio={0.32}
+      zIndexClass="z-[60]"
+      closeOnEscape
+      onClose={onClose}
+    >
+      {({ glass, isMobile, useWebGL, entered, mobileSheet, mobileDragProps }) => (
+        <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+          {/* Draggable Grab Handle + Header Zone on Mobile */}
+          <div
+            {...mobileDragProps}
+            className={`shrink-0 border-b select-none ${
+              isMobile ? 'touch-none cursor-grab active:cursor-grabbing' : ''
+            } ${glass ? 'border-black/8 dark:border-white/10' : 'border-[var(--border-subtle)]'}`}
+          >
+            {isMobile && <MobileSheetGrabHandle isNearExpanded={mobileSheet.isNearExpanded} />}
 
         {/* Header Row */}
         <div className="flex items-center justify-between gap-3 px-4 pt-2 pb-3 sm:px-5 sm:py-4">
@@ -501,7 +219,7 @@ export function DailyReviewModal({
               </button>
             )}
 
-            {useWebGLSheet ? (
+            {useWebGL ? (
               <GlassButton
                 size="sm"
                 material="clear"
@@ -554,13 +272,16 @@ export function DailyReviewModal({
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="daily-review-filter-pill"
-                      transition={SPRING_SNAPPY}
-                      className="absolute inset-0 rounded-lg bg-white shadow-2xs dark:bg-white/14"
-                    />
-                  )}
+                  {active &&
+                    (entered || hasFilterChanged ? (
+                      <motion.span
+                        layoutId={`daily-review-filter-pill-${pillScopeId}`}
+                        transition={SPRING_SNAPPY}
+                        className="absolute inset-0 rounded-lg bg-white shadow-2xs dark:bg-white/14"
+                      />
+                    ) : (
+                      <span className="absolute inset-0 rounded-lg bg-white shadow-2xs dark:bg-white/14" />
+                    ))}
                   <span className="relative z-10">{tab.label}</span>
                   <span
                     className={`relative z-10 tabular-nums text-[11px] ${
@@ -604,7 +325,7 @@ export function DailyReviewModal({
         style={
           isMobile
             ? {
-                paddingBottom: `calc(${mobileBottomScrollPad}px + max(1rem, env(safe-area-inset-bottom)))`,
+                paddingBottom: `calc(${mobileSheet.bottomScrollPad}px + max(1rem, env(safe-area-inset-bottom)))`,
                 contain: 'layout style',
               }
             : undefined
@@ -864,83 +585,7 @@ export function DailyReviewModal({
         )}
       </div>
     </div>
-  );
-
-  // 移动端：底部非线性弹出抽屉 + 即时毛玻璃背景模糊 + 支持拖拽小白条调高/下滑关闭
-  if (isMobile) {
-    return (
-      <div
-        data-glass-skip=""
-        className="fixed inset-0 z-[60] flex items-end justify-center overflow-clip"
-      >
-        <ModalBackdrop onClick={onClose} dragOpacity={dragBackdropOpacity} />
-        <motion.div
-          role="dialog"
-          aria-modal="true"
-          aria-label={titleText}
-          style={{
-            y: sheetY,
-            height: metrics.maxHeight + SHEET_BOTTOM_SKIRT,
-            marginBottom: -SHEET_BOTTOM_SKIRT,
-          }}
-          exit={{
-            y: metrics.maxHeight + SHEET_BOTTOM_SKIRT,
-            transition: SHEET_EXIT_TRANSITION,
-          }}
-          onClick={(e) => e.stopPropagation()}
-          className={`relative z-10 flex w-full flex-col overflow-hidden rounded-t-[24px] border-t border-x will-change-transform ${
-            glass
-              ? 'border-black/10 bg-[#fbfcfe] shadow-[0_-10px_36px_rgba(15,23,42,0.18)] dark:border-white/14 dark:bg-[#151a24] dark:shadow-[0_-12px_40px_rgba(0,0,0,0.55)]'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
-          }`}
-        >
-          {modalBody}
-        </motion.div>
-      </div>
-    );
-  }
-
-  // 桌面液态玻璃模式：居中 WebGL2 GlassCard
-  if (useWebGLSheet) {
-    return (
-      <div className="fixed inset-0 z-[60] flex items-center justify-center p-5">
-        <ModalBackdrop onClick={onClose} />
-        <div
-          ref={dialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label={titleText}
-          onClick={(e) => e.stopPropagation()}
-          className="relative z-10 h-[min(78dvh,640px)] w-full max-w-[540px] will-change-transform"
-        >
-          <GlassCard
-            tint={0.82}
-            blur={12}
-            className="h-full w-full overflow-hidden rounded-[26px]"
-          >
-            <div data-glass-skip="" className="h-full w-full">
-              {modalBody}
-            </div>
-          </GlassCard>
-        </div>
-      </div>
-    );
-  }
-
-  // 桌面经典模式：居中弹窗
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-5">
-      <ModalBackdrop onClick={onClose} />
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={titleText}
-        onClick={(e) => e.stopPropagation()}
-        className="relative z-10 flex h-[min(78dvh,640px)] w-full max-w-[540px] flex-col overflow-hidden rounded-[24px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl will-change-transform"
-      >
-        {modalBody}
-      </div>
-    </div>
+      )}
+    </AdaptiveModalSheet>
   );
 }

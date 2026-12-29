@@ -18,22 +18,18 @@ export function ModalBackdrop({ onClick, dragOpacity }: ModalBackdropProps) {
   useLayoutEffect(() => acquireModalBackgroundFreeze(), []);
 
   if (dragOpacity) {
+    // 重要：切勿再用外层 opacity 动画容器包裹 `.modal-backdrop-blur`。
+    // 按 CSS Backdrop Root 规范，祖先 opacity < 1 会阻断子元素采样背景，导致动画结束到达 1 时模糊瞬间闪现；
+    // 直接在单层节点上用 dragOpacity 从 0→1 渐进过渡，既与抽屉滑升同步渐进模糊，又保持纯 GPU 合成 120fps。
     return (
       <motion.div
         aria-hidden="true"
         data-glass-skip=""
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
+        onClick={onClick}
+        style={{ opacity: dragOpacity }}
         exit={{ opacity: 0, transition: BACKDROP_EXIT_TRANSITION }}
-        transition={BACKDROP_ENTER_TRANSITION}
-        className="fixed inset-0"
-      >
-        <motion.div
-          onClick={onClick}
-          style={{ opacity: dragOpacity }}
-          className="modal-backdrop-blur fixed inset-0 bg-black/32 dark:bg-black/48"
-        />
-      </motion.div>
+        className="modal-backdrop-blur fixed inset-0 bg-black/32 dark:bg-black/48"
+      />
     );
   }
 

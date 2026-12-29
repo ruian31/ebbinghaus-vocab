@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BookMarked,
@@ -53,6 +53,8 @@ export function DesktopBookSelectorModal({
 }: DesktopBookSelectorModalProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const [desktopEntered, setDesktopEntered] = useState(false);
+  const pillScopeId = useId();
   const glassReady = useGlassReady(dialogRef, 180, undefined, glass);
 
   useAnchoredModal({
@@ -61,6 +63,7 @@ export function DesktopBookSelectorModal({
     fallbackY: glass ? 0 : 16,
     disabled: false,
     onEntered: () => {
+      setDesktopEntered(true);
       if (glass) refreshNestedGlass(dialogRef.current);
     },
   });
@@ -257,13 +260,16 @@ export function DesktopBookSelectorModal({
                       : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="book-category-pill"
-                      transition={SPRING_SNAPPY}
-                      className="absolute inset-0 rounded-lg bg-[var(--accent)]"
-                    />
-                  )}
+                  {active &&
+                    (desktopEntered ? (
+                      <motion.span
+                        layoutId={`book-category-pill-${pillScopeId}`}
+                        transition={SPRING_SNAPPY}
+                        className="absolute inset-0 rounded-lg bg-[var(--accent)]"
+                      />
+                    ) : (
+                      <span className="absolute inset-0 rounded-lg bg-[var(--accent)]" />
+                    ))}
                   <span className="relative z-10">{cat}</span>
                 </button>
               );

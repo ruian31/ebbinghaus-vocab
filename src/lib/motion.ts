@@ -99,6 +99,12 @@ export const BACKDROP_ENTER_TRANSITION: Transition = {
   ease: [0.16, 1, 0.3, 1],
 };
 
+/** Gradual frosted backdrop fade-in synchronized with mobile bottom-sheet slide-up */
+export const SHEET_BACKDROP_ENTER_TRANSITION: Transition = {
+  duration: 0.34,
+  ease: [0.22, 1, 0.36, 1],
+};
+
 export const BACKDROP_EXIT_TRANSITION: Transition = {
   duration: 0.19,
   ease: [0.32, 0.72, 0, 1],
