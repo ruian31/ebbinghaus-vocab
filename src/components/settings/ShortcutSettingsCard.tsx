@@ -10,8 +10,8 @@ import {
   assignShortcut,
   formatKeyCode,
   isReservedKeyCode,
-} from '../../lib/shortcuts';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+} from '../../lib/ui/shortcuts';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 
 interface ShortcutSettingsCardProps {
   shortcuts: ShortcutMap;

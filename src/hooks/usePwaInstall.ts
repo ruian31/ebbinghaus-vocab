@@ -6,7 +6,7 @@ import {
   promptPwaInstall,
   resolveAndroidApkDownload,
   subscribePwaInstall,
-} from '../lib/appInstall';
+} from '../lib/platform/appInstall';
 
 export function usePwaInstall() {
   const store = useSyncExternalStore(

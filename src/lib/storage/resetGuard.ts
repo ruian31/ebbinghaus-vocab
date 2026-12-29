@@ -1,4 +1,4 @@
-import type { UserSettings } from '../types/vocab';
+import type { UserSettings } from '../../types/vocab';
 import { MIN_SYNC_KEY_LENGTH } from './sync';
 
 export type ResetVerificationMode = 'account_password' | 'passphrase' | 'confirm_phrase';

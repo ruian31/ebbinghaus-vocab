@@ -10,9 +10,9 @@ import {
 } from 'lucide-react';
 import type { AccentType } from '../../../types/vocab';
 import { getMorphemeById } from '../../../data/morphemes';
-import { speakWord } from '../../../lib/speech';
-import { formatWordMeaningPreview } from '../../../lib/wordRoots';
-import type { WordLookupResult } from '../../../lib/wordLookup';
+import { speakWord } from '../../../lib/platform/speech';
+import { formatWordMeaningPreview } from '../../../lib/dicts/wordRoots';
+import type { WordLookupResult } from '../../../lib/dicts/wordLookup';
 import { BookBadgeList } from '../../vocab/BookBadgeList';
 import {
   getAnalysisSourceLabel,

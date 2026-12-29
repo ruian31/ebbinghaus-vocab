@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { WordItem } from '../../types/vocab';
-import { DEFAULT_SETTINGS, HOUR_MS } from '../ebbinghaus';
+import { DEFAULT_SETTINGS, HOUR_MS } from '../learning/ebbinghaus';
 import {
   DAILY_REMINDER_IDS,
   parseTimeHHMM,
   planReviewReminders,
-} from '../reminders';
+} from '../platform/reminders';
 
 function makeWord(
   id: string,

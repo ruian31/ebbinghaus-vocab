@@ -1,5 +1,5 @@
-import type { SavedWordRootAnalysis, WordItem, WordRootCacheMap } from '../types/vocab';
-import { getMorphemeById, type MorphemeEntry } from '../data/morphemes';
+import type { SavedWordRootAnalysis, WordItem, WordRootCacheMap } from '../../types/vocab';
+import { getMorphemeById, type MorphemeEntry } from '../../data/morphemes';
 import {
   db,
   getCachedWordRootAnalyses,
@@ -8,14 +8,14 @@ import {
   saveWordRootAnalysis,
   subscribeWordsTableCleared,
   type CompactDictEntryRecord,
-} from './db';
+} from '../storage/db';
 import { getWordBookIds, parseActiveBookIds } from './dictLoader';
 import {
   lookupInGlobalSearchIndex,
   lookupInGlobalSearchIndexSync,
   type GlobalSearchIndexEntry,
 } from './globalSearch';
-import { appendMnemonicOnWord, getWordMnemonics } from './mnemonics';
+import { appendMnemonicOnWord, getWordMnemonics } from '../learning/mnemonics';
 import {
   buildWordRootAnalysis,
   getWordStemCandidates,

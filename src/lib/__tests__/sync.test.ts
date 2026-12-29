@@ -10,7 +10,7 @@ import {
   mergePlacementResult,
   mergeSyncData,
   MIN_SYNC_KEY_LENGTH,
-} from '../sync';
+} from '../storage/sync';
 
 function word(id: string, updatedAt: number, stage: number, deleted = false): WordItem {
   return {

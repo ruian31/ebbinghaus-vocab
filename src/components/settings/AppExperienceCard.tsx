@@ -12,23 +12,23 @@ import {
 } from '@/components/liquid-glass/glass-dialog';
 import { toast } from '@/components/ui/Toast';
 import type { UserSettings } from '../../types/vocab';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
-import { refreshNestedGlass } from '../../lib/motion';
-import { computeCenteredGlassDialogStyle, getRecentModalOrigin } from '../../lib/modalOrigin';
+import { refreshNestedGlass } from '../../lib/ui/motion';
+import { computeCenteredGlassDialogStyle, getRecentModalOrigin } from '../../lib/ui/modalOrigin';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 import {
   isNativeApp,
   triggerHapticImpact,
   triggerHapticNotification,
-} from '../../lib/native';
+} from '../../lib/platform/native';
 import {
   type ReminderPermissionState,
   getReminderPermissionStatus,
   requestReminderPermission,
   sendTestReminder,
-} from '../../lib/reminders';
+} from '../../lib/platform/reminders';
 import { CollapsibleSection, Switch } from '../ui/Controls';
 
 interface AppExperienceCardProps {

@@ -1,4 +1,4 @@
-import type { ShortcutMap } from '../types/vocab';
+import type { ShortcutMap } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from './shortcuts';
 
 export const SWIPE_HINT_STORAGE_KEY = 'ebbinghaus-swipe-hint-v1';

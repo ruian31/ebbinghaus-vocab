@@ -8,8 +8,8 @@ import type {
   PlacementResult,
   PlacementTrackId,
 } from '../../types/vocab';
-import { db } from '../../lib/db';
-import { getWordBookIds, parseActiveBookIds } from '../../lib/dictLoader';
+import { db } from '../../lib/storage/db';
+import { getWordBookIds, parseActiveBookIds } from '../../lib/dicts/dictLoader';
 import {
   PLACEMENT_AUTO_STOP_MIN_QUESTIONS,
   buildPlacementResult,
@@ -22,18 +22,18 @@ import {
   type PlacementAnswerRecord,
   type PlacementBankData,
   type PlacementQuestion,
-} from '../../lib/placement';
+} from '../../lib/placement/placement';
 import {
   loadPlacementBank,
   loadRecentPlacementWords,
   recordRecentPlacementWords,
-} from '../../lib/placementBank';
-import { refreshNestedGlass } from '../../lib/motion';
+} from '../../lib/placement/placementBank';
+import { refreshNestedGlass } from '../../lib/ui/motion';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 import { BookPreviewView } from '../vocab/BookPreviewView';
 import { PlacementQuizStep } from './PlacementQuizStep';

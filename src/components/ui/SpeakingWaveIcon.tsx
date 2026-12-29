@@ -3,7 +3,7 @@ import {
   getSpeechPlaybackState,
   subscribeSpeechPlaybackState,
   type SpeechPlaybackState,
-} from '../../lib/speech';
+} from '../../lib/platform/speech';
 
 /**
  * 订阅全局跨端语音播报状态（兼容在线音频 / Web Speech API / Capacitor 原生 TTS）

@@ -15,7 +15,7 @@ import {
   normalizeThetaTo16,
   type BookProgressHint,
   type BookRecommendation,
-} from '../../lib/placement';
+} from '../../lib/placement/placement';
 
 const RESULT_TRACK_FILTERS: Array<{ id: PlacementTrackId; label: string }> = [
   { id: 'any', label: '全部推荐' },

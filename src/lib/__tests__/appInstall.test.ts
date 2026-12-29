@@ -4,7 +4,7 @@ import {
   detectInstallEnvironment,
   getPwaInstallStrategy,
   resolveAndroidApkDownload,
-} from '../appInstall';
+} from '../platform/appInstall';
 
 describe('appInstall helpers', () => {
   describe('resolveAndroidApkDownload', () => {

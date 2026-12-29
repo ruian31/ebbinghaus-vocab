@@ -6,10 +6,10 @@ import type {
   UserSettings,
   WordItem,
   WordRootCacheMap,
-} from '../types/vocab';
-import { isValidEncryptedAiConfigBlob } from './ai';
-import { isValidPlacementResult } from './placement';
-import { mergeWordRootAnalyses } from './wordRoots';
+} from '../../types/vocab';
+import { isValidEncryptedAiConfigBlob } from '../ai';
+import { isValidPlacementResult } from '../placement/placement';
+import { mergeWordRootAnalyses } from '../dicts/wordRoots';
 
 export { mergeWordRootAnalyses };
 

@@ -26,10 +26,10 @@ import type { SyncStatus } from '../../hooks/useSync';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useMobileKeyboardOpen } from '../../hooks/useMobileKeyboardOpen';
-import { GITHUB_REPO_URL } from '../../lib/appInstall';
-import { SPRING_SNAPPY } from '../../lib/motion';
-import { recordThemeTransitionOriginFromEvent } from '../../lib/themeTransition';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { GITHUB_REPO_URL } from '../../lib/platform/appInstall';
+import { SPRING_SNAPPY } from '../../lib/ui/motion';
+import { recordThemeTransitionOriginFromEvent } from '../../lib/ui/themeTransition';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { NativeLiveReloadBadge } from '../ui/NativeLiveReloadBadge';
 import { InstallAppGuideModal } from '../settings/InstallAppGuideModal';
 

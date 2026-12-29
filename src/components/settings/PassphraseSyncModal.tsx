@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, Copy, KeyRound, Sparkles, X } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
-import { generateSyncPassphrase, MIN_SYNC_KEY_LENGTH } from '../../lib/sync';
-import { refreshNestedGlass } from '../../lib/motion';
+import { generateSyncPassphrase, MIN_SYNC_KEY_LENGTH } from '../../lib/storage/sync';
+import { refreshNestedGlass } from '../../lib/ui/motion';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { SecretInput } from '../ui/Controls';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 

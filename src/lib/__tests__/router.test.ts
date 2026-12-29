@@ -4,7 +4,7 @@ import {
   getCanonicalUrl,
   getRouteTitle,
   parseRoute,
-} from '../router';
+} from '../ui/router';
 
 describe('URL router utilities', () => {
   it('parses primary tabs and defaults unknown paths to study', () => {

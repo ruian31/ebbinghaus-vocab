@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import type { DictBookMeta } from '../../../types/vocab';
-import { parseActiveBookIds } from '../../../lib/dictLoader';
+import { parseActiveBookIds } from '../../../lib/dicts/dictLoader';
 import { useBackInterceptor } from '../../../hooks/useBackInterceptor';
 import type { BookCategorySection, BookSelectorController } from './types';
 

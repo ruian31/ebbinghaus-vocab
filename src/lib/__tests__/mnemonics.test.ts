@@ -8,7 +8,7 @@ import {
   getWordMnemonics,
   mergeMnemonicCandidates,
   selectMnemonicOnWord,
-} from '../mnemonics';
+} from '../learning/mnemonics';
 
 function makeWord(overrides: Partial<WordItem> = {}): WordItem {
   return {

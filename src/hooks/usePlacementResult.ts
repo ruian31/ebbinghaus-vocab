@@ -4,7 +4,7 @@ import {
   loadPlacementResult,
   savePlacementResult,
   subscribePlacementResultChanged,
-} from '../lib/db';
+} from '../lib/storage/db';
 
 export function usePlacementResult(enabled = true) {
   const [result, setResult] = useState<PlacementResult | null>(null);

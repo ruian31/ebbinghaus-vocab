@@ -5,14 +5,14 @@ import {
   getCanonicalUrl,
   getRouteTitle,
   parseRoute,
-} from '../lib/router';
+} from '../lib/ui/router';
 import {
   extractReturnSnapshotFromHistoryState,
   isSameRouteTarget,
   popReturnEntry,
   pushReturnEntry,
   type ReturnEntry,
-} from '../lib/navigationStack';
+} from '../lib/ui/navigationStack';
 
 export interface NavigateOptions {
   /** 是否记录本次来源位置，供返回键 / 浏览器后退回到原页面及滚动位置 */

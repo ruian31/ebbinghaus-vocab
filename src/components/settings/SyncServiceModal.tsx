@@ -12,23 +12,23 @@ import {
 } from 'lucide-react';
 import { GlassCard } from '@/components/liquid-glass';
 import type { SupabaseAuthMode, UserSettings } from '../../types/vocab';
-import { DEFAULT_SETTINGS, HAS_ENV_SUPABASE } from '../../lib/ebbinghaus';
+import { DEFAULT_SETTINGS, HAS_ENV_SUPABASE } from '../../lib/learning/ebbinghaus';
 import {
   getSupabaseDashboardLinks,
   GITHUB_GIST_TOKEN_URL,
   isCustomSupabaseConfig,
-} from '../../lib/supabaseClient';
+} from '../../lib/storage/supabaseClient';
 import {
   generateSyncPassphrase,
   MIN_SYNC_KEY_LENGTH,
   SUPABASE_SETUP_SQL,
-} from '../../lib/sync';
-import { refreshNestedGlass, SPRING_SNAPPY } from '../../lib/motion';
+} from '../../lib/storage/sync';
+import { refreshNestedGlass, SPRING_SNAPPY } from '../../lib/ui/motion';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 
 export type SyncServiceSource = 'official' | 'selfSupabase' | 'gist';

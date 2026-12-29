@@ -12,13 +12,13 @@ import { GlassButton } from '@/components/liquid-glass';
 import type { SupabaseAuthMode, UserSettings } from '../../types/vocab';
 import type { SyncStatus } from '../../hooks/useSync';
 import type { SupabaseAuthState } from '../../hooks/useSupabaseAuth';
-import { DEFAULT_SETTINGS, HAS_ENV_SUPABASE } from '../../lib/ebbinghaus';
+import { DEFAULT_SETTINGS, HAS_ENV_SUPABASE } from '../../lib/learning/ebbinghaus';
 import {
   getSupabaseHost,
   isCustomSupabaseConfig,
-} from '../../lib/supabaseClient';
-import { MIN_SYNC_KEY_LENGTH } from '../../lib/sync';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+} from '../../lib/storage/supabaseClient';
+import { MIN_SYNC_KEY_LENGTH } from '../../lib/storage/sync';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { CollapsibleSection, Switch } from '../ui/Controls';
 import { AccountAuthPanel } from './AccountAuthPanel';
 import { PassphraseSyncModal } from './PassphraseSyncModal';

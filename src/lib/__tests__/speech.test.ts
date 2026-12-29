@@ -11,7 +11,7 @@ import {
   normalizeOnlineAudioQuery,
   selectWebSpeechVoice,
   type SpeechAudioLike,
-} from '../speech';
+} from '../platform/speech';
 
 class MockAudio implements SpeechAudioLike {
   src: string;

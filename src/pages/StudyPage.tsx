@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, ChevronDown, ListChecks, Undo2 } from 'lucide-react';
 import { GlassButton, GlassCounter } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
-import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../lib/ui/liquidGlassMode';
 import type {
   AiMnemonicStyle,
   PlacementResult,
@@ -12,21 +12,21 @@ import type {
   UserSettings,
   WordItem,
 } from '../types/vocab';
-import { isNoBookSelected } from '../lib/dictLoader';
+import { isNoBookSelected } from '../lib/dicts/dictLoader';
 import { normalizeAiConfig } from '../lib/ai';
-import { previewNextInterval } from '../lib/ebbinghaus';
-import { DEFAULT_SHORTCUTS, formatKeyCode } from '../lib/shortcuts';
+import { previewNextInterval } from '../lib/learning/ebbinghaus';
+import { DEFAULT_SHORTCUTS, formatKeyCode } from '../lib/ui/shortcuts';
 import {
   extractEditableLetters,
   recommendSpellingRating,
   type SpellingResultSummary,
-} from '../lib/spelling';
-import { speakWord } from '../lib/speech';
+} from '../lib/learning/spelling';
+import { speakWord } from '../lib/platform/speech';
 import {
   SWIPE_HINT_MAX_PASSIVE_RATINGS,
   markSwipeHintDismissed,
   shouldShowSwipeHint,
-} from '../lib/swipeHint';
+} from '../lib/ui/swipeHint';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { useMobileKeyboardOpen } from '../hooks/useMobileKeyboardOpen';

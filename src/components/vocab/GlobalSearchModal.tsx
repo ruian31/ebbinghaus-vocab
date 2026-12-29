@@ -17,20 +17,20 @@ import {
 import { GlassCard } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
 import type { AccentType, DictBookMeta, WordItem } from '../../types/vocab';
-import { db } from '../../lib/db';
-import { isNoBookSelected, parseActiveBookIds } from '../../lib/dictLoader';
-import { estimateRetention } from '../../lib/ebbinghaus';
+import { db } from '../../lib/storage/db';
+import { isNoBookSelected, parseActiveBookIds } from '../../lib/dicts/dictLoader';
+import { estimateRetention } from '../../lib/learning/ebbinghaus';
 import {
   addGlobalHitToVocab,
   clearRecentGlobalSearches,
   loadRecentGlobalSearches,
   recordRecentGlobalSearch,
   type GlobalWordSearchHit,
-} from '../../lib/globalSearch';
-import { refreshNestedGlass } from '../../lib/motion';
-import { triggerHapticImpact, triggerHapticNotification } from '../../lib/native';
-import { speakWord } from '../../lib/speech';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+} from '../../lib/dicts/globalSearch';
+import { refreshNestedGlass } from '../../lib/ui/motion';
+import { triggerHapticImpact, triggerHapticNotification } from '../../lib/platform/native';
+import { speakWord } from '../../lib/platform/speech';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useGlassReady } from '../../hooks/useGlassReady';

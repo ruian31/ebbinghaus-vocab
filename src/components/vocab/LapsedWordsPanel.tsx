@@ -5,9 +5,9 @@ import type {
   LapsedTier,
   LapsedTimeRange,
   LapsedWordsSummary,
-} from '../../lib/lapsedWords';
-import { SPRING_SNAPPY } from '../../lib/motion';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+} from '../../lib/learning/lapsedWords';
+import { SPRING_SNAPPY } from '../../lib/ui/motion';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 
 interface LapsedWordsPanelProps {
   summary: LapsedWordsSummary;

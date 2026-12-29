@@ -1,6 +1,6 @@
 import { Check, ChevronRight, Download, Loader2, Trash2 } from 'lucide-react';
 import type { DictBookMeta } from '../../../types/vocab';
-import { STARTER_BOOK_ID } from '../../../lib/dictLoader';
+import { STARTER_BOOK_ID } from '../../../lib/dicts/dictLoader';
 
 interface DesktopBookCardProps {
   book: DictBookMeta;

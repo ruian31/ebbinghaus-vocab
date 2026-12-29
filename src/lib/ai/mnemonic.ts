@@ -1,5 +1,5 @@
 import type { AiMnemonicConfig, AiMnemonicStyle, WordItem } from '../../types/vocab';
-import { getWordMnemonics } from '../mnemonics';
+import { getWordMnemonics } from '../learning/mnemonics';
 import {
   getAiStyleMeta,
   isAiConfigReady,

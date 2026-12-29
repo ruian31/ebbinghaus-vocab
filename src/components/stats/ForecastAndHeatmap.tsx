@@ -2,15 +2,15 @@ import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ReviewLog } from '../../types/vocab';
-import type { DailyReviewFilter } from '../../lib/dailyReview';
-import { getStudyDayStart } from '../../lib/ebbinghaus';
+import type { DailyReviewFilter } from '../../lib/learning/dailyReview';
+import { getStudyDayStart } from '../../lib/learning/ebbinghaus';
 import {
   buildMonthCalendar,
   type DailyForecastPoint,
   type HeatmapCell,
-} from '../../lib/stats';
-import { SPRING_FLUID, SPRING_SNAPPY } from '../../lib/motion';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+} from '../../lib/learning/stats';
+import { SPRING_FLUID, SPRING_SNAPPY } from '../../lib/ui/motion';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 
 type CalendarMode = 'volume' | 'difficulty';
 

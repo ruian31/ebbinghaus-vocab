@@ -1,5 +1,5 @@
 import { QueueStrategy, TextToSpeech } from '@capacitor-community/text-to-speech';
-import type { AccentType, SpeakWordOptions, SpeechSource } from '../types/vocab';
+import type { AccentType, SpeakWordOptions, SpeechSource } from '../../types/vocab';
 import { getNativeLiveReloadInfo, isNativeApp } from './native';
 
 const YOUDAO_DICT_VOICE_ENDPOINT = 'https://dict.youdao.com/dictvoice';

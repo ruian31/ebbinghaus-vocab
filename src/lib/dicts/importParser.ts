@@ -1,4 +1,4 @@
-import type { WordItem } from '../types/vocab';
+import type { WordItem } from '../../types/vocab';
 
 /**
  * 解析批量导入的 CSV / TXT 文本

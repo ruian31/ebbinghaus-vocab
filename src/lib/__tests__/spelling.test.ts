@@ -7,7 +7,7 @@ import {
   matchNextSpellingChar,
   recommendSpellingRating,
   shouldAutoAdvanceSpelling,
-} from '../spelling';
+} from '../learning/spelling';
 
 describe('spelling engine', () => {
   it('identifies editable ASCII letters vs separators', () => {

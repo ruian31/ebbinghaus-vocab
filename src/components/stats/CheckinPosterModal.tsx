@@ -6,7 +6,7 @@ import { Check, Copy, Download, Share2, X } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
 import type { ReviewLog, WordItem } from '../../types/vocab';
-import { db } from '../../lib/db';
+import { db } from '../../lib/storage/db';
 import {
   POSTER_THEME_LIST,
   buildCheckinPosterData,
@@ -14,15 +14,15 @@ import {
   type CheckinPosterOptions,
   type PosterThemeId,
   type RenderedPosterResult,
-} from '../../lib/checkinPoster';
+} from '../../lib/poster/checkinPoster';
 import {
   copyPosterImage,
   detectPosterShareCapabilities,
   downloadPosterImage,
   sharePosterImage,
-} from '../../lib/posterShare';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
-import { triggerHapticImpact, triggerHapticNotification } from '../../lib/native';
+} from '../../lib/poster/posterShare';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
+import { triggerHapticImpact, triggerHapticNotification } from '../../lib/platform/native';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useIsMobile } from '../../hooks/useIsMobile';

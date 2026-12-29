@@ -20,7 +20,7 @@ import {
   formatAiStyleBadge,
   formatAiStyleSummary,
 } from '../../lib/ai';
-import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
+import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/learning/mnemonics';
 import { useAiMnemonicGenerator } from '../../hooks/useAiMnemonicGenerator';
 import {
   AdaptiveModalSheet,

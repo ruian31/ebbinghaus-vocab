@@ -5,9 +5,9 @@ import {
   buildLapsedWordsSummary,
   toggleLapsedTier,
   type LapsedTier,
-} from '../../lib/lapsedWords';
-import { speakWord } from '../../lib/speech';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+} from '../../lib/learning/lapsedWords';
+import { speakWord } from '../../lib/platform/speech';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 
 interface LapsedWordsOverviewCardProps {
   words: WordItem[];

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { ReviewRating, ShortcutMap } from '../types/vocab';
-import { DEFAULT_SHORTCUTS, matchesShortcut } from '../lib/shortcuts';
+import { DEFAULT_SHORTCUTS, matchesShortcut } from '../lib/ui/shortcuts';
 
 interface StudyShortcutHandlers {
   enabled: boolean;

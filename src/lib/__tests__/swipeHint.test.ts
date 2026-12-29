@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_SHORTCUTS } from '../shortcuts';
+import { DEFAULT_SHORTCUTS } from '../ui/shortcuts';
 import {
   SWIPE_HINT_STORAGE_KEY,
   formatRatingShortcutHint,
@@ -7,7 +7,7 @@ import {
   resetSwipeHintState,
   shouldShowSwipeHint,
   type SwipeHintStorage,
-} from '../swipeHint';
+} from '../ui/swipeHint';
 
 function createMemoryStorage(): SwipeHintStorage & { map: Map<string, string> } {
   const map = new Map<string, string>();

@@ -1,8 +1,8 @@
 import { motion } from 'motion/react';
 import { CheckCircle2, ListChecks, PlusCircle, RotateCw, Share2, Undo2 } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
-import { SPRING_FLUID } from '../../lib/motion';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { SPRING_FLUID } from '../../lib/ui/motion';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 
 interface SessionCompleteProps {
   completedCount: number;

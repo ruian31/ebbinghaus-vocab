@@ -8,7 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { animate, useMotionValue, useTransform } from 'motion/react';
-import { SHEET_BACKDROP_ENTER_TRANSITION, SHEET_ENTER_TRANSITION } from '../lib/motion';
+import { SHEET_BACKDROP_ENTER_TRANSITION, SHEET_ENTER_TRANSITION } from '../lib/ui/motion';
 
 /** 底部隐藏延展裙边，保证向上橡皮筋回弹拖拽时底部绝不露缝 */
 export const SHEET_BOTTOM_SKIRT = 48;

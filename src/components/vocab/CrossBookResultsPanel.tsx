@@ -11,14 +11,14 @@ import {
 } from 'lucide-react';
 import { toast } from '@/components/ui/Toast';
 import type { AccentType, DictBookMeta, WordItem } from '../../types/vocab';
-import { isNoBookSelected } from '../../lib/dictLoader';
-import { estimateRetention } from '../../lib/ebbinghaus';
+import { isNoBookSelected } from '../../lib/dicts/dictLoader';
+import { estimateRetention } from '../../lib/learning/ebbinghaus';
 import {
   addGlobalHitToVocab,
   type GlobalWordSearchHit,
-} from '../../lib/globalSearch';
-import { triggerHapticNotification } from '../../lib/native';
-import { speakWord } from '../../lib/speech';
+} from '../../lib/dicts/globalSearch';
+import { triggerHapticNotification } from '../../lib/platform/native';
+import { speakWord } from '../../lib/platform/speech';
 import { BookBadgeList } from './BookBadgeList';
 
 interface CrossBookResultsPanelProps {

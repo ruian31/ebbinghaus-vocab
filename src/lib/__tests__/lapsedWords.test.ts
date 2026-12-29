@@ -5,7 +5,7 @@ import {
   classifySeverityTier,
   formatLastLapsedLabel,
   toggleLapsedTier,
-} from '../lapsedWords';
+} from '../learning/lapsedWords';
 
 function makeWord(overrides: Partial<WordItem> = {}): WordItem {
   const now = new Date(2026, 11, 21, 10, 0, 0).getTime();

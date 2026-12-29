@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { SPRING_SNAPPY } from '../../lib/motion';
+import { SPRING_SNAPPY } from '../../lib/ui/motion';
 
 interface BookSwitchTooltipProps {
   bookCount: number;

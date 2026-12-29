@@ -3,8 +3,8 @@ import { motion } from 'motion/react';
 import { Eye, EyeOff, Minus, Plus } from 'lucide-react';
 import { Switch as LiquidSwitch } from '@/components/liquid-glass/controls/Switch';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
-import { SPRING_SNAPPY } from '../../lib/motion';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { SPRING_SNAPPY } from '../../lib/ui/motion';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 
 interface SwitchProps {
   checked: boolean;

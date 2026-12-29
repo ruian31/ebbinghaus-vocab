@@ -27,7 +27,7 @@ import {
   scheduleNextReview,
   unmarkWordMastered,
   willRatingRequeue,
-} from '../ebbinghaus';
+} from '../learning/ebbinghaus';
 
 function makeWord(overrides: Partial<WordItem> = {}): WordItem {
   const now = 1_700_000_000_000;

@@ -12,12 +12,12 @@ import {
   generateAiWordRootAnalysis,
   isAiConfigReady,
 } from '../../../lib/ai';
-import { parseActiveBookIds } from '../../../lib/dictLoader';
-import { sortBookIdsForDisplay } from '../../../lib/globalSearch';
-import { triggerHapticImpact, triggerHapticNotification } from '../../../lib/native';
-import { DEFAULT_SHORTCUTS, formatKeyCode, matchesShortcut } from '../../../lib/shortcuts';
-import { speakWord } from '../../../lib/speech';
-import { buildWordRootAnalysis, formatRootAnalysisAsMnemonic } from '../../../lib/wordRoots';
+import { parseActiveBookIds } from '../../../lib/dicts/dictLoader';
+import { sortBookIdsForDisplay } from '../../../lib/dicts/globalSearch';
+import { triggerHapticImpact, triggerHapticNotification } from '../../../lib/platform/native';
+import { DEFAULT_SHORTCUTS, formatKeyCode, matchesShortcut } from '../../../lib/ui/shortcuts';
+import { speakWord } from '../../../lib/platform/speech';
+import { buildWordRootAnalysis, formatRootAnalysisAsMnemonic } from '../../../lib/dicts/wordRoots';
 import {
   addLookupResultToVocab,
   findMorphemeFamilyWords,
@@ -28,7 +28,7 @@ import {
   persistAiWordRootAnalysis,
   type MorphemeFamilyResult,
   type WordLookupResult,
-} from '../../../lib/wordLookup';
+} from '../../../lib/dicts/wordLookup';
 import { useBackInterceptor } from '../../../hooks/useBackInterceptor';
 import type { WordLookupTarget, WordRootController } from './types';
 

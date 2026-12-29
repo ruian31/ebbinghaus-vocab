@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAiWordRootResponse } from '../ai';
-import { decodeBankRootEntry } from '../wordRootsBank';
+import { decodeBankRootEntry } from '../dicts/wordRootsBank';
 import {
   analyzeWordMorphemes,
   buildWordRootAnalysis,
@@ -12,7 +12,7 @@ import {
   parseCognatesFromMnemonics,
   parseMnemonicFormula,
   tokenizeSentenceForLookup,
-} from '../wordRoots';
+} from '../dicts/wordRoots';
 
 describe('wordRoots pure helpers', () => {
   it('normalizes punctuated and possessive English tokens cleanly', () => {

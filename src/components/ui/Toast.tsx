@@ -16,7 +16,7 @@ import {
   toast,
   type ToastData,
 } from '@ui-sdk/react/toast';
-import { triggerHapticImpact } from '@/lib/native';
+import { triggerHapticImpact } from '@/lib/platform/native';
 
 export { createToaster, toast } from '@ui-sdk/react/toast';
 export type { ToastData as AppToastData } from '@ui-sdk/react/toast';

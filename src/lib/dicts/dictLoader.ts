@@ -1,8 +1,8 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
-import type { DictBookMeta, WordItem } from '../types/vocab';
-import { type CompactDictEntryRecord, db } from './db';
-import { createSeedData } from '../data/seedWords';
-import { getWordMnemonics, mergeMnemonicCandidates } from './mnemonics';
+import type { DictBookMeta, WordItem } from '../../types/vocab';
+import { type CompactDictEntryRecord, db } from '../storage/db';
+import { createSeedData } from '../../data/seedWords';
+import { getWordMnemonics, mergeMnemonicCandidates } from '../learning/mnemonics';
 
 export const STARTER_BOOK_ID = 'starter-core';
 export const NO_BOOK_ID = 'none';

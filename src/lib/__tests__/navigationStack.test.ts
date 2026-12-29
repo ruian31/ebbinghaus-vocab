@@ -6,13 +6,13 @@ import {
   popReturnEntry,
   pushReturnEntry,
   type ReturnEntry,
-} from '../navigationStack';
+} from '../ui/navigationStack';
 import {
   clearBackInterceptorsForTest,
   dispatchBackIntercept,
   getBackInterceptorCount,
   registerBackInterceptor,
-} from '../backInterceptor';
+} from '../ui/backInterceptor';
 
 describe('navigationStack contextual return stack', () => {
   it('pushes and pops contextual return entries in LIFO order with snapshots preserved', () => {

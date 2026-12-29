@@ -3,8 +3,8 @@ import type {
   PlacementBandStat,
   PlacementResult,
   PlacementTrackId,
-} from '../types/vocab';
-import { STARTER_BOOK_ID } from './dictLoader';
+} from '../../types/vocab';
+import { STARTER_BOOK_ID } from '../dicts/dictLoader';
 
 export interface PlacementBankWord {
   w: string;

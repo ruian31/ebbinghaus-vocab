@@ -9,9 +9,9 @@ import {
   type MemoryCurveCluster,
   type MemoryCurveWordEntry,
   type MemoryCurveZone,
-} from '../../lib/memoryCurve';
-import { clamp } from '../../lib/ebbinghaus';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+} from '../../lib/learning/memoryCurve';
+import { clamp } from '../../lib/learning/ebbinghaus';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import {
   MemoryCurveSheet,
   type MemoryCurveSheetRequest,

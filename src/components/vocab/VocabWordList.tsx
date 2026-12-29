@@ -2,9 +2,9 @@ import { memo } from 'react';
 import { motion } from 'motion/react';
 import { CheckCheck, Edit2, Loader2, RotateCcw, Volume2 } from 'lucide-react';
 import type { AccentType, WordItem, WordStatus } from '../../types/vocab';
-import { formatLastLapsedLabel, type LapsedWordEntry } from '../../lib/lapsedWords';
-import { estimateRetention } from '../../lib/ebbinghaus';
-import { speakWord } from '../../lib/speech';
+import { formatLastLapsedLabel, type LapsedWordEntry } from '../../lib/learning/lapsedWords';
+import { estimateRetention } from '../../lib/learning/ebbinghaus';
+import { speakWord } from '../../lib/platform/speech';
 import { useAutoLoadMore } from '../../hooks/useAutoLoadMore';
 
 export type VocabFilter = 'all' | 'lapsed' | WordStatus;

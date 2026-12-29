@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DictBookMeta, UserSettings } from '../types/vocab';
-import { notifyLocalDataChanged } from '../lib/db';
+import { notifyLocalDataChanged } from '../lib/storage/db';
 import {
   NO_BOOK_ID,
   STARTER_BOOK,
@@ -13,7 +13,7 @@ import {
   refreshRemoteDictCatalog,
   serializeActiveBookIds,
   uninstallBookFromDB,
-} from '../lib/dictLoader';
+} from '../lib/dicts/dictLoader';
 
 export function useDictCatalog(
   settings: UserSettings,

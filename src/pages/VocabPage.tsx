@@ -15,14 +15,14 @@ import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import { toast } from '@/components/ui/Toast';
 import type { AccentType, DictBookMeta, WordItem } from '../types/vocab';
-import { db, notifyLocalDataChanged } from '../lib/db';
-import { isNoBookSelected, isWordInBook, parseActiveBookIds } from '../lib/dictLoader';
+import { db, notifyLocalDataChanged } from '../lib/storage/db';
+import { isNoBookSelected, isWordInBook, parseActiveBookIds } from '../lib/dicts/dictLoader';
 import {
   markWordAsMastered,
   restoreWordProgressFromSnapshot,
   unmarkWordMastered,
-} from '../lib/ebbinghaus';
-import { triggerHapticImpact, triggerHapticNotification } from '../lib/native';
+} from '../lib/learning/ebbinghaus';
+import { triggerHapticImpact, triggerHapticNotification } from '../lib/platform/native';
 import {
   buildLapsedWordsSummary,
   toggleLapsedTier,
@@ -30,11 +30,11 @@ import {
   type LapsedTier,
   type LapsedTimeRange,
   type LapsedWordEntry,
-} from '../lib/lapsedWords';
-import { editActiveMnemonicOnWord } from '../lib/mnemonics';
-import type { VocabViewSnapshot } from '../lib/navigationStack';
-import { SPRING_SNAPPY } from '../lib/motion';
-import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
+} from '../lib/learning/lapsedWords';
+import { editActiveMnemonicOnWord } from '../lib/learning/mnemonics';
+import type { VocabViewSnapshot } from '../lib/ui/navigationStack';
+import { SPRING_SNAPPY } from '../lib/ui/motion';
+import { useLiquidGlassEnabled } from '../lib/ui/liquidGlassMode';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { useGlobalWordSearch } from '../hooks/useGlobalWordSearch';
 import { WordFormModal } from '../components/vocab/WordFormModal';

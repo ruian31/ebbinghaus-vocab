@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { getGlassEngine } from '@/components/liquid-glass/engine';
-import { isLiquidGlassEnabled } from '../lib/liquidGlassMode';
+import { isLiquidGlassEnabled } from '../lib/ui/liquidGlassMode';
 
 const GLASS_ELEMENT_SELECTOR = '[data-glass-host]:not([role="radiogroup"]), [data-glass-canvas]';
 

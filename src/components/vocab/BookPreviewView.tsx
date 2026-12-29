@@ -4,12 +4,12 @@ import { ArrowLeft, Check, Download, Lightbulb, Loader2, Search, Trash2, Volume2
 import { GlassButton } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { AccentType, DictBookMeta } from '../../types/vocab';
-import { STARTER_BOOK_ID, fetchBookPreviewWords, type PreviewWordEntry } from '../../lib/dictLoader';
-import { speakWord } from '../../lib/speech';
+import { STARTER_BOOK_ID, fetchBookPreviewWords, type PreviewWordEntry } from '../../lib/dicts/dictLoader';
+import { speakWord } from '../../lib/platform/speech';
 import { useAutoLoadMore } from '../../hooks/useAutoLoadMore';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 
 interface BookPreviewViewProps {
   book: DictBookMeta;

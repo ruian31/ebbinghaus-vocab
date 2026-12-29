@@ -10,7 +10,7 @@ import {
   recordThemeTransitionOriginFromEvent,
   registerThemeSyncFlusher,
   waitForThemeTransitionIdle,
-} from '../themeTransition';
+} from '../ui/themeTransition';
 
 describe('themeTransition', () => {
   beforeEach(() => {
@@ -61,7 +61,7 @@ describe('themeTransition', () => {
   });
 
   it('commits DOM update synchronously inside startViewTransition callback without awaiting rAF', async () => {
-    const { runThemeTransition } = await import('../themeTransition');
+    const { runThemeTransition } = await import('../ui/themeTransition');
     const dataset: Record<string, string> = {};
     const applyDom = vi.fn();
     let callbackReturn: unknown = 'unset';
@@ -122,7 +122,7 @@ describe('themeTransition', () => {
   });
 
   it('uses radial reveal with origin and old-root opacity fade when system theme changes without origin', async () => {
-    const { runThemeTransition } = await import('../themeTransition');
+    const { runThemeTransition } = await import('../ui/themeTransition');
     const dataset: Record<string, string> = {};
     const applyDom = vi.fn();
     const onFinished = vi.fn();
@@ -191,7 +191,7 @@ describe('themeTransition', () => {
   });
 
   it('sets data-theme-transition inside callback and resolves waitForThemeTransitionIdle on finish', async () => {
-    const { runThemeTransition } = await import('../themeTransition');
+    const { runThemeTransition } = await import('../ui/themeTransition');
     const dataset: Record<string, string> = {};
     let resolveFinished!: () => void;
     let capturedCallback: (() => void) | null = null;
@@ -265,7 +265,7 @@ describe('themeTransition', () => {
   });
 
   it('invokes registered theme sync flushers right after applyDom inside startViewTransition callback', async () => {
-    const { runThemeTransition } = await import('../themeTransition');
+    const { runThemeTransition } = await import('../ui/themeTransition');
     const order: string[] = [];
     const dataset: Record<string, string> = {};
     const unregister = registerThemeSyncFlusher(() => {

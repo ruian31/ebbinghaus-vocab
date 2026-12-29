@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoData, createSeedData } from '../../data/seedWords';
-import { hasDemoQueryParam, stripDemoQueryParam } from '../demoMode';
-import { buildLapsedWordsSummary } from '../lapsedWords';
-import { computeStats } from '../stats';
-import { DEFAULT_SETTINGS, buildTodayQueue } from '../ebbinghaus';
+import { hasDemoQueryParam, stripDemoQueryParam } from '../storage/demoMode';
+import { buildLapsedWordsSummary } from '../learning/lapsedWords';
+import { computeStats } from '../learning/stats';
+import { DEFAULT_SETTINGS, buildTodayQueue } from '../learning/ebbinghaus';
 
 describe('seedWords: clean seed vs rich demo data', () => {
   const fixedNow = new Date('2026-12-23T15:00:00+08:00').getTime();

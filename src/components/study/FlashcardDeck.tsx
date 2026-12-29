@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import type {
   AccentType,
   AiMnemonicConfig,
@@ -10,8 +10,8 @@ import type {
   StudyMode,
   WordItem,
 } from '../../types/vocab';
-import { triggerHapticSelection } from '../../lib/native';
-import type { SpellingResultSummary } from '../../lib/spelling';
+import { triggerHapticSelection } from '../../lib/platform/native';
+import type { SpellingResultSummary } from '../../lib/learning/spelling';
 import type { CardDragContext, CardExitTransition } from '../../hooks/useStudySession';
 import {
   FLASHCARD_HEIGHT_CLASS,

@@ -2,12 +2,12 @@ import { useRef, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import type { WordItem } from '../../types/vocab';
-import { refreshNestedGlass } from '../../lib/motion';
+import { refreshNestedGlass } from '../../lib/ui/motion';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 
 interface WordFormModalProps {

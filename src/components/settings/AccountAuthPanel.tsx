@@ -5,7 +5,7 @@ import { GlassButton } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { SupabaseAuthState } from '../../hooks/useSupabaseAuth';
 import type { SyncStatus } from '../../hooks/useSync';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { SecretInput } from '../ui/Controls';
 
 interface AccountAuthPanelProps {

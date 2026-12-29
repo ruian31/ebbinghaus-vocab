@@ -9,9 +9,9 @@ import {
   type PlacementOptionItem,
   type PlacementQuestion,
   type PlacementReadiness,
-} from '../../lib/placement';
-import { speakWord } from '../../lib/speech';
-import { triggerHapticSelection } from '../../lib/native';
+} from '../../lib/placement/placement';
+import { speakWord } from '../../lib/platform/speech';
+import { triggerHapticSelection } from '../../lib/platform/native';
 
 interface PlacementQuizStepProps {
   glass: boolean;

@@ -1,8 +1,8 @@
 import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import type { UserSettings, WordItem } from '../types/vocab';
-import { isWordDueForStudy } from './ebbinghaus';
-import { isWordInBook } from './dictLoader';
+import type { UserSettings, WordItem } from '../../types/vocab';
+import { isWordDueForStudy } from '../learning/ebbinghaus';
+import { isWordInBook } from '../dicts/dictLoader';
 import { getNativePlatform, isNativeApp } from './native';
 
 export const REMINDER_CHANNEL_ID = 'ebbinghaus-review';

@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WordItem } from '../../types/vocab';
-import { db, resetWordRootAnalysesCache } from '../db';
+import { db, resetWordRootAnalysesCache } from '../storage/db';
 import {
   findMorphemeFamilyWords,
   findMorphemeFamilyWordsSync,
   invalidateLocalVocabMapCache,
   lookupWordWithRoots,
   lookupWordWithRootsSync,
-} from '../wordLookup';
+} from '../dicts/wordLookup';
 
 function makeWord(word: string, meaning: string): WordItem {
   return {

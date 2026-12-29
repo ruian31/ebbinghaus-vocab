@@ -6,8 +6,8 @@
 
 ## 关键文件
 
-- `src/lib/sync.ts`：瘦身过滤、LWW 合并、Supabase（账号 / 防枚举 RPC）与 Gist 双向同步、`SUPABASE_SETUP_SQL`
-- `src/lib/supabaseClient.ts`：SupabaseClient 单例缓存、纯用户名与内部邮箱互转
+- `src/lib/storage/sync.ts`：瘦身过滤、LWW 合并、Supabase（账号 / 防枚举 RPC）与 Gist 双向同步、`SUPABASE_SETUP_SQL`
+- `src/lib/storage/supabaseClient.ts`：SupabaseClient 单例缓存、纯用户名与内部邮箱互转
 - `src/hooks/useSync.ts`：自动防抖同步、切后台/完成会话同步、词书状态对齐
 - `src/hooks/useSupabaseAuth.ts`：用户名+密码登录/注册/退出状态管理
 - `src/components/settings/`：`AccountAuthPanel.tsx`、`SyncSettingsCard.tsx`、`SyncServiceModal.tsx`、`PassphraseSyncModal.tsx`
@@ -46,7 +46,7 @@
 4. **词书状态 LWW（`mergeBookState`）**：
    - 基于 `bookStateUpdatedAt` 决定哪一端的 `installedBookIds` 与 `activeBookId` 胜出，从而支持跨端同步“卸载词书”。
    - 合并后若发现远端启用了本机尚未安装的词书，由 `dictLoader.ts` 的 `reconcileRemovedBooksAndFindMissing` / `downloadMissingSyncedBooks` 补齐。
-5. **事务级写回（`mergeAndCommitSyncedData` in `src/lib/db.ts`）**：
+5. **事务级写回（`mergeAndCommitSyncedData` in `src/lib/storage/db.ts`）**：
    - 网络请求返回时**不能直接覆写 IndexedDB**，必须在 Dexie 事务内重新读取当前最新本地数据再做一次 `mergeSyncData`，防止请求飞行期间用户刚点的评分丢失。
 
 ---
@@ -58,7 +58,7 @@
   - `VITE_SUPABASE_PUBLISHABLE_KEY`（兼容回退 `VITE_SUPABASE_ANON_KEY`）
   - 可选 `VITE_SUPABASE_TABLE`（默认 `ebbinghaus_sync`）
 - **严禁**把个人口令 `VITE_SUPABASE_PROFILE_ID`、GitHub Token 或 Service Role Key 写入仓库或线上构建环境变量。
-- 修改同步表结构或 RPC 逻辑时，需同步更新 `src/lib/sync.ts` 中的 `SUPABASE_SETUP_SQL`。
+- 修改同步表结构或 RPC 逻辑时，需同步更新 `src/lib/storage/sync.ts` 中的 `SUPABASE_SETUP_SQL`。
 
 ---
 

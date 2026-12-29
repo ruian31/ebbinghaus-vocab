@@ -1,4 +1,4 @@
-import type { ReviewLog, WordItem } from '../types/vocab';
+import type { ReviewLog, WordItem } from '../../types/vocab';
 import {
   addStudyDays,
   estimateRetention,

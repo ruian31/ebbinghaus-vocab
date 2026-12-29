@@ -3,7 +3,7 @@ import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import type { ReviewRating } from '../types/vocab';
+import type { ReviewRating } from '../../types/vocab';
 
 export type NativePlatform = 'android' | 'ios' | 'web';
 

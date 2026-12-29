@@ -2,14 +2,14 @@ import { motion } from 'motion/react';
 import { Palette, Smartphone, Sparkles, Vibrate } from 'lucide-react';
 import { GlassTabs } from '@/components/liquid-glass';
 import type { MobileRatingLayout, ThemeMode, UserSettings } from '../../types/vocab';
-import { SPRING_SNAPPY } from '../../lib/motion';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { SPRING_SNAPPY } from '../../lib/ui/motion';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { triggerHapticImpact } from '../../lib/native';
+import { triggerHapticImpact } from '../../lib/platform/native';
 import {
   isThemeTransitionActive,
   recordThemeTransitionOriginFromEvent,
-} from '../../lib/themeTransition';
+} from '../../lib/ui/themeTransition';
 import { Switch } from '../ui/Controls';
 
 interface AppearanceSettingsCardProps {

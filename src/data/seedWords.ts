@@ -1,5 +1,5 @@
 import type { ReviewLog, WordItem } from '../types/vocab';
-import { DAY_MS, HOUR_MS, getDateKey } from '../lib/ebbinghaus';
+import { DAY_MS, HOUR_MS, getDateKey } from '../lib/learning/ebbinghaus';
 
 interface RawSeedWord {
   word: string;

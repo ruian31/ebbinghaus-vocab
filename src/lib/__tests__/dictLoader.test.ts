@@ -9,7 +9,7 @@ import {
   parseActiveBookIds,
   resolveRemoteDictBaseUrl,
   serializeActiveBookIds,
-} from '../dictLoader';
+} from '../dicts/dictLoader';
 
 const BUNDLED_BOOKS: DictBookMeta[] = [
   {

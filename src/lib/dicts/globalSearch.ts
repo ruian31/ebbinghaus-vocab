@@ -1,6 +1,6 @@
-import type { DictBookMeta, WordItem } from '../types/vocab';
-import { createSeedData } from '../data/seedWords';
-import { db, notifyLocalDataChanged } from './db';
+import type { DictBookMeta, WordItem } from '../../types/vocab';
+import { createSeedData } from '../../data/seedWords';
+import { db, notifyLocalDataChanged } from '../storage/db';
 import {
   STARTER_BOOK_ID,
   getWordBookIds,

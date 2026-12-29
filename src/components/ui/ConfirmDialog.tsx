@@ -11,11 +11,11 @@ import {
   GlassDialogIcon,
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
-import { refreshNestedGlass } from '../../lib/motion';
-import { computeCenteredGlassDialogStyle, getRecentModalOrigin } from '../../lib/modalOrigin';
+import { refreshNestedGlass } from '../../lib/ui/motion';
+import { computeCenteredGlassDialogStyle, getRecentModalOrigin } from '../../lib/ui/modalOrigin';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { ModalBackdrop } from './ModalBackdrop';
 
 interface ConfirmDialogProps {

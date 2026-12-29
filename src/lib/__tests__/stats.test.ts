@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReviewLog, WordItem } from '../../types/vocab';
-import { buildMonthCalendar, computeStats } from '../stats';
+import { buildMonthCalendar, computeStats } from '../learning/stats';
 
 function makeWord(overrides: Partial<WordItem> = {}): WordItem {
   const now = new Date(2026, 11, 15, 10, 0, 0).getTime();

@@ -9,8 +9,8 @@ import type {
   AnalyzedMorphemePart,
   CognateEntry,
   WordRootAnalysis,
-} from '../../../lib/wordRoots';
-import type { MorphemeFamilyResult, WordLookupResult } from '../../../lib/wordLookup';
+} from '../../../lib/dicts/wordRoots';
+import type { MorphemeFamilyResult, WordLookupResult } from '../../../lib/dicts/wordLookup';
 
 export interface WordLookupTarget {
   word: string;

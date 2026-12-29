@@ -1,4 +1,4 @@
-import { useLiquidGlassEnabled } from '../../../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../../lib/ui/liquidGlassMode';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { DesktopBookSelectorModal } from './DesktopBookSelectorModal';
 import { MobileBookSelectorSheet } from './MobileBookSelectorSheet';

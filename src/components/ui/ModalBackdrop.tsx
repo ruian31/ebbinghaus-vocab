@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react';
 import { motion, type MotionValue } from 'motion/react';
-import { acquireModalBackgroundFreeze } from '../../lib/modalBackgroundFreeze';
-import { BACKDROP_ENTER_TRANSITION, BACKDROP_EXIT_TRANSITION } from '../../lib/motion';
+import { acquireModalBackgroundFreeze } from '../../lib/ui/modalBackgroundFreeze';
+import { BACKDROP_ENTER_TRANSITION, BACKDROP_EXIT_TRANSITION } from '../../lib/ui/motion';
 
 interface ModalBackdropProps {
   onClick?: () => void;

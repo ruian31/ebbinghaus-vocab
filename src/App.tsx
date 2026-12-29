@@ -5,27 +5,27 @@ import {
   enableDemoModeData,
   ensureInitialized,
   markOnboardingCompleted,
-} from './lib/db';
-import { STARTER_BOOK, isNoBookSelected } from './lib/dictLoader';
+} from './lib/storage/db';
+import { STARTER_BOOK, isNoBookSelected } from './lib/dicts/dictLoader';
 import { isAiConfigReady } from './lib/ai';
-import { hasDemoQueryParam, stripDemoQueryParam } from './lib/demoMode';
-import { dispatchBackIntercept } from './lib/backInterceptor';
-import { isLiquidGlassEnabled } from './lib/liquidGlassMode';
-import { useModalBackgroundFreeze } from './lib/modalBackgroundFreeze';
+import { hasDemoQueryParam, stripDemoQueryParam } from './lib/storage/demoMode';
+import { dispatchBackIntercept } from './lib/ui/backInterceptor';
+import { isLiquidGlassEnabled } from './lib/ui/liquidGlassMode';
+import { useModalBackgroundFreeze } from './lib/ui/modalBackgroundFreeze';
 import type {
   ReturnEntry,
   StatsViewSnapshot,
   VocabViewSnapshot,
-} from './lib/navigationStack';
+} from './lib/ui/navigationStack';
 import {
   exitNativeApp,
   hideNativeSplash,
   setNativeHapticsEnabled,
   subscribeNativeBackButton,
-} from './lib/native';
+} from './lib/platform/native';
 import type { TabKey, UserSettings, WordItem } from './types/vocab';
-import type { DailyReviewFilter } from './lib/dailyReview';
-import type { LapsedTier } from './lib/lapsedWords';
+import type { DailyReviewFilter } from './lib/learning/dailyReview';
+import type { LapsedTier } from './lib/learning/lapsedWords';
 import { useGlassReady, waitForGlassReady } from './hooks/useGlassReady';
 import { useSettings } from './hooks/useSettings';
 import { useIsMobile } from './hooks/useIsMobile';

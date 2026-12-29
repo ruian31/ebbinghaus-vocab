@@ -14,8 +14,8 @@ import {
   APP_VERSION,
   GITHUB_ISSUES_URL,
   GITHUB_REPO_URL,
-} from '../../lib/appInstall';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+} from '../../lib/platform/appInstall';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { InstallAppGuideModal } from './InstallAppGuideModal';
 

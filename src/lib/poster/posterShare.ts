@@ -1,4 +1,4 @@
-import { getRuntimeInstallEnvironment } from './appInstall';
+import { getRuntimeInstallEnvironment } from '../platform/appInstall';
 
 export interface PosterShareCapabilities {
   canShareFile: boolean;

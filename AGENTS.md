@@ -44,7 +44,15 @@ src/
 ├── types/vocab.ts           # 全局核心类型定义（WordItem / ReviewLog / UserSettings / SyncPayload）
 ├── pages/                   # 4 个主页面：StudyPage / VocabPage / StatsPage / SettingsPage
 ├── hooks/                   # 页面与领域状态 hooks（useStudySession / useSync / useDictCatalog 等）
-├── lib/                     # 核心算法、IndexedDB、云同步、词库加载、原生桥接与测试 (__tests__/)
+├── lib/                     # 按领域子目录组织的纯逻辑与桥接层 + 测试 (__tests__/)
+│   ├── ai/                  # 多平台 AI 网关、模型列表、助记/词根生成与加密配置
+│   ├── learning/            # 艾宾浩斯算法、助记、拼写、复盘、易忘词、统计与记忆曲线
+│   ├── dicts/               # 词书加载/热更、跨书查词、批量导入与词根解析
+│   ├── placement/           # 词汇量分级测验算法与题库加载
+│   ├── storage/             # Dexie IndexedDB、云同步、Supabase 客户端、演示与重置守卫
+│   ├── platform/            # 原生桥接、跨端发音/音效、本地提醒与安装引导
+│   ├── poster/              # 打卡海报 Canvas 绘制、分享与二维码矩阵
+│   └── ui/                  # 路由、返回栈、快捷键、动效、弹窗原点、液态玻璃与主题过渡
 ├── data/seedWords.ts        # 内置入门词书 starter-core（36 词）
 └── components/
     ├── study/ vocab/ stats/ settings/ layout/ ui/   # 按业务域分组的组件
@@ -63,11 +71,11 @@ android/                     # Capacitor Android 工程
 
 | 任务领域 | 必读文档 | 覆盖范围 |
 |---|---|---|
-| 学习算法、会话队列、本地数据库、助记与统计 | [`docs/agent/core-learning.md`](docs/agent/core-learning.md) | `ebbinghaus.ts`、`db.ts`、`useStudySession.ts`、`mnemonics.ts`、`stats.ts` |
-| 云同步、账号认证、Supabase / Gist、环境变量 | [`docs/agent/sync-auth.md`](docs/agent/sync-auth.md) | `sync.ts`、`supabaseClient.ts`、`useSync.ts`、`useSupabaseAuth.ts` |
-| UI 组件、液态玻璃引擎、路由、主题与快捷键 | [`docs/agent/ui-liquid-glass.md`](docs/agent/ui-liquid-glass.md) | `liquid-glass/`、`liquidGlassMode.ts`、`router.ts`、`shortcuts.ts`、`App.tsx` |
-| 静态词库、词书热更、离线缓存与 `scripts/dicts:*` | [`docs/agent/dicts-pipeline.md`](docs/agent/dicts-pipeline.md) | `dictLoader.ts`、`public/dicts/`、`scripts/*dict*`、`public/_headers` |
-| Capacitor 原生能力、提醒/发音、Android 与 CF 部署 | [`docs/agent/native-deploy.md`](docs/agent/native-deploy.md) | `native.ts`、`speech.ts`、`reminders.ts`、`android-dev.mjs`、`android-build.mjs`、`cloudflare.config.ts` |
+| 学习算法、会话队列、本地数据库、助记与统计 | [`docs/agent/core-learning.md`](docs/agent/core-learning.md) | `lib/learning/`、`lib/storage/db.ts`、`lib/ai/`、`useStudySession.ts` |
+| 云同步、账号认证、Supabase / Gist、环境变量 | [`docs/agent/sync-auth.md`](docs/agent/sync-auth.md) | `lib/storage/sync.ts`、`lib/storage/supabaseClient.ts`、`useSync.ts`、`useSupabaseAuth.ts` |
+| UI 组件、液态玻璃引擎、路由、主题与快捷键 | [`docs/agent/ui-liquid-glass.md`](docs/agent/ui-liquid-glass.md) | `liquid-glass/`、`lib/ui/`、`AdaptiveModalSheet.tsx`、`App.tsx` |
+| 静态词库、词书热更、离线缓存与 `scripts/dicts:*` | [`docs/agent/dicts-pipeline.md`](docs/agent/dicts-pipeline.md) | `lib/dicts/`、`public/dicts/`、`scripts/*dict*`、`public/_headers` |
+| Capacitor 原生能力、提醒/发音、Android 与 CF 部署 | [`docs/agent/native-deploy.md`](docs/agent/native-deploy.md) | `lib/platform/`、`android-dev.mjs`、`android-build.mjs`、`cloudflare.config.ts` |
 
 ---
 
@@ -77,7 +85,7 @@ android/                     # Capacitor Android 工程
 2. **TypeScript 严格模式**：`tsconfig.json` 开启 `strict`、`noUnusedLocals`、`noUnusedParameters`，路径别名 `@/*` 指向 `src/*`。
 3. **跨端兼容底线**：
    - Web 端保留 PWA Service Worker，Capacitor 原生端**严禁**注册 SW（见 `src/main.tsx` 与 `vite.config.ts` 的 `injectRegister: false`）。
-   - 调用原生插件（StatusBar / Haptics / TTS / LocalNotifications）必须经由 `src/lib/native.ts`、`speech.ts`、`reminders.ts` 提供 Web 降级。
+   - 调用原生插件（StatusBar / Haptics / TTS / LocalNotifications）必须经由 `src/lib/platform/native.ts`、`speech.ts`、`reminders.ts` 提供 Web 降级。
 4. **目录稳定边界**：
    - 不要擅自重组 `src/components/liquid-glass/` 内部结构（按 vendored 引擎对待）。
    - 不要把 `public/dicts/` 拆成子目录（直接耦合 `index.json` 与 Workbox `/dicts/` 缓存规则）。

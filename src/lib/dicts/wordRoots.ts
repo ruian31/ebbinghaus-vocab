@@ -3,7 +3,7 @@ import type {
   SavedMorphemePart,
   SavedWordRootAnalysis,
   WordRootCacheMap,
-} from '../types/vocab';
+} from '../../types/vocab';
 import {
   PREFIXES,
   ROOTS,
@@ -12,7 +12,7 @@ import {
   getMorphemeById,
   type MorphemeEntry,
   type MorphemeKind,
-} from '../data/morphemes';
+} from '../../data/morphemes';
 
 export interface AnalyzedMorphemePart {
   /** 展示词素片段，例如 "re-"、"vis"、"-ation" */

@@ -2,7 +2,7 @@ import type {
   SavedCognateItem,
   SavedMorphemePart,
   SavedWordRootAnalysis,
-} from '../types/vocab';
+} from '../../types/vocab';
 import { normalizeLookupWord, sanitizeSavedWordRootAnalysis } from './wordRoots';
 
 export type CompactMorphemeTuple = [string, 'p' | 'r' | 's' | 't', string];

@@ -1,8 +1,8 @@
-import type { ReviewLog, WordItem } from '../types/vocab';
-import { buildDailyReviewSummary } from './dailyReview';
-import { getDateKey, getStudyDayStart } from './ebbinghaus';
+import type { ReviewLog, WordItem } from '../../types/vocab';
+import { buildDailyReviewSummary } from '../learning/dailyReview';
+import { getDateKey, getStudyDayStart } from '../learning/ebbinghaus';
 import { encodeQrMatrix } from './qrMatrix';
-import { computeStats } from './stats';
+import { computeStats } from '../learning/stats';
 
 export type PosterThemeId = 'sky' | 'aurora' | 'mint' | 'sunset';
 

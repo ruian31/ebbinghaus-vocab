@@ -19,7 +19,7 @@ import {
   type PlacementAnswerRecord,
   type PlacementBankData,
   type PlacementBookProfile,
-} from '../placement';
+} from '../placement/placement';
 
 function makeSeededRng(seed = 42): () => number {
   let state = seed >>> 0;

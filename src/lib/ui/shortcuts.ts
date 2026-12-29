@@ -1,4 +1,4 @@
-import type { ShortcutAction, ShortcutMap } from '../types/vocab';
+import type { ShortcutAction, ShortcutMap } from '../../types/vocab';
 
 export const DEFAULT_SHORTCUTS: ShortcutMap = {
   reveal: 'Space',

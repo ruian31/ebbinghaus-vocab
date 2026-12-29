@@ -12,7 +12,7 @@ import {
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { AccentType, DictBookMeta, PlacementResult } from '../../../types/vocab';
-import { SPRING_SNAPPY, refreshNestedGlass } from '../../../lib/motion';
+import { SPRING_SNAPPY, refreshNestedGlass } from '../../../lib/ui/motion';
 import { useAnchoredModal } from '../../../hooks/useAnchoredModal';
 import { useGlassReady } from '../../../hooks/useGlassReady';
 import { ModalBackdrop } from '../../ui/ModalBackdrop';

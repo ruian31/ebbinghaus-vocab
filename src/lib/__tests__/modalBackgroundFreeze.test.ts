@@ -5,7 +5,7 @@ import {
   isModalOverlayActive,
   resetModalBackgroundFreezeForTest,
   subscribeModalBackgroundFreeze,
-} from '../modalBackgroundFreeze';
+} from '../ui/modalBackgroundFreeze';
 
 function createMockWindow(width: number, height: number) {
   const winListeners = new Map<string, Set<() => void>>();

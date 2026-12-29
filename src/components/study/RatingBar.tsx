@@ -3,10 +3,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, Eye, SlidersHorizontal } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import type { MobileRatingLayout, ReviewRating, ShortcutMap, StudyMode } from '../../types/vocab';
-import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/ui/shortcuts';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { useIsMobile } from '../../hooks/useIsMobile';
-import { triggerHapticSelection } from '../../lib/native';
+import { triggerHapticSelection } from '../../lib/platform/native';
 
 interface RatingBarProps {
   revealed: boolean;

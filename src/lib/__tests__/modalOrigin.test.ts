@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeAnchoredModalGeometry } from '../modalOrigin';
+import { computeAnchoredModalGeometry } from '../ui/modalOrigin';
 
 describe('computeAnchoredModalGeometry', () => {
   const viewport = { width: 1440, height: 900 };

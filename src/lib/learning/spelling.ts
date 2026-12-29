@@ -1,4 +1,4 @@
-import type { ReviewRating } from '../types/vocab';
+import type { ReviewRating } from '../../types/vocab';
 
 /**
  * 拼写与听音模式纯函数引擎：

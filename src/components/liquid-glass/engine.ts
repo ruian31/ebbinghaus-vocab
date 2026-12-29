@@ -1,5 +1,5 @@
-import { isLiquidGlassEnabled } from '@/lib/liquidGlassMode'
-import { isThemeTransitionActive, registerThemeSyncFlusher } from '@/lib/themeTransition'
+import { isLiquidGlassEnabled } from '@/lib/ui/liquidGlassMode'
+import { isThemeTransitionActive, registerThemeSyncFlusher } from '@/lib/ui/themeTransition'
 
 // Liquid Glass engine — one shared WebGL2 context that draws every glass surface on the
 // page and copies each result into the surface's own 2D <canvas>, so a page full of

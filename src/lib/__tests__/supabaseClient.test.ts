@@ -9,7 +9,7 @@ import {
   USERNAME_EMAIL_DOMAIN,
   usernameToAuthEmail,
   validateUsername,
-} from '../supabaseClient';
+} from '../storage/supabaseClient';
 
 describe('supabaseClient username helpers', () => {
   it('validates usernames cleanly', () => {

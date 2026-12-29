@@ -44,9 +44,9 @@ import {
   normalizeAiConfig,
   testAiConnection,
 } from '../../lib/ai';
-import { notifyLocalDataChanged } from '../../lib/db';
-import { MIN_SYNC_KEY_LENGTH } from '../../lib/sync';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { notifyLocalDataChanged } from '../../lib/storage/db';
+import { MIN_SYNC_KEY_LENGTH } from '../../lib/storage/sync';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { CollapsibleSection, SecretInput, Switch } from '../ui/Controls';
 
 interface AiSettingsCardProps {

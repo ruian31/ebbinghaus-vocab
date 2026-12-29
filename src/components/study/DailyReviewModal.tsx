@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { ChevronDown, Eye, EyeOff, Lightbulb, Search, Volume2, X } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import type { AccentType, ReviewLog, WordItem } from '../../types/vocab';
-import { db } from '../../lib/db';
+import { db } from '../../lib/storage/db';
 import {
   buildDailyReviewSummary,
   filterDailyReviewItems,
@@ -13,11 +13,11 @@ import {
   getStudyDayRangeFromDateKey,
   type DailyReviewFilter,
   type DailyStudiedWordItem,
-} from '../../lib/dailyReview';
-import { estimateRetention, getDateKey, getStudyDayStart } from '../../lib/ebbinghaus';
-import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
-import { isSpeechMatching, speakExample, speakWord, stopSpeaking } from '../../lib/speech';
-import { SPRING_SNAPPY } from '../../lib/motion';
+} from '../../lib/learning/dailyReview';
+import { estimateRetention, getDateKey, getStudyDayStart } from '../../lib/learning/ebbinghaus';
+import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/learning/mnemonics';
+import { isSpeechMatching, speakExample, speakWord, stopSpeaking } from '../../lib/platform/speech';
+import { SPRING_SNAPPY } from '../../lib/ui/motion';
 import { AdaptiveModalSheet, MobileSheetGrabHandle } from '../ui/AdaptiveModalSheet';
 import { SpeakingWaveIcon, useSpeechPlaybackState } from '../ui/SpeakingWaveIcon';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WordItem } from '../../types/vocab';
-import { HOUR_MS } from '../ebbinghaus';
+import { HOUR_MS } from '../learning/ebbinghaus';
 import {
   buildMemoryCurveModel,
   classifyMemoryZone,
@@ -8,7 +8,7 @@ import {
   formatWordReviewHint,
   MEMORY_CURVE_CLUSTER_THRESHOLD,
   retentionToCurveT,
-} from '../memoryCurve';
+} from '../learning/memoryCurve';
 
 const BASE_NOW = new Date(2026, 11, 29, 14, 0, 0).getTime();
 

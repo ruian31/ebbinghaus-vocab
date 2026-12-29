@@ -1,4 +1,4 @@
-import type { ReviewLog, WordItem } from '../types/vocab';
+import type { ReviewLog, WordItem } from '../../types/vocab';
 import { DAY_MS, addStudyDays, estimateRetention, getStudyDayStart } from './ebbinghaus';
 
 export type LapsedTimeRange = 'all' | 'today' | '7d' | '30d';

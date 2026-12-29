@@ -2,8 +2,8 @@ import { motion } from 'motion/react';
 import { ArrowRight, BookMarked, Compass, Sparkles } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import type { PlacementResult } from '../../types/vocab';
-import { SPRING_FLUID } from '../../lib/motion';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { SPRING_FLUID } from '../../lib/ui/motion';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 
 interface EmptyBookWelcomeProps {
   bookCount: number;

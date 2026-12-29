@@ -1,4 +1,4 @@
-import type { ReviewLog, ReviewRating, WordItem } from '../types/vocab';
+import type { ReviewLog, ReviewRating, WordItem } from '../../types/vocab';
 import {
   STUDY_DAY_CUTOFF_HOUR,
   addStudyDays,

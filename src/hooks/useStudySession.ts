@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { ReviewLog, ReviewRating, UserSettings, WordItem } from '../types/vocab';
-import { db, loadSettings, notifyLocalDataChanged } from '../lib/db';
-import { isWordInBook } from '../lib/dictLoader';
+import { db, loadSettings, notifyLocalDataChanged } from '../lib/storage/db';
+import { isWordInBook } from '../lib/dicts/dictLoader';
 import {
   appendMnemonicOnWord,
   appendMnemonicsOnWord,
   editMnemonicAtIndexOnWord,
   selectMnemonicOnWord,
-} from '../lib/mnemonics';
+} from '../lib/learning/mnemonics';
 import {
   type ExtraQueueMode,
   type PersistedExtraQueue,
@@ -28,13 +28,13 @@ import {
   restorePersistedExtraQueue,
   restoreWordProgressFromSnapshot,
   scheduleNextReview,
-} from '../lib/ebbinghaus';
-import { speakWord, stopSpeaking } from '../lib/speech';
+} from '../lib/learning/ebbinghaus';
+import { speakWord, stopSpeaking } from '../lib/platform/speech';
 import {
   triggerHapticImpact,
   triggerHapticNotification,
   triggerRatingHaptic,
-} from '../lib/native';
+} from '../lib/platform/native';
 
 export interface CardDragContext {
   fromX: number;

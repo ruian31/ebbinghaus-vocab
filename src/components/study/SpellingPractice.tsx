@@ -16,7 +16,7 @@ import {
   recommendSpellingRating,
   shouldAutoAdvanceSpelling,
   type SpellingResultSummary,
-} from '../../lib/spelling';
+} from '../../lib/learning/spelling';
 import {
   isSpellAutoAdvanceEnabled,
   isTypingSoundEnabled,
@@ -28,9 +28,9 @@ import {
   setTypingSoundEnabled,
   subscribeSpellAutoAdvance,
   subscribeTypingSound,
-} from '../../lib/sound';
-import { triggerHapticImpact, triggerHapticNotification } from '../../lib/native';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+} from '../../lib/platform/sound';
+import { triggerHapticImpact, triggerHapticNotification } from '../../lib/platform/native';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { useIsMobile } from '../../hooks/useIsMobile';
 
 export interface SpellInputBridge {

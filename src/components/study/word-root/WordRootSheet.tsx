@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 import { DEFAULT_AI_CONFIG } from '../../../lib/ai';
-import { refreshNestedGlass } from '../../../lib/motion';
-import { DEFAULT_SHORTCUTS } from '../../../lib/shortcuts';
-import { useLiquidGlassEnabled } from '../../../lib/liquidGlassMode';
+import { refreshNestedGlass } from '../../../lib/ui/motion';
+import { DEFAULT_SHORTCUTS } from '../../../lib/ui/shortcuts';
+import { useLiquidGlassEnabled } from '../../../lib/ui/liquidGlassMode';
 import { useAnchoredModal } from '../../../hooks/useAnchoredModal';
 import { useGlassReady } from '../../../hooks/useGlassReady';
 import { useIsMobile } from '../../../hooks/useIsMobile';

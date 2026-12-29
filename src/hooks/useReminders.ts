@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { UserSettings } from '../types/vocab';
-import { db, subscribeLocalDataChanged } from '../lib/db';
-import { isNativeApp, subscribeNativeAppStateChange } from '../lib/native';
-import { subscribeReminderTap, syncScheduledReminders } from '../lib/reminders';
+import { db, subscribeLocalDataChanged } from '../lib/storage/db';
+import { isNativeApp, subscribeNativeAppStateChange } from '../lib/platform/native';
+import { subscribeReminderTap, syncScheduledReminders } from '../lib/platform/reminders';
 
 interface UseRemindersOptions {
   enabled: boolean;

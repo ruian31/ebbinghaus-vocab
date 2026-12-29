@@ -6,7 +6,7 @@ import type {
 import {
   parseMnemonicFormula,
   sanitizeSavedWordRootAnalysis,
-} from '../wordRoots';
+} from '../dicts/wordRoots';
 import { isAiConfigReady, normalizeAiConfig } from './config';
 import {
   buildProviderRequest,

@@ -1,4 +1,4 @@
-import type { SettingsSection, TabKey } from '../types/vocab';
+import type { SettingsSection, TabKey } from '../../types/vocab';
 
 export interface AppRoute {
   tab: TabKey;

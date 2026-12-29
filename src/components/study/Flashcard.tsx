@@ -22,13 +22,13 @@ import type {
   StudyMode,
   WordItem,
 } from '../../types/vocab';
-import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/shortcuts';
-import { getRetryProgress } from '../../lib/ebbinghaus';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
-import { triggerHapticImpact } from '../../lib/native';
-import type { SpellingResultSummary } from '../../lib/spelling';
-import { isSpeechMatching, speakExample, stopSpeaking } from '../../lib/speech';
-import { tokenizeSentenceForLookup } from '../../lib/wordRoots';
+import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/ui/shortcuts';
+import { getRetryProgress } from '../../lib/learning/ebbinghaus';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
+import { triggerHapticImpact } from '../../lib/platform/native';
+import type { SpellingResultSummary } from '../../lib/learning/spelling';
+import { isSpeechMatching, speakExample, stopSpeaking } from '../../lib/platform/speech';
+import { tokenizeSentenceForLookup } from '../../lib/dicts/wordRoots';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { SpeakingWaveIcon, useSpeechPlaybackState } from '../ui/SpeakingWaveIcon';
 import { ListeningPrompt } from './ListeningPrompt';

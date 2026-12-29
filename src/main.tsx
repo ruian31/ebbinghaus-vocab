@@ -3,9 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import './index.css';
 import App from './App';
-import { installModalOriginTracker } from './lib/modalOrigin';
-import { initPwaInstallCapture } from './lib/appInstall';
-import { isElectronApp } from './lib/native';
+import { installModalOriginTracker } from './lib/ui/modalOrigin';
+import { initPwaInstallCapture } from './lib/platform/appInstall';
+import { isElectronApp } from './lib/platform/native';
 
 installModalOriginTracker();
 initPwaInstallCapture();

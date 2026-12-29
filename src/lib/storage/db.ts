@@ -6,25 +6,25 @@ import type {
   UserSettings,
   WordItem,
   WordRootCacheMap,
-} from '../types/vocab';
-import { clamp, DEFAULT_SETTINGS } from './ebbinghaus';
+} from '../../types/vocab';
+import { clamp, DEFAULT_SETTINGS } from '../learning/ebbinghaus';
 import {
   generateNonExtractableLocalKey,
   isLocalSealedApiKey,
   normalizeAiConfig,
   sealLocalApiKeyWithKey,
   unsealLocalApiKeyWithKey,
-} from './ai';
-import { isValidPlacementResult } from './placement';
-import { DEFAULT_SHORTCUTS } from './shortcuts';
+} from '../ai';
+import { isValidPlacementResult } from '../placement/placement';
+import { DEFAULT_SHORTCUTS } from '../ui/shortcuts';
 import { mergeSyncData } from './sync';
 import {
   mergeWordRootAnalyses,
   normalizeLookupWord,
   sanitizeSavedWordRootAnalysis,
   sanitizeWordRootCacheMap,
-} from './wordRoots';
-import { createDemoData, createSeedData } from '../data/seedWords';
+} from '../dicts/wordRoots';
+import { createDemoData, createSeedData } from '../../data/seedWords';
 
 type LocalChangeListener = (options: { immediate: boolean }) => void;
 const localChangeListeners = new Set<LocalChangeListener>();

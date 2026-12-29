@@ -14,11 +14,11 @@ import {
   replaceAllData,
   resetLearningProgress,
   saveWordRootAnalyses,
-} from '../lib/db';
-import { DEFAULT_SETTINGS, HAS_ENV_SUPABASE } from '../lib/ebbinghaus';
-import { mergeSyncData } from '../lib/sync';
-import { SPRING_SNAPPY } from '../lib/motion';
-import { useLiquidGlassEnabled } from '../lib/liquidGlassMode';
+} from '../lib/storage/db';
+import { DEFAULT_SETTINGS, HAS_ENV_SUPABASE } from '../lib/learning/ebbinghaus';
+import { mergeSyncData } from '../lib/storage/sync';
+import { SPRING_SNAPPY } from '../lib/ui/motion';
+import { useLiquidGlassEnabled } from '../lib/ui/liquidGlassMode';
 import { SyncSettingsCard } from '../components/settings/SyncSettingsCard';
 import { PlanSettingsCard } from '../components/settings/PlanSettingsCard';
 import { AppearanceSettingsCard } from '../components/settings/AppearanceSettingsCard';

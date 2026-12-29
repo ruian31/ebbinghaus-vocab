@@ -1,7 +1,7 @@
 import { BookOpen, Headphones, Keyboard } from 'lucide-react';
 import { motion } from 'motion/react';
 import { GlassTabs, type GlassTabOption } from '@/components/liquid-glass';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import type { StudyMode } from '../../types/vocab';
 
 interface StudyModeSwitchProps {

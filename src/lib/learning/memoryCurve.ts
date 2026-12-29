@@ -1,4 +1,4 @@
-import type { WordItem } from '../types/vocab';
+import type { WordItem } from '../../types/vocab';
 import {
   clamp,
   estimateRetention,

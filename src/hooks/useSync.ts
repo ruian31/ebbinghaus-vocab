@@ -19,21 +19,21 @@ import {
   savePlacementResult,
   saveWordRootAnalyses,
   subscribeLocalDataChanged,
-} from '../lib/db';
+} from '../lib/storage/db';
 import {
   downloadMissingSyncedBooks,
   parseActiveBookIds,
   reconcileRemovedBooksAndFindMissing,
-} from '../lib/dictLoader';
-import { getSupabaseClient } from '../lib/supabaseClient';
-import { subscribeNativeAppStateChange } from '../lib/native';
+} from '../lib/dicts/dictLoader';
+import { getSupabaseClient } from '../lib/storage/supabaseClient';
+import { subscribeNativeAppStateChange } from '../lib/platform/native';
 import {
   MIN_SYNC_KEY_LENGTH,
   type SyncResult,
   syncWithGist,
   syncWithSupabase,
   syncWithSupabaseAccount,
-} from '../lib/sync';
+} from '../lib/storage/sync';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 export interface SyncRunOutcome {

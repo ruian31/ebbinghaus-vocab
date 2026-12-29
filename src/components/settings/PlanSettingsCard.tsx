@@ -9,8 +9,8 @@ import {
   INTERVAL_PRESETS,
   formatIntervalHours,
   getDailyNewWordCap,
-} from '../../lib/ebbinghaus';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+} from '../../lib/learning/ebbinghaus';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { CollapsibleSection, NumberStepper, Switch } from '../ui/Controls';
 
 interface PlanSettingsCardProps {

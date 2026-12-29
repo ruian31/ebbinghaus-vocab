@@ -1,6 +1,6 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
-import { db } from './db';
-import { resolveRemoteDictBaseUrl } from './dictLoader';
+import { db } from '../storage/db';
+import { resolveRemoteDictBaseUrl } from '../dicts/dictLoader';
 import type { PlacementBankData } from './placement';
 
 const PLACEMENT_BANK_PATH = '/dicts/placement-bank.json';

@@ -1,4 +1,4 @@
-import { getNativeLiveReloadInfo } from '@/lib/native';
+import { getNativeLiveReloadInfo } from '@/lib/platform/native';
 import { toast } from './Toast';
 
 const MODE_LABELS = {

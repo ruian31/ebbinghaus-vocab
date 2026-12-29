@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WordItem } from '../../types/vocab';
-import { db } from '../db';
+import { db } from '../storage/db';
 import {
   CUSTOM_BOOK_ID,
   addGlobalHitToVocab,
@@ -10,8 +10,8 @@ import {
   resetGlobalSearchIndexCacheForTest,
   searchGlobalWords,
   sortBookIdsForDisplay,
-} from '../globalSearch';
-import { invalidateLocalVocabMapCache, lookupWordWithRoots } from '../wordLookup';
+} from '../dicts/globalSearch';
+import { invalidateLocalVocabMapCache, lookupWordWithRoots } from '../dicts/wordLookup';
 
 function makeWord(partial: Partial<WordItem> & { word: string; meaning: string }): WordItem {
   return {

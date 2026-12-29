@@ -7,20 +7,20 @@
 ## 关键文件
 
 - `src/types/vocab.ts`：核心数据模型 `WordItem`、`ReviewLog`、`UserSettings`、`SyncPayload`
-- `src/lib/ebbinghaus.ts`：学习日对齐、复习调度、保持率公式、队列构建与恢复（纯函数）
-- `src/lib/db.ts`：Dexie v4 (`EbbinghausVocabDB`) Schema、初始化、设置读写、事务级合并与重置
+- `src/lib/learning/ebbinghaus.ts`：学习日对齐、复习调度、保持率公式、队列构建与恢复（纯函数）
+- `src/lib/storage/db.ts`：Dexie v4 (`EbbinghausVocabDB`) Schema、初始化、设置读写、事务级合并与重置
 - `src/hooks/useStudySession.ts`：背词主状态机（队列、评分动画上下文、加练持久化、撤销栈）
-- `src/lib/mnemonics.ts`：多候选助记的合并、切换、追加、批量追加与编辑
+- `src/lib/learning/mnemonics.ts`：多候选助记的合并、切换、追加、批量追加与编辑
 - `src/lib/ai/`（`config.ts` / `client.ts` / `models.ts` / `mnemonic.ts` / `wordRoot.ts` / `crypto.ts`）：多平台 AI 网关、模型拉取缓存、助记/词根生成与 AES-256-GCM 端到端加密配置同步
-- `src/lib/stats.ts`：未来复习预测、热力图与记忆保持率聚合
-- `src/lib/dailyReview.ts`：按学习日聚合背词清单、新学/复习/忘过归类与筛选
-- `src/lib/lapsedWords.ts`：易忘词汇总、时间窗筛选、综合顽固度排序与相对时间格式化
-- `src/lib/importParser.ts`：外部文本/CSV/JSON 单词批量导入解析
+- `src/lib/learning/stats.ts`：未来复习预测、热力图与记忆保持率聚合
+- `src/lib/learning/dailyReview.ts`：按学习日聚合背词清单、新学/复习/忘过归类与筛选
+- `src/lib/learning/lapsedWords.ts`：易忘词汇总、时间窗筛选、综合顽固度排序与相对时间格式化
+- `src/lib/dicts/importParser.ts`：外部文本/CSV/JSON 单词批量导入解析
 - `src/lib/__tests__/`：`ebbinghaus.test.ts`、`mnemonics.test.ts`、`stats.test.ts`、`dailyReview.test.ts`、`lapsedWords.test.ts`
 
 ---
 
-## 艾宾浩斯调度与学习日规则（`src/lib/ebbinghaus.ts`）
+## 艾宾浩斯调度与学习日规则（`src/lib/learning/ebbinghaus.ts`）
 
 1. **学习日分界（`STUDY_DAY_CUTOFF_HOUR = 4`）**：
    - 本地时间 `00:00–03:59` 归属前一个学习日（`getStudyDayStart`），跨学习日的复习时间统一对齐到目标日 `04:00`（`computeNextReviewAt`），避免“昨晚 22:00 背的词今天上午还不能复习”。
@@ -39,7 +39,7 @@
 
 ---
 
-## 本地数据库与事务边界（`src/lib/db.ts`）
+## 本地数据库与事务边界（`src/lib/storage/db.ts`）
 
 - 数据库名 `EbbinghausVocabDB`（当前 **version 2**）：
   - `words`: `'id, word, status, nextReviewAt, updatedAt'`

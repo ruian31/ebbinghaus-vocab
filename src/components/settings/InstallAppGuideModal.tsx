@@ -21,12 +21,12 @@ import {
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog';
 import { toast } from '@/components/ui/Toast';
-import type { AndroidApkDownloadInfo, PwaInstallStrategy } from '../../lib/appInstall';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import type { AndroidApkDownloadInfo, PwaInstallStrategy } from '../../lib/platform/appInstall';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
-import { refreshNestedGlass } from '../../lib/motion';
-import { computeCenteredGlassDialogStyle, getRecentModalOrigin } from '../../lib/modalOrigin';
+import { refreshNestedGlass } from '../../lib/ui/motion';
+import { computeCenteredGlassDialogStyle, getRecentModalOrigin } from '../../lib/ui/modalOrigin';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 
 export interface InstallAppGuideModalProps {

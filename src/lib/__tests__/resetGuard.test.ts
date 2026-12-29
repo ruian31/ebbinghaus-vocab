@@ -6,7 +6,7 @@ import {
   timingSafeEqualString,
   verifyResetConfirmPhrase,
   verifyResetPassphrase,
-} from '../resetGuard';
+} from '../storage/resetGuard';
 
 const BASE_SETTINGS = {
   syncProvider: 'none' as const,

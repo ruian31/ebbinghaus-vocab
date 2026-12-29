@@ -1,5 +1,5 @@
-import type { SettingsSection, TabKey } from '../types/vocab';
-import type { LapsedSortMode, LapsedTier, LapsedTimeRange } from './lapsedWords';
+import type { SettingsSection, TabKey } from '../../types/vocab';
+import type { LapsedSortMode, LapsedTier, LapsedTimeRange } from '../learning/lapsedWords';
 
 export type VocabFilterKey = 'all' | 'lapsed' | 'new' | 'learning' | 'mastered';
 

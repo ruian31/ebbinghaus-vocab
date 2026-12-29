@@ -1,8 +1,8 @@
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
-import { SPRING_FLUID } from '../../lib/motion';
-import { formatRatingShortcutHint } from '../../lib/swipeHint';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
+import { SPRING_FLUID } from '../../lib/ui/motion';
+import { formatRatingShortcutHint } from '../../lib/ui/swipeHint';
 import type { ShortcutMap } from '../../types/vocab';
 
 export type SwipeHintDirection = 'left' | 'right' | null;

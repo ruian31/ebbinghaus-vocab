@@ -9,14 +9,14 @@
 - `src/App.tsx`：顶层启动编排、首屏 boot splash 退场、`AppReadyFrame` / `TabReadyFrame`、`GlassModeTransitionOverlay`
 - `src/components/layout/AppShell.tsx`：桌面侧栏 / 移动底栏导航壳层
 - `src/components/liquid-glass/`：WebGL2 液态玻璃引擎与玻璃控件集
-- `src/lib/liquidGlassMode.ts`：液态玻璃开关存储（`useSyncExternalStore` + `localStorage['ebbinghaus-liquid-glass']`）
+- `src/lib/ui/liquidGlassMode.ts`：液态玻璃开关存储（`useSyncExternalStore` + `localStorage['ebbinghaus-liquid-glass']`）
 - `src/hooks/useGlassReady.ts`：等待玻璃画布首帧稳定，防止页面切换闪烁
-- `src/lib/router.ts` & `src/hooks/useRouteState.ts`：轻量 History API 路由与上下文返回栈
-- `src/lib/navigationStack.ts`：上下文跳转来源快照（`ReturnEntry`）与 `history.state` 恢复工具
-- `src/lib/backInterceptor.ts` & `src/hooks/useBackInterceptor.ts`：弹窗/弹层 LIFO 返回键拦截注册器
+- `src/lib/ui/router.ts` & `src/hooks/useRouteState.ts`：轻量 History API 路由与上下文返回栈
+- `src/lib/ui/navigationStack.ts`：上下文跳转来源快照（`ReturnEntry`）与 `history.state` 恢复工具
+- `src/lib/ui/backInterceptor.ts` & `src/hooks/useBackInterceptor.ts`：弹窗/弹层 LIFO 返回键拦截注册器
 - `src/hooks/useTheme.ts` & `src/index.css`：亮/暗/跟随系统主题与 CSS 变量
-- `src/lib/motion.ts`：Motion 弹簧与过渡参数常量
-- `src/lib/shortcuts.ts` & `src/hooks/useKeyboardShortcuts.ts`：桌面端快捷键配置与监听
+- `src/lib/ui/motion.ts`：Motion 弹簧与过渡参数常量
+- `src/lib/ui/shortcuts.ts` & `src/hooks/useKeyboardShortcuts.ts`：桌面端快捷键配置与监听
 - `src/lib/__tests__/`：`router.test.ts`、`navigationStack.test.ts`、`shortcuts.test.ts`
 
 ---
@@ -35,7 +35,7 @@
 
 ---
 
-## 路由规范（`src/lib/router.ts`）
+## 路由规范（`src/lib/ui/router.ts`）
 
 无第三方路由库，直接使用浏览器 History API，规范路径为：
 - `/` -> `study`（同时兼容 `/study` 并规范化回 `/`）
@@ -44,14 +44,14 @@
 - `/settings` -> `settings`（默认 `section = 'plan'`）
 - `/settings/:section` -> `section` 取值为 `'plan' | 'appearance' | 'ai' | 'shortcuts' | 'sync'`（兼容旧查询参数 `?section=...` 并由 `getCanonicalUrl` 规范化）
 
-新增一级页面或设置子分区时，需同步更新 `src/types/vocab.ts`、`src/lib/router.ts` 与 `src/lib/__tests__/router.test.ts`。
+新增一级页面或设置子分区时，需同步更新 `src/types/vocab.ts`、`src/lib/ui/router.ts` 与 `src/lib/__tests__/router.test.ts`。
 
 ---
 
 ## 主题、快捷键与移动端适配
 
 - **主题同步**：`saveSettings()` 会镜像写入 `localStorage['ebbinghaus-theme']`，供 `index.html` 首屏防闪脚本与 `useTheme` 读取；暗色模式切换时还会调用 `syncNativeStatusBar(isDark)`。
-- **快捷键（`src/lib/shortcuts.ts`）**：统一使用 `KeyboardEvent.code`（而非 `key`），避免大小写或输入法导致失灵；修改快捷键逻辑须遵守 `isReservedKeyCode` 检查并避免在 `<input>` / `<textarea>` 聚焦时误触发。
+- **快捷键（`src/lib/ui/shortcuts.ts`）**：统一使用 `KeyboardEvent.code`（而非 `key`），避免大小写或输入法导致失灵；修改快捷键逻辑须遵守 `isReservedKeyCode` 检查并避免在 `<input>` / `<textarea>` 聚焦时误触发。
 - **移动端评分栏**：`UserSettings.mobileRatingLayout` 支持 `'row4' | 'grid2x2' | 'tiered' | 'slider'`，外加 `mobileRatingSticky` 吸底开关；修改 `RatingBar.tsx` / `FlashcardDeck.tsx` 时需同时兼顾四种布局与滑动手势。
 
 ---

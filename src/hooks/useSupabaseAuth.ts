@@ -6,13 +6,13 @@ import {
   loadAccountVaultSecret,
   saveAccountVaultSecret,
 } from '../lib/ai';
-import { isNetworkVerificationError, timingSafeEqualString } from '../lib/resetGuard';
+import { isNetworkVerificationError, timingSafeEqualString } from '../lib/storage/resetGuard';
 import {
   authEmailToDisplayName,
   getSupabaseClient,
   usernameToAuthEmail,
   validateUsername,
-} from '../lib/supabaseClient';
+} from '../lib/storage/supabaseClient';
 
 export interface SupabaseAuthState {
   user: User | null;

@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ThemeMode } from '../types/vocab';
-import { syncNativeStatusBar } from '../lib/native';
+import { syncNativeStatusBar } from '../lib/platform/native';
 import {
   clearThemeTransitionOrigin,
   runThemeTransition,
-} from '../lib/themeTransition';
+} from '../lib/ui/themeTransition';
 
 function getSystemPrefersDark(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {

@@ -6,9 +6,9 @@ import {
   condensePosterMeaning,
   getPosterAchievementTitle,
   resolvePosterSiteUrl,
-} from '../checkinPoster';
-import { getDateKey } from '../ebbinghaus';
-import { encodeQrMatrix } from '../qrMatrix';
+} from '../poster/checkinPoster';
+import { getDateKey } from '../learning/ebbinghaus';
+import { encodeQrMatrix } from '../poster/qrMatrix';
 
 function makeWord(overrides: Partial<WordItem> & { id: string; word: string }): WordItem {
   const now = Date.now();

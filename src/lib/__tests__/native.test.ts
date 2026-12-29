@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getNativeLiveReloadInfo } from '../native';
+import { getNativeLiveReloadInfo } from '../platform/native';
 
 describe('getNativeLiveReloadInfo', () => {
   it('returns null in production or non-native environments', () => {

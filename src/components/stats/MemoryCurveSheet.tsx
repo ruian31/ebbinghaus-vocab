@@ -8,9 +8,9 @@ import type {
   MemoryCurveModel,
   MemoryCurveWordEntry,
   MemoryCurveZone,
-} from '../../lib/memoryCurve';
-import { SPRING_SNAPPY } from '../../lib/motion';
-import { isSpeechMatching, speakWord, stopSpeaking } from '../../lib/speech';
+} from '../../lib/learning/memoryCurve';
+import { SPRING_SNAPPY } from '../../lib/ui/motion';
+import { isSpeechMatching, speakWord, stopSpeaking } from '../../lib/platform/speech';
 import { AdaptiveModalSheet, MobileSheetGrabHandle } from '../ui/AdaptiveModalSheet';
 import { SpeakingWaveIcon, useSpeechPlaybackState } from '../ui/SpeakingWaveIcon';
 

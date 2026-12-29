@@ -9,9 +9,9 @@ import {
   MAX_SELECTED_STYLES,
   toggleAiMnemonicStyle,
 } from '../../lib/ai';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { POPOVER_ENTER_TRANSITION, POPOVER_EXIT_TRANSITION } from '../../lib/motion';
+import { POPOVER_ENTER_TRANSITION, POPOVER_EXIT_TRANSITION } from '../../lib/ui/motion';
 
 interface AiStylePopoverProps {
   open: boolean;

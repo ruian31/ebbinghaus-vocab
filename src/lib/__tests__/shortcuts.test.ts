@@ -5,7 +5,7 @@ import {
   formatKeyCode,
   isReservedKeyCode,
   matchesShortcut,
-} from '../shortcuts';
+} from '../ui/shortcuts';
 
 describe('keyboard shortcuts utilities', () => {
   it('formats KeyboardEvent codes into readable keycap labels', () => {

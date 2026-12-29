@@ -4,7 +4,7 @@ import { AnimatePresence } from 'motion/react';
 import { ChevronRight, Lightbulb } from 'lucide-react';
 import type { AiMnemonicConfig, AiMnemonicStyle, WordItem } from '../../types/vocab';
 import { DEFAULT_AI_CONFIG } from '../../lib/ai';
-import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
+import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/learning/mnemonics';
 import { MnemonicPickerModal } from './MnemonicPickerModal';
 
 interface MnemonicBoxProps {

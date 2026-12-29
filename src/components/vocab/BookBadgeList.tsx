@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import { BookMarked } from 'lucide-react';
 import type { DictBookMeta } from '../../types/vocab';
-import { CUSTOM_BOOK_ID, resolveBookLabel } from '../../lib/globalSearch';
+import { CUSTOM_BOOK_ID, resolveBookLabel } from '../../lib/dicts/globalSearch';
 
 interface BookBadgeListProps {
   bookIds: string[];

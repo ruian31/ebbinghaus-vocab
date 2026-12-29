@@ -9,13 +9,13 @@ import {
   resolveResetGuardPolicy,
   verifyResetConfirmPhrase,
   verifyResetPassphrase,
-} from '../../lib/resetGuard';
-import { refreshNestedGlass } from '../../lib/motion';
+} from '../../lib/storage/resetGuard';
+import { refreshNestedGlass } from '../../lib/ui/motion';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { SecretInput } from '../ui/Controls';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 
