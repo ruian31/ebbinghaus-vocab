@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowLeft, Check, Download, Lightbulb, Loader2, Search, Trash2, Volume2, X } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
@@ -6,6 +6,7 @@ import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { AccentType, DictBookMeta } from '../../types/vocab';
 import { STARTER_BOOK_ID, fetchBookPreviewWords, type PreviewWordEntry } from '../../lib/dictLoader';
 import { speakWord } from '../../lib/speech';
+import { useAutoLoadMore } from '../../hooks/useAutoLoadMore';
 import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
@@ -92,6 +93,17 @@ export function BookPreviewView({
     () => filtered.slice(0, visibleCount),
     [filtered, visibleCount]
   );
+
+  const hasMore = !loading && filtered.length > visibleCount;
+  const handleLoadMore = useCallback(() => {
+    setVisibleCount((n) => n + pageSize);
+  }, [pageSize]);
+  const loadMoreRef = useAutoLoadMore({
+    hasMore,
+    onLoadMore: handleLoadMore,
+    itemCount: visibleItems.length,
+    disabled: loading,
+  });
 
   const showMobileRemoveFooter = Boolean(
     isMobile && isInstalled && book.id !== STARTER_BOOK_ID && onRemove
@@ -334,20 +346,26 @@ export function BookPreviewView({
             </div>
           )}
 
-          {!loading && filtered.length > visibleCount && (
-            <div className="flex justify-center py-4">
+          {hasMore ? (
+            <div ref={loadMoreRef} className="flex justify-center py-3.5">
               <button
                 type="button"
-                onClick={() => setVisibleCount((n) => n + pageSize)}
-                className={`px-4 py-1.5 text-[12.5px] font-medium active:scale-95 transition-transform cursor-pointer ${
-                  glass
-                    ? 'rounded-full border border-black/10 bg-black/[0.04] text-[var(--text-secondary)] dark:border-white/14 dark:bg-white/[0.08]'
-                    : 'rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
+                onClick={handleLoadMore}
+                className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-secondary)] transition-colors cursor-pointer"
               >
-                加载更多（已显示 {visibleCount} / {filtered.length} 词）
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]/80" />
+                <span className="tabular-nums">
+                  正在加载更多（已显示 {visibleItems.length} / {filtered.length} 词）
+                </span>
               </button>
             </div>
+          ) : (
+            !loading &&
+            filtered.length > pageSize && (
+              <p className="py-3 text-center text-[12px] tabular-nums text-[var(--text-muted)]">
+                已显示全部 {filtered.length} 词
+              </p>
+            )
           )}
         </div>
 
@@ -535,16 +553,26 @@ export function BookPreviewView({
           </motion.div>
         )}
 
-        {!loading && filtered.length > visibleCount && (
-          <div className="flex justify-center py-4">
-            <GlassButton
-              size="sm"
-              material="clear"
-              onClick={() => setVisibleCount((n) => n + pageSize)}
+        {hasMore ? (
+          <div ref={loadMoreRef} className="flex justify-center py-3.5">
+            <button
+              type="button"
+              onClick={handleLoadMore}
+              className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-secondary)] transition-colors cursor-pointer"
             >
-              加载更多（已显示 {visibleCount} / {filtered.length} 词）
-            </GlassButton>
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]/80" />
+              <span className="tabular-nums">
+                正在加载更多（已显示 {visibleItems.length} / {filtered.length} 词）
+              </span>
+            </button>
           </div>
+        ) : (
+          !loading &&
+          filtered.length > pageSize && (
+            <p className="py-3 text-center text-[12px] tabular-nums text-[var(--text-muted)]">
+              已显示全部 {filtered.length} 词
+            </p>
+          )
         )}
       </div>
     </motion.div>

@@ -1,11 +1,11 @@
 import { memo } from 'react';
 import { motion } from 'motion/react';
-import { CheckCheck, Edit2, RotateCcw, Volume2 } from 'lucide-react';
-import { GlassButton } from '@/components/liquid-glass';
+import { CheckCheck, Edit2, Loader2, RotateCcw, Volume2 } from 'lucide-react';
 import type { AccentType, WordItem, WordStatus } from '../../types/vocab';
 import { formatLastLapsedLabel, type LapsedWordEntry } from '../../lib/lapsedWords';
 import { estimateRetention } from '../../lib/ebbinghaus';
 import { speakWord } from '../../lib/speech';
+import { useAutoLoadMore } from '../../hooks/useAutoLoadMore';
 
 export type VocabFilter = 'all' | 'lapsed' | WordStatus;
 
@@ -56,7 +56,14 @@ export const VocabWordList = memo(function VocabWordList({
   onEditWord,
   onLoadMore,
 }: VocabWordListProps) {
-  const useWebGLChrome = glass && !isMobile;
+  const hasMore = !loadingWords && totalFilteredCount > visibleCount;
+  const initialPageSize = isMobile ? 30 : 60;
+  const loadMoreRef = useAutoLoadMore({
+    hasMore,
+    onLoadMore,
+    itemCount: visibleItems.length,
+    disabled: loadingWords,
+  });
 
   return (
     <>
@@ -343,30 +350,26 @@ export const VocabWordList = memo(function VocabWordList({
         )}
       </motion.div>
 
-      {totalFilteredCount > visibleCount && (
-        <div className="flex justify-center pt-1">
-          {useWebGLChrome ? (
-            <GlassButton size="md" material="clear" onClick={onLoadMore}>
-              加载更多（已显示 {visibleCount} / {totalFilteredCount} 词）
-            </GlassButton>
-          ) : glass ? (
-            <button
-              type="button"
-              onClick={onLoadMore}
-              className="inline-flex h-10 items-center justify-center rounded-full border border-black/10 bg-white/85 px-5 text-[13px] font-medium text-[var(--text-secondary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_2px_8px_rgba(15,23,42,0.06)] active:scale-[0.97] transition-transform dark:border-white/15 dark:bg-white/10 dark:text-white/90 cursor-pointer"
-            >
-              加载更多（已显示 {visibleCount} / {totalFilteredCount} 词）
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onLoadMore}
-              className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-[0.97] transition-transform cursor-pointer"
-            >
-              加载更多（已显示 {visibleCount} / {totalFilteredCount} 词）
-            </button>
-          )}
+      {hasMore ? (
+        <div ref={loadMoreRef} className="flex justify-center pt-1 pb-2">
+          <button
+            type="button"
+            onClick={onLoadMore}
+            className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-[12.5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-secondary)] transition-colors cursor-pointer"
+          >
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]/80" />
+            <span className="tabular-nums">
+              正在加载更多（已显示 {visibleItems.length} / {totalFilteredCount} 词）
+            </span>
+          </button>
         </div>
+      ) : (
+        !loadingWords &&
+        totalFilteredCount > initialPageSize && (
+          <p className="py-2 text-center text-[12px] tabular-nums text-[var(--text-muted)]">
+            已显示全部 {totalFilteredCount} 词
+          </p>
+        )
       )}
     </>
   );
