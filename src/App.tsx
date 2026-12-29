@@ -482,11 +482,11 @@ export function App() {
   }, []);
 
   const handleStartLapsedPractice = useCallback(
-    (targetWords: WordItem[]) => {
+    (targetWords: WordItem[], label: string = '易忘词') => {
       const loaded = session.loadLapsedReviews(targetWords, 20);
       if (loaded <= 0) return;
       navigateToTab('study', { contextual: true });
-      toast.success(`已载入 ${loaded} 个易忘词，开始专项巩固`);
+      toast.success(`已载入 ${loaded} 个${label}，开始专项巩固`);
     },
     [session.loadLapsedReviews, navigateToTab]
   );
@@ -788,6 +788,7 @@ export function App() {
                     onOpenCheckinPoster={openCheckinPoster}
                     onOpenLapsedVocab={handleOpenLapsedVocab}
                     onStartLapsedPractice={handleStartLapsedPractice}
+                    onLookupWord={handleLookupWord}
                   />
                 )}
                 {activeTab === 'settings' && (

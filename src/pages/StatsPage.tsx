@@ -26,7 +26,8 @@ interface StatsPageProps {
   onOpenDailyReview: (dateKey?: string, initialFilter?: DailyReviewFilter) => void;
   onOpenCheckinPoster?: () => void;
   onOpenLapsedVocab: (categories: LapsedTier[]) => void;
-  onStartLapsedPractice: (words: WordItem[]) => void;
+  onStartLapsedPractice: (words: WordItem[], label?: string) => void;
+  onLookupWord?: (word: string, knownWord?: WordItem) => void;
 }
 
 export const StatsPage = memo(function StatsPage({
@@ -38,6 +39,7 @@ export const StatsPage = memo(function StatsPage({
   onOpenCheckinPoster,
   onOpenLapsedVocab,
   onStartLapsedPractice,
+  onLookupWord,
 }: StatsPageProps) {
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
@@ -204,7 +206,12 @@ export const StatsPage = memo(function StatsPage({
         })}
       </div>
 
-      <ForgettingCurveChart intervalsHours={settings.intervalsHours} />
+      <ForgettingCurveChart
+        words={words}
+        accent={settings.accent}
+        onStartPractice={onStartLapsedPractice}
+        onLookupWord={onLookupWord}
+      />
 
       <ForecastAndHeatmap
         forecast7Days={summary.forecast7Days}
