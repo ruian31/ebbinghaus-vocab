@@ -1,7 +1,7 @@
 import { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import type { DictBookMeta } from '../../../types/vocab';
 import { parseActiveBookIds } from '../../../lib/dicts/dictLoader';
-import { useBackInterceptor } from '../../../hooks/useBackInterceptor';
+import { useBackInterceptor } from '../../../hooks/ui/useBackInterceptor';
 import type { BookCategorySection, BookSelectorController } from './types';
 
 function matchesBookQuery(book: DictBookMeta, normalizedQuery: string): boolean {

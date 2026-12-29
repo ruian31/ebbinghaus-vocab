@@ -9,7 +9,7 @@ import type { StatsViewSnapshot } from '../lib/ui/navigationStack';
 import { db } from '../lib/storage/db';
 import { computeStats } from '../lib/learning/stats';
 import { useLiquidGlassEnabled } from '../lib/ui/liquidGlassMode';
-import { useIsMobile } from '../hooks/useIsMobile';
+import { useIsMobile } from '../hooks/ui/useIsMobile';
 import { ForgettingCurveChart } from '../components/stats/ForgettingCurveChart';
 import { ForecastAndHeatmap } from '../components/stats/ForecastAndHeatmap';
 import { LapsedWordsOverviewCard } from '../components/stats/LapsedWordsOverviewCard';

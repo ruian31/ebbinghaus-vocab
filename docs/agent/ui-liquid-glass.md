@@ -10,13 +10,13 @@
 - `src/components/layout/AppShell.tsx`：桌面侧栏 / 移动底栏导航壳层
 - `src/components/liquid-glass/`：WebGL2 液态玻璃引擎与玻璃控件集
 - `src/lib/ui/liquidGlassMode.ts`：液态玻璃开关存储（`useSyncExternalStore` + `localStorage['ebbinghaus-liquid-glass']`）
-- `src/hooks/useGlassReady.ts`：等待玻璃画布首帧稳定，防止页面切换闪烁
-- `src/lib/ui/router.ts` & `src/hooks/useRouteState.ts`：轻量 History API 路由与上下文返回栈
+- `src/hooks/ui/useGlassReady.ts`：等待玻璃画布首帧稳定，防止页面切换闪烁
+- `src/lib/ui/router.ts` & `src/hooks/ui/useRouteState.ts`：轻量 History API 路由与上下文返回栈
 - `src/lib/ui/navigationStack.ts`：上下文跳转来源快照（`ReturnEntry`）与 `history.state` 恢复工具
-- `src/lib/ui/backInterceptor.ts` & `src/hooks/useBackInterceptor.ts`：弹窗/弹层 LIFO 返回键拦截注册器
-- `src/hooks/useTheme.ts` & `src/index.css`：亮/暗/跟随系统主题与 CSS 变量
+- `src/lib/ui/backInterceptor.ts` & `src/hooks/ui/useBackInterceptor.ts`：弹窗/弹层 LIFO 返回键拦截注册器
+- `src/hooks/platform/useTheme.ts` & `src/index.css`：亮/暗/跟随系统主题与 CSS 变量
 - `src/lib/ui/motion.ts`：Motion 弹簧与过渡参数常量
-- `src/lib/ui/shortcuts.ts` & `src/hooks/useKeyboardShortcuts.ts`：桌面端快捷键配置与监听
+- `src/lib/ui/shortcuts.ts` & `src/hooks/ui/useKeyboardShortcuts.ts`：桌面端快捷键配置与监听
 - `src/lib/__tests__/`：`router.test.ts`、`navigationStack.test.ts`、`shortcuts.test.ts`
 
 ---

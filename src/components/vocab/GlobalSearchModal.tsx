@@ -31,11 +31,11 @@ import { refreshNestedGlass } from '../../lib/ui/motion';
 import { triggerHapticImpact, triggerHapticNotification } from '../../lib/platform/native';
 import { speakWord } from '../../lib/platform/speech';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
-import { useAnchoredModal } from '../../hooks/useAnchoredModal';
-import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { useGlassReady } from '../../hooks/useGlassReady';
-import { useGlobalWordSearch } from '../../hooks/useGlobalWordSearch';
-import { useIsMobile } from '../../hooks/useIsMobile';
+import { useAnchoredModal } from '../../hooks/ui/useAnchoredModal';
+import { useBackInterceptor } from '../../hooks/ui/useBackInterceptor';
+import { useGlassReady } from '../../hooks/ui/useGlassReady';
+import { useGlobalWordSearch } from '../../hooks/vocab/useGlobalWordSearch';
+import { useIsMobile } from '../../hooks/ui/useIsMobile';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 import { BookBadgeList } from './BookBadgeList';
 

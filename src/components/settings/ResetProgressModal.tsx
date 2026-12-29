@@ -4,17 +4,17 @@ import { AlertTriangle, Check, Download, X } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { UserSettings } from '../../types/vocab';
-import type { SupabaseAuthState } from '../../hooks/useSupabaseAuth';
+import type { SupabaseAuthState } from '../../hooks/account/useSupabaseAuth';
 import {
   resolveResetGuardPolicy,
   verifyResetConfirmPhrase,
   verifyResetPassphrase,
 } from '../../lib/storage/resetGuard';
 import { refreshNestedGlass } from '../../lib/ui/motion';
-import { useAnchoredModal } from '../../hooks/useAnchoredModal';
-import { useGlassReady } from '../../hooks/useGlassReady';
-import { useIsMobile } from '../../hooks/useIsMobile';
-import { useBackInterceptor } from '../../hooks/useBackInterceptor';
+import { useAnchoredModal } from '../../hooks/ui/useAnchoredModal';
+import { useGlassReady } from '../../hooks/ui/useGlassReady';
+import { useIsMobile } from '../../hooks/ui/useIsMobile';
+import { useBackInterceptor } from '../../hooks/ui/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { SecretInput } from '../ui/Controls';
 import { ModalBackdrop } from '../ui/ModalBackdrop';

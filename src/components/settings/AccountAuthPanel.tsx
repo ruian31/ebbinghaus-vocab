@@ -3,8 +3,8 @@ import { motion } from 'motion/react';
 import { CheckCircle2, LogIn, LogOut, RefreshCw, UserPlus } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
-import type { SupabaseAuthState } from '../../hooks/useSupabaseAuth';
-import type { SyncStatus } from '../../hooks/useSync';
+import type { SupabaseAuthState } from '../../hooks/account/useSupabaseAuth';
+import type { SyncStatus } from '../../hooks/account/useSync';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { SecretInput } from '../ui/Controls';
 

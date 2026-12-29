@@ -9,7 +9,7 @@
 - `src/types/vocab.ts`：核心数据模型 `WordItem`、`ReviewLog`、`UserSettings`、`SyncPayload`
 - `src/lib/learning/ebbinghaus.ts`：学习日对齐、复习调度、保持率公式、队列构建与恢复（纯函数）
 - `src/lib/storage/db.ts`：Dexie v4 (`EbbinghausVocabDB`) Schema、初始化、设置读写、事务级合并与重置
-- `src/hooks/useStudySession.ts`：背词主状态机（队列、评分动画上下文、加练持久化、撤销栈）
+- `src/hooks/study/useStudySession.ts`：背词主状态机（队列、评分动画上下文、加练持久化、撤销栈）
 - `src/lib/learning/mnemonics.ts`：多候选助记的合并、切换、追加、批量追加与编辑
 - `src/lib/ai/`（`config.ts` / `client.ts` / `models.ts` / `mnemonic.ts` / `wordRoot.ts` / `crypto.ts`）：多平台 AI 网关、模型拉取缓存、助记/词根生成与 AES-256-GCM 端到端加密配置同步
 - `src/lib/learning/stats.ts`：未来复习预测、热力图与记忆保持率聚合
@@ -53,7 +53,7 @@
 
 ---
 
-## 学习会话与撤销机制（`src/hooks/useStudySession.ts`）
+## 学习会话与撤销机制（`src/hooks/study/useStudySession.ts`）
 
 - 支持四种加练模式（`ExtraQueueMode`）：`'extra-new' | 'extra-due' | 'ahead' | 'lapsed'`，队列快照持久化在 `localStorage['ebbinghaus-extra-queue-v1']`，跨天或切书时由 `restorePersistedExtraQueue` / `reconcileActiveExtraQueue` 校验清理。
 - **撤销栈**：最多保留 `MAX_UNDO_HISTORY = 20` 步；撤销时会恢复单词快照，并把对应 `ReviewLog` 标记为墓碑（`deleted: true`）而非直接物理抹掉，防止云同步把误评日志拉回。

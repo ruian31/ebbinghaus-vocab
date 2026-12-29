@@ -16,7 +16,7 @@ import {
   GITHUB_REPO_URL,
 } from '../../lib/platform/appInstall';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
-import { usePwaInstall } from '../../hooks/usePwaInstall';
+import { usePwaInstall } from '../../hooks/platform/usePwaInstall';
 import { InstallAppGuideModal } from './InstallAppGuideModal';
 
 export function AppInstallAboutCard() {

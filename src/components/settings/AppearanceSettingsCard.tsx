@@ -4,7 +4,7 @@ import { GlassTabs } from '@/components/liquid-glass';
 import type { MobileRatingLayout, ThemeMode, UserSettings } from '../../types/vocab';
 import { SPRING_SNAPPY } from '../../lib/ui/motion';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
-import { useIsMobile } from '../../hooks/useIsMobile';
+import { useIsMobile } from '../../hooks/ui/useIsMobile';
 import { triggerHapticImpact } from '../../lib/platform/native';
 import {
   isThemeTransitionActive,

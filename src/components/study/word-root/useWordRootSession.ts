@@ -29,7 +29,7 @@ import {
   type MorphemeFamilyResult,
   type WordLookupResult,
 } from '../../../lib/dicts/wordLookup';
-import { useBackInterceptor } from '../../../hooks/useBackInterceptor';
+import { useBackInterceptor } from '../../../hooks/ui/useBackInterceptor';
 import type { WordLookupTarget, WordRootController } from './types';
 
 interface SyncLookupSnapshot {

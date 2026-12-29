@@ -28,8 +28,8 @@ import type {
   AiProviderId,
   UserSettings,
 } from '../../types/vocab';
-import type { SyncStatus } from '../../hooks/useSync';
-import type { SupabaseAuthState } from '../../hooks/useSupabaseAuth';
+import type { SyncStatus } from '../../hooks/account/useSync';
+import type { SupabaseAuthState } from '../../hooks/account/useSupabaseAuth';
 import {
   AI_MNEMONIC_STYLES,
   AI_PROVIDER_PRESETS,

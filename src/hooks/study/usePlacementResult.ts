@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PlacementResult } from '../types/vocab';
+import type { PlacementResult } from '../../types/vocab';
 import {
   loadPlacementResult,
   savePlacementResult,
   subscribePlacementResultChanged,
-} from '../lib/storage/db';
+} from '../../lib/storage/db';
 
 export function usePlacementResult(enabled = true) {
   const [result, setResult] = useState<PlacementResult | null>(null);

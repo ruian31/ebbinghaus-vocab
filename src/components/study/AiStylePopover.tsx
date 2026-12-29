@@ -10,7 +10,7 @@ import {
   toggleAiMnemonicStyle,
 } from '../../lib/ai';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
-import { useBackInterceptor } from '../../hooks/useBackInterceptor';
+import { useBackInterceptor } from '../../hooks/ui/useBackInterceptor';
 import { POPOVER_ENTER_TRANSITION, POPOVER_EXIT_TRANSITION } from '../../lib/ui/motion';
 
 interface AiStylePopoverProps {

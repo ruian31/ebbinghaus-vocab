@@ -27,10 +27,10 @@ import {
   markSwipeHintDismissed,
   shouldShowSwipeHint,
 } from '../lib/ui/swipeHint';
-import { useIsMobile } from '../hooks/useIsMobile';
-import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
-import { useMobileKeyboardOpen } from '../hooks/useMobileKeyboardOpen';
-import type { CardDragContext, useStudySession } from '../hooks/useStudySession';
+import { useIsMobile } from '../hooks/ui/useIsMobile';
+import { useKeyboardShortcuts } from '../hooks/ui/useKeyboardShortcuts';
+import { useMobileKeyboardOpen } from '../hooks/ui/useMobileKeyboardOpen';
+import type { CardDragContext, useStudySession } from '../hooks/study/useStudySession';
 import { BookSwitchTooltip } from '../components/study/BookSwitchTooltip';
 import { EmptyBookWelcome } from '../components/study/EmptyBookWelcome';
 import { FLASHCARD_HEIGHT_CLASS } from '../components/study/Flashcard';

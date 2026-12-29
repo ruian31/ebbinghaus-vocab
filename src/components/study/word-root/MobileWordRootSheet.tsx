@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, GitBranch, X } from 'lucide-react';
 import type { AccentType } from '../../../types/vocab';
 import { SHEET_EXIT_TRANSITION } from '../../../lib/ui/motion';
-import type { useMobileResizableSheet } from '../../../hooks/useMobileResizableSheet';
+import type { useMobileResizableSheet } from '../../../hooks/ui/useMobileResizableSheet';
 import { ModalBackdrop } from '../../ui/ModalBackdrop';
 import {
   MorphemeBreakdownSection,

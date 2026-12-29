@@ -10,8 +10,8 @@ import {
 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import type { SupabaseAuthMode, UserSettings } from '../../types/vocab';
-import type { SyncStatus } from '../../hooks/useSync';
-import type { SupabaseAuthState } from '../../hooks/useSupabaseAuth';
+import type { SyncStatus } from '../../hooks/account/useSync';
+import type { SupabaseAuthState } from '../../hooks/account/useSupabaseAuth';
 import { DEFAULT_SETTINGS, HAS_ENV_SUPABASE } from '../../lib/learning/ebbinghaus';
 import {
   getSupabaseHost,

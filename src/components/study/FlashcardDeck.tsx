@@ -12,7 +12,7 @@ import type {
 } from '../../types/vocab';
 import { triggerHapticSelection } from '../../lib/platform/native';
 import type { SpellingResultSummary } from '../../lib/learning/spelling';
-import type { CardDragContext, CardExitTransition } from '../../hooks/useStudySession';
+import type { CardDragContext, CardExitTransition } from '../../hooks/study/useStudySession';
 import {
   FLASHCARD_HEIGHT_CLASS,
   Flashcard,

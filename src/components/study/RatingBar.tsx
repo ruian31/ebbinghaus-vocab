@@ -5,7 +5,7 @@ import { GlassButton } from '@/components/liquid-glass';
 import type { MobileRatingLayout, ReviewRating, ShortcutMap, StudyMode } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/ui/shortcuts';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
-import { useIsMobile } from '../../hooks/useIsMobile';
+import { useIsMobile } from '../../hooks/ui/useIsMobile';
 import { triggerHapticSelection } from '../../lib/platform/native';
 
 interface RatingBarProps {

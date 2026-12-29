@@ -22,10 +22,10 @@ import {
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
 import type { TabKey } from '../../types/vocab';
-import type { SyncStatus } from '../../hooks/useSync';
-import { usePwaInstall } from '../../hooks/usePwaInstall';
-import { useIsMobile } from '../../hooks/useIsMobile';
-import { useMobileKeyboardOpen } from '../../hooks/useMobileKeyboardOpen';
+import type { SyncStatus } from '../../hooks/account/useSync';
+import { usePwaInstall } from '../../hooks/platform/usePwaInstall';
+import { useIsMobile } from '../../hooks/ui/useIsMobile';
+import { useMobileKeyboardOpen } from '../../hooks/ui/useMobileKeyboardOpen';
 import { GITHUB_REPO_URL } from '../../lib/platform/appInstall';
 import { SPRING_SNAPPY } from '../../lib/ui/motion';
 import { recordThemeTransitionOriginFromEvent } from '../../lib/ui/themeTransition';

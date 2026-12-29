@@ -31,7 +31,7 @@ import {
 } from '../../lib/platform/sound';
 import { triggerHapticImpact, triggerHapticNotification } from '../../lib/platform/native';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
-import { useIsMobile } from '../../hooks/useIsMobile';
+import { useIsMobile } from '../../hooks/ui/useIsMobile';
 
 export interface SpellInputBridge {
   focused: boolean;

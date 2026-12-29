@@ -4,11 +4,11 @@ import { motion } from 'motion/react';
 import { GlassCard } from '@/components/liquid-glass';
 import { SHEET_EXIT_TRANSITION, refreshNestedGlass } from '../../lib/ui/motion';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
-import { useAnchoredModal } from '../../hooks/useAnchoredModal';
-import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { useGlassReady } from '../../hooks/useGlassReady';
-import { useIsMobile } from '../../hooks/useIsMobile';
-import { useMobileResizableSheet } from '../../hooks/useMobileResizableSheet';
+import { useAnchoredModal } from '../../hooks/ui/useAnchoredModal';
+import { useBackInterceptor } from '../../hooks/ui/useBackInterceptor';
+import { useGlassReady } from '../../hooks/ui/useGlassReady';
+import { useIsMobile } from '../../hooks/ui/useIsMobile';
+import { useMobileResizableSheet } from '../../hooks/ui/useMobileResizableSheet';
 import { ModalBackdrop } from './ModalBackdrop';
 
 export type MobileResizableSheetHandle = ReturnType<typeof useMobileResizableSheet>;

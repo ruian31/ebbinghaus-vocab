@@ -11,7 +11,7 @@
 - `capacitor.config.ts`：Capacitor 应用 ID（`app.ebbinghaus.vocab`）、插件与开发热重载配置
 - `src/lib/platform/native.ts`：平台判断、状态栏、启动屏、触觉反馈、Android 物理返回键拦截
 - `src/lib/platform/speech.ts`：跨端发音引擎（原生端优先 `@capacitor-community/text-to-speech`，Web 端优先在线真人发音 + LRU 缓存/超时/熔断 + WebView 解锁，异常回退 Web Speech API）
-- `src/lib/platform/reminders.ts` & `src/hooks/useReminders.ts`：未来 7 天每日本地通知规划与权限管理
+- `src/lib/platform/reminders.ts` & `src/hooks/platform/useReminders.ts`：未来 7 天每日本地通知规划与权限管理
 - `scripts/android-env.mjs`：Android SDK / JDK 自动探测、ADB 设备/转发封装、局域网 IP 探测与调试壳状态指纹
 - `scripts/android-dev.mjs`：真机 Live Reload 一键脚本（支持 USB `adb reverse` 与局域网 Wi-Fi 模式，自动复用已安装调试壳）
 - `scripts/android-build.mjs`：离线 APK 构建脚本（自动剥离 `CAP_SERVER_URL`、执行前端构建、`cap sync`、Gradle 打包与 `adb` 安装）
@@ -63,7 +63,7 @@
   npm run android:install                      # 构建并 adb install -r + 启动真机离线应用
   ```
 - **Release 正式签名配置**：`android/app/build.gradle` 支持从环境变量（`ANDROID_KEYSTORE_FILE`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）或 `android/keystore.properties`（字段 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`，均已加入 `.gitignore`）读取签名信息；仅在四项齐全且证书文件存在时启用正式签名。
-- **Web 端安装 PWA 与下载 APK 入口**：`src/lib/platform/appInstall.ts` 与 `src/hooks/usePwaInstall.ts` 在启动阶段捕获 `beforeinstallprompt` / `appinstalled`，并在 `AppShell`（仅 Web 未安装态）与 `SettingsPage`（「客户端与关于」卡片）提供 PWA 安装指引与 Android APK 下载入口；可通过 `VITE_ANDROID_APK_URL` 指定自定义 APK 直链（如 Cloudflare R2），留空默认跳转 GitHub Releases 最新版。
+- **Web 端安装 PWA 与下载 APK 入口**：`src/lib/platform/appInstall.ts` 与 `src/hooks/platform/usePwaInstall.ts` 在启动阶段捕获 `beforeinstallprompt` / `appinstalled`，并在 `AppShell`（仅 Web 未安装态）与 `SettingsPage`（「客户端与关于」卡片）提供 PWA 安装指引与 Android APK 下载入口；可通过 `VITE_ANDROID_APK_URL` 指定自定义 APK 直链（如 Cloudflare R2），留空默认跳转 GitHub Releases 最新版。
 
 ---
 

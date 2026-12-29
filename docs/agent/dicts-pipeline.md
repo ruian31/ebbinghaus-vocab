@@ -14,7 +14,7 @@
 - `public/_headers`：Cloudflare 静态资产响应头（为 `/dicts/*` 开启 CORS 与 `max-age=300, stale-while-revalidate=86400`）
 - `src/data/seedWords.ts`：内置入门词书 `starter-core`（36 个高频词，随 JS 打包，不走 `/dicts/`）
 - `src/lib/dicts/dictLoader.ts`：词库目录合并、云端热更拉取、按需安装/卸载、元数据无损回填
-- `src/hooks/useDictCatalog.ts`：词书列表状态、热更检查与安装进度 Hook
+- `src/hooks/vocab/useDictCatalog.ts`：词书列表状态、热更检查与安装进度 Hook
 - `scripts/sync-opensource-dicts.mjs`：从 `RealKai42/qwerty-learner` 拉取、合并上下册并生成词书 JSON
 - `scripts/enrich-mnemonics.mjs`：从 `kajweb/dict` 补充多版本助记、同根词、短语与双语例句
 - `scripts/stamp-dict-versions.mjs`：为 `public/dicts/index.json` 计算并写入 12 位 SHA-256 `version`

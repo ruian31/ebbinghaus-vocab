@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { WordItem } from '../types/vocab';
+import type { WordItem } from '../../types/vocab';
 import {
   getLoadedGlobalSearchIndexSync,
   loadGlobalSearchIndex,
   searchGlobalWords,
   type GlobalWordSearchHit,
   type LoadedGlobalSearchIndex,
-} from '../lib/dicts/globalSearch';
+} from '../../lib/dicts/globalSearch';
 
 interface UseGlobalWordSearchOptions {
   /** 是否需要启用跨书全库索引（开启后按需懒加载 /dicts/search-index.json 并常驻内存） */

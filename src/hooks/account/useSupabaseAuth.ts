@@ -5,14 +5,14 @@ import {
   deriveAccountVaultSecret,
   loadAccountVaultSecret,
   saveAccountVaultSecret,
-} from '../lib/ai';
-import { isNetworkVerificationError, timingSafeEqualString } from '../lib/storage/resetGuard';
+} from '../../lib/ai';
+import { isNetworkVerificationError, timingSafeEqualString } from '../../lib/storage/resetGuard';
 import {
   authEmailToDisplayName,
   getSupabaseClient,
   usernameToAuthEmail,
   validateUsername,
-} from '../lib/storage/supabaseClient';
+} from '../../lib/storage/supabaseClient';
 
 export interface SupabaseAuthState {
   user: User | null;

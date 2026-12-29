@@ -21,7 +21,7 @@ import {
   formatAiStyleSummary,
 } from '../../lib/ai';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/learning/mnemonics';
-import { useAiMnemonicGenerator } from '../../hooks/useAiMnemonicGenerator';
+import { useAiMnemonicGenerator } from '../../hooks/study/useAiMnemonicGenerator';
 import {
   AdaptiveModalSheet,
   MobileSheetGrabHandle,

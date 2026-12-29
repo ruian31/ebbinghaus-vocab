@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SettingsSection, TabKey } from '../types/vocab';
+import type { SettingsSection, TabKey } from '../../types/vocab';
 import {
   buildRoutePath,
   getCanonicalUrl,
   getRouteTitle,
   parseRoute,
-} from '../lib/ui/router';
+} from '../../lib/ui/router';
 import {
   extractReturnSnapshotFromHistoryState,
   isSameRouteTarget,
   popReturnEntry,
   pushReturnEntry,
   type ReturnEntry,
-} from '../lib/ui/navigationStack';
+} from '../../lib/ui/navigationStack';
 
 export interface NavigateOptions {
   /** 是否记录本次来源位置，供返回键 / 浏览器后退回到原页面及滚动位置 */

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isModalOverlayActive } from '../lib/ui/modalBackgroundFreeze';
+import { isModalOverlayActive } from '../../lib/ui/modalBackgroundFreeze';
 import { useIsMobile } from './useIsMobile';
 
 function isTextInputElement(el: Element | null): el is HTMLElement {

@@ -24,10 +24,10 @@ import {
   SUPABASE_SETUP_SQL,
 } from '../../lib/storage/sync';
 import { refreshNestedGlass, SPRING_SNAPPY } from '../../lib/ui/motion';
-import { useAnchoredModal } from '../../hooks/useAnchoredModal';
-import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { useGlassReady } from '../../hooks/useGlassReady';
-import { useIsMobile } from '../../hooks/useIsMobile';
+import { useAnchoredModal } from '../../hooks/ui/useAnchoredModal';
+import { useBackInterceptor } from '../../hooks/ui/useBackInterceptor';
+import { useGlassReady } from '../../hooks/ui/useGlassReady';
+import { useIsMobile } from '../../hooks/ui/useIsMobile';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 

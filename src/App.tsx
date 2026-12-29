@@ -26,17 +26,17 @@ import {
 import type { TabKey, UserSettings, WordItem } from './types/vocab';
 import type { DailyReviewFilter } from './lib/learning/dailyReview';
 import type { LapsedTier } from './lib/learning/lapsedWords';
-import { useGlassReady, waitForGlassReady } from './hooks/useGlassReady';
-import { useSettings } from './hooks/useSettings';
-import { useIsMobile } from './hooks/useIsMobile';
-import { useTheme } from './hooks/useTheme';
-import { useReminders } from './hooks/useReminders';
-import { useSupabaseAuth } from './hooks/useSupabaseAuth';
-import { useSync } from './hooks/useSync';
-import { useStudySession } from './hooks/useStudySession';
-import { useDictCatalog } from './hooks/useDictCatalog';
-import { usePlacementResult } from './hooks/usePlacementResult';
-import { useRouteState } from './hooks/useRouteState';
+import { useGlassReady, waitForGlassReady } from './hooks/ui/useGlassReady';
+import { useSettings } from './hooks/account/useSettings';
+import { useIsMobile } from './hooks/ui/useIsMobile';
+import { useTheme } from './hooks/platform/useTheme';
+import { useReminders } from './hooks/platform/useReminders';
+import { useSupabaseAuth } from './hooks/account/useSupabaseAuth';
+import { useSync } from './hooks/account/useSync';
+import { useStudySession } from './hooks/study/useStudySession';
+import { useDictCatalog } from './hooks/vocab/useDictCatalog';
+import { usePlacementResult } from './hooks/study/usePlacementResult';
+import { useRouteState } from './hooks/ui/useRouteState';
 import { AppShell } from './components/layout/AppShell';
 import { AppToaster, toast } from './components/ui/Toast';
 import {

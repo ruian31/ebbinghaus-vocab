@@ -23,9 +23,9 @@ import {
 } from '../../lib/poster/posterShare';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { triggerHapticImpact, triggerHapticNotification } from '../../lib/platform/native';
-import { useAnchoredModal } from '../../hooks/useAnchoredModal';
-import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { useIsMobile } from '../../hooks/useIsMobile';
+import { useAnchoredModal } from '../../hooks/ui/useAnchoredModal';
+import { useBackInterceptor } from '../../hooks/ui/useBackInterceptor';
+import { useIsMobile } from '../../hooks/ui/useIsMobile';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 
 const POSTER_PREFS_STORAGE_KEY = 'ebbinghaus-checkin-poster-prefs-v1';

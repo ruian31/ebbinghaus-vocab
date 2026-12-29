@@ -29,7 +29,7 @@ import { triggerHapticImpact } from '../../lib/platform/native';
 import type { SpellingResultSummary } from '../../lib/learning/spelling';
 import { isSpeechMatching, speakExample, stopSpeaking } from '../../lib/platform/speech';
 import { tokenizeSentenceForLookup } from '../../lib/dicts/wordRoots';
-import { useIsMobile } from '../../hooks/useIsMobile';
+import { useIsMobile } from '../../hooks/ui/useIsMobile';
 import { SpeakingWaveIcon, useSpeechPlaybackState } from '../ui/SpeakingWaveIcon';
 import { ListeningPrompt } from './ListeningPrompt';
 import { MnemonicBox } from './MnemonicBox';

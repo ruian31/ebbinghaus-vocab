@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { ThemeMode, UserSettings } from '../types/vocab';
-import { DEFAULT_SETTINGS } from '../lib/learning/ebbinghaus';
-import { loadSettings, saveSettings } from '../lib/storage/db';
-import { isLiquidGlassEnabled, setLiquidGlassEnabled } from '../lib/ui/liquidGlassMode';
-import { syncNativeStatusBar } from '../lib/platform/native';
+import type { ThemeMode, UserSettings } from '../../types/vocab';
+import { DEFAULT_SETTINGS } from '../../lib/learning/ebbinghaus';
+import { loadSettings, saveSettings } from '../../lib/storage/db';
+import { isLiquidGlassEnabled, setLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
+import { syncNativeStatusBar } from '../../lib/platform/native';
 import {
   clearThemeTransitionOrigin,
   runThemeTransition,
   waitForThemeTransitionIdle,
-} from '../lib/ui/themeTransition';
-import { applyThemeToDocument, resolveIsDark } from './useTheme';
+} from '../../lib/ui/themeTransition';
+import { applyThemeToDocument, resolveIsDark } from '../platform/useTheme';
 
 function getInitialTheme(): ThemeMode {
   try {

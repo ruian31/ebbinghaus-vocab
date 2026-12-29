@@ -5,7 +5,7 @@ import {
   getRecentModalOrigin,
   type AnchoredModalGeometry,
   type ModalOriginRect,
-} from '../lib/ui/modalOrigin';
+} from '../../lib/ui/modalOrigin';
 
 /** Exponential non-linear ease-out: snappy launch from button + long buttery deceleration tail */
 const ENTER_TRANSFORM_EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';

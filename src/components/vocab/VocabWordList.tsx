@@ -5,7 +5,7 @@ import type { AccentType, WordItem, WordStatus } from '../../types/vocab';
 import { formatLastLapsedLabel, type LapsedWordEntry } from '../../lib/learning/lapsedWords';
 import { estimateRetention } from '../../lib/learning/ebbinghaus';
 import { speakWord } from '../../lib/platform/speech';
-import { useAutoLoadMore } from '../../hooks/useAutoLoadMore';
+import { useAutoLoadMore } from '../../hooks/ui/useAutoLoadMore';
 
 export type VocabFilter = 'all' | 'lapsed' | WordStatus;
 

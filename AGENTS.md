@@ -43,7 +43,7 @@ src/
 ├── App.tsx / main.tsx       # 启动编排、启动屏/玻璃就绪、SW 平台隔离
 ├── types/vocab.ts           # 全局核心类型定义（WordItem / ReviewLog / UserSettings / SyncPayload）
 ├── pages/                   # 4 个主页面：StudyPage / VocabPage / StatsPage / SettingsPage
-├── hooks/                   # 页面与领域状态 hooks（useStudySession / useSync / useDictCatalog 等）
+├── hooks/                   # 按子域组织的 React hooks（study/ vocab/ account/ ui/ platform/）
 ├── lib/                     # 按领域子目录组织的纯逻辑与桥接层 + 测试 (__tests__/)
 │   ├── ai/                  # 多平台 AI 网关、模型列表、助记/词根生成与加密配置
 │   ├── learning/            # 艾宾浩斯算法、助记、拼写、复盘、易忘词、统计与记忆曲线

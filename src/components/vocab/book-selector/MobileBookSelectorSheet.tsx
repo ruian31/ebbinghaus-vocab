@@ -4,7 +4,7 @@ import { Check, CheckSquare, Compass, Loader2, Search, Trash2, X } from 'lucide-
 import type { AccentType, DictBookMeta, PlacementResult } from '../../../types/vocab';
 import { STARTER_BOOK_ID } from '../../../lib/dicts/dictLoader';
 import { SHEET_EXIT_TRANSITION } from '../../../lib/ui/motion';
-import { useMobileResizableSheet } from '../../../hooks/useMobileResizableSheet';
+import { useMobileResizableSheet } from '../../../hooks/ui/useMobileResizableSheet';
 import { ModalBackdrop } from '../../ui/ModalBackdrop';
 import { BookPreviewView } from '../BookPreviewView';
 import { getCategoryVisual, type BookSelectorController } from './types';

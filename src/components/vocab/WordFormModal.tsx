@@ -3,10 +3,10 @@ import { X } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import type { WordItem } from '../../types/vocab';
 import { refreshNestedGlass } from '../../lib/ui/motion';
-import { useAnchoredModal } from '../../hooks/useAnchoredModal';
-import { useGlassReady } from '../../hooks/useGlassReady';
-import { useIsMobile } from '../../hooks/useIsMobile';
-import { useBackInterceptor } from '../../hooks/useBackInterceptor';
+import { useAnchoredModal } from '../../hooks/ui/useAnchoredModal';
+import { useGlassReady } from '../../hooks/ui/useGlassReady';
+import { useIsMobile } from '../../hooks/ui/useIsMobile';
+import { useBackInterceptor } from '../../hooks/ui/useBackInterceptor';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 

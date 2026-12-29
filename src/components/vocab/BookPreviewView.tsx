@@ -6,9 +6,9 @@ import { GlassInput } from '@/components/liquid-glass/glass-input';
 import type { AccentType, DictBookMeta } from '../../types/vocab';
 import { STARTER_BOOK_ID, fetchBookPreviewWords, type PreviewWordEntry } from '../../lib/dicts/dictLoader';
 import { speakWord } from '../../lib/platform/speech';
-import { useAutoLoadMore } from '../../hooks/useAutoLoadMore';
-import { useGlassReady } from '../../hooks/useGlassReady';
-import { useIsMobile } from '../../hooks/useIsMobile';
+import { useAutoLoadMore } from '../../hooks/ui/useAutoLoadMore';
+import { useGlassReady } from '../../hooks/ui/useGlassReady';
+import { useIsMobile } from '../../hooks/ui/useIsMobile';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 
 interface BookPreviewViewProps {

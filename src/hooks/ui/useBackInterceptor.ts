@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import {
   registerBackInterceptor,
   type BackInterceptorHandler,
-} from '../lib/ui/backInterceptor';
+} from '../../lib/ui/backInterceptor';
 
 /**
  * 在弹窗、弹层或弹窗内子视图打开时注册返回键关闭回调。

@@ -4,10 +4,10 @@ import { Cloud, Code2, Download, HardDrive, Keyboard, Palette, RotateCcw, Slider
 import { GlassButton, GlassSlideToConfirm, GlassTabs } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
 import type { SettingsSection, SyncPayload, UserSettings } from '../types/vocab';
-import type { NavigateOptions } from '../hooks/useRouteState';
-import type { SyncStatus } from '../hooks/useSync';
-import type { SupabaseAuthState } from '../hooks/useSupabaseAuth';
-import { useIsMobile } from '../hooks/useIsMobile';
+import type { NavigateOptions } from '../hooks/ui/useRouteState';
+import type { SyncStatus } from '../hooks/account/useSync';
+import type { SupabaseAuthState } from '../hooks/account/useSupabaseAuth';
+import { useIsMobile } from '../hooks/ui/useIsMobile';
 import {
   db,
   loadWordRootAnalyses,

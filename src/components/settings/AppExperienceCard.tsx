@@ -13,8 +13,8 @@ import {
 import { toast } from '@/components/ui/Toast';
 import type { UserSettings } from '../../types/vocab';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
-import { useBackInterceptor } from '../../hooks/useBackInterceptor';
-import { useAnchoredModal } from '../../hooks/useAnchoredModal';
+import { useBackInterceptor } from '../../hooks/ui/useBackInterceptor';
+import { useAnchoredModal } from '../../hooks/ui/useAnchoredModal';
 import { refreshNestedGlass } from '../../lib/ui/motion';
 import { computeCenteredGlassDialogStyle, getRecentModalOrigin } from '../../lib/ui/modalOrigin';
 import { ModalBackdrop } from '../ui/ModalBackdrop';

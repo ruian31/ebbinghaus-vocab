@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import type { EncryptedAiConfigBlob, UserSettings } from '../types/vocab';
+import type { EncryptedAiConfigBlob, UserSettings } from '../../types/vocab';
 import {
   type AiConfigKeySource,
   decryptAiConfig,
@@ -9,7 +9,7 @@ import {
   loadAccountVaultSecret,
   MIN_AI_SYNC_PASSPHRASE_LENGTH,
   normalizeAiConfig,
-} from '../lib/ai';
+} from '../../lib/ai';
 import {
   db,
   loadPlacementResult,
@@ -19,21 +19,21 @@ import {
   savePlacementResult,
   saveWordRootAnalyses,
   subscribeLocalDataChanged,
-} from '../lib/storage/db';
+} from '../../lib/storage/db';
 import {
   downloadMissingSyncedBooks,
   parseActiveBookIds,
   reconcileRemovedBooksAndFindMissing,
-} from '../lib/dicts/dictLoader';
-import { getSupabaseClient } from '../lib/storage/supabaseClient';
-import { subscribeNativeAppStateChange } from '../lib/platform/native';
+} from '../../lib/dicts/dictLoader';
+import { getSupabaseClient } from '../../lib/storage/supabaseClient';
+import { subscribeNativeAppStateChange } from '../../lib/platform/native';
 import {
   MIN_SYNC_KEY_LENGTH,
   type SyncResult,
   syncWithGist,
   syncWithSupabase,
   syncWithSupabaseAccount,
-} from '../lib/storage/sync';
+} from '../../lib/storage/sync';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 export interface SyncRunOutcome {
