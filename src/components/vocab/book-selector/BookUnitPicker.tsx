@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, Download, Loader2, RotateCcw } from 'lucide-react';
-import { GlassButton } from '@/components/liquid-glass';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { Check, ChevronRight, Download, Loader2 } from 'lucide-react';
+import { GlassButton, GlassTabs, type GlassTabOption } from '@/components/liquid-glass';
 import type { DictBookMeta, DictUnitMeta } from '../../../types/vocab';
 import {
   formatActiveBookScopeName,
   getSelectedUnitsWordCount,
   groupBookUnitsByVolume,
 } from '../../../lib/dicts/bookUnits';
+import { SPRING_SNAPPY } from '../../../lib/ui/motion';
 
 interface BookUnitPickerProps {
   book: DictBookMeta;
@@ -24,9 +26,10 @@ interface BookUnitPickerProps {
 }
 
 /**
- * 教材分册与单元选择器（左侧分册竖栏 + 右侧 Unit 列表 + 底部确认栏，桌面端与移动端共用）：
- * - 保持底层仍为同一本词书（避免多端数据拆分混乱），但按「册 -> Unit」清晰分层
- * - 支持一键「全选本册」（如仅背必修 1）、单选/多选任意 Unit、以及按单个 Unit 预览词表
+ * 极简单列教材分册与单元选择器（桌面端与移动端共用）：
+ * - 多册教材（上/下册、必修 1/2）使用顶部居中滑动胶囊切换，释放整行阅读宽度
+ * - 单列舒展 Unit 列表：轻点行勾选单元，轻点右侧 › 进入该单元词表子页
+ * - 全屏唯一主操作固定在右下角，避免多按钮决策冲突
  */
 export function BookUnitPicker({
   book,
@@ -50,7 +53,6 @@ export function BookUnitPicker({
     () => new Set(initialSelectedUnitIds)
   );
 
-  // 自动定位到包含已选单元的第一个分册，否则停在第一册
   const resolveInitialVolume = () => {
     if (initialSelectedUnitIds.length > 0) {
       const firstMatch = volumes.find((v) =>
@@ -62,11 +64,19 @@ export function BookUnitPicker({
   };
 
   const [activeVolume, setActiveVolume] = useState<string>(resolveInitialVolume);
+  const [hasVolumeChanged, setHasVolumeChanged] = useState(false);
+  const [volumeSlideDir, setVolumeSlideDir] = useState<1 | -1>(1);
+  const [pillReady, setPillReady] = useState(false);
+  const scopeId = useId();
   const unitListRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setSelectedUnitIds(new Set(initialSelectedUnitIds));
     setActiveVolume(resolveInitialVolume());
+    setHasVolumeChanged(false);
+    setPillReady(false);
+    const timer = window.setTimeout(() => setPillReady(true), 210);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book.id]);
 
@@ -92,9 +102,7 @@ export function BookUnitPicker({
   );
 
   const summaryLabel = useMemo(() => {
-    if (isWholeBookSelection) {
-      return `整本全部`;
-    }
+    if (isWholeBookSelection) return '整本全部';
     return formatActiveBookScopeName(book, selectedList);
   }, [book, isWholeBookSelection, selectedList]);
 
@@ -121,8 +129,13 @@ export function BookUnitPicker({
     });
   };
 
-  const handleSelectVolume = (volume: string) => {
-    setActiveVolume(volume);
+  const handleSelectVolume = (nextVolume: string) => {
+    if (nextVolume === activeVolume) return;
+    const prevIdx = volumes.findIndex((v) => v.volume === activeVolume);
+    const nextIdx = volumes.findIndex((v) => v.volume === nextVolume);
+    setVolumeSlideDir(nextIdx >= prevIdx ? 1 : -1);
+    setHasVolumeChanged(true);
+    setActiveVolume(nextVolume);
     if (unitListRef.current) {
       unitListRef.current.scrollTop = 0;
     }
@@ -157,19 +170,39 @@ export function BookUnitPicker({
 
   const confirmText = isLoadingAction
     ? isInstalled
-      ? '同步单元中...'
-      : '导入词书中...'
+      ? '同步中...'
+      : '导入中...'
     : isSameAsActive
-    ? isWholeBookSelection
-      ? '继续学习整本'
-      : '继续学习所选'
+    ? '继续学习'
     : isWholeBookSelection
     ? isInstalled
       ? '学习整本'
-      : '导入并学习整本'
+      : '获取并学习整本'
     : isInstalled
-    ? '学习所选单元'
-    : '导入并学习所选';
+    ? '开始学习'
+    : '获取并学习';
+
+  const volumeTabOptions = useMemo<ReadonlyArray<GlassTabOption<string>>>(
+    () =>
+      volumes.map((vg) => {
+        const selectedInVol = vg.units.filter((u) => selectedUnitIds.has(u.id)).length;
+        return {
+          value: vg.volume,
+          'aria-label': vg.volume,
+          label: (
+            <span className="inline-flex items-center gap-1.5 leading-none">
+              <span className="text-trim">{vg.volume}</span>
+              {selectedInVol > 0 && (
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-semibold tabular-nums text-white">
+                  {selectedInVol}
+                </span>
+              )}
+            </span>
+          ),
+        };
+      }),
+    [volumes, selectedUnitIds]
+  );
 
   const dividerClass = glass
     ? 'border-black/[0.06] dark:border-white/[0.08]'
@@ -177,197 +210,201 @@ export function BookUnitPicker({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Main Split Area: Left Volume Rail + Right Unit List */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {hasMultipleVolumes && (
-          <div
-            role="tablist"
-            aria-label="教材分册"
-            className={`no-scrollbar relative shrink-0 overflow-y-auto overscroll-contain border-r py-1.5 select-none ${
-              isMobile ? 'w-[84px]' : 'w-[126px]'
-            } ${
-              glass
-                ? 'border-black/[0.06] bg-black/[0.025] dark:border-white/[0.08] dark:bg-white/[0.025]'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/55'
-            }`}
-          >
-            {volumes.map((vg) => {
-              const active = currentVolumeGroup?.volume === vg.volume;
-              const selectedInVol = vg.units.filter((u) => selectedUnitIds.has(u.id)).length;
-              const allInVol = vg.units.length > 0 && selectedInVol === vg.units.length;
-
-              return (
-                <button
-                  key={vg.volume}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => handleSelectVolume(vg.volume)}
-                  className={`relative flex w-full flex-col items-center justify-center gap-0.5 px-2 py-3 text-center transition-colors cursor-pointer ${
-                    active
-                      ? glass
-                        ? 'bg-[#fbfcfe] font-semibold text-blue-600 dark:bg-[#191d27] dark:text-blue-400'
-                        : 'bg-[var(--bg-surface)] font-semibold text-[var(--accent)]'
-                      : 'text-[var(--text-secondary)] hover:bg-black/[0.03] dark:hover:bg-white/[0.04]'
-                  }`}
-                >
-                  {active && (
-                    <span
-                      className={`absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full ${
-                        glass ? 'bg-blue-600 dark:bg-blue-400' : 'bg-[var(--accent)]'
-                      }`}
-                    />
-                  )}
-                  <span className={`max-w-full truncate ${isMobile ? 'text-[12.5px]' : 'text-[13px]'}`}>
-                    {isMobile ? vg.railLabel : vg.volume}
-                  </span>
-                  <span className="text-[10.5px] font-normal tabular-nums text-[var(--text-muted)]">
-                    {vg.units.length}单元 · {vg.totalCount}词
-                  </span>
-                  {selectedInVol > 0 && (
-                    <span
-                      className={`mt-0.5 rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
-                        allInVol
-                          ? glass
+      {/* Top Centered Volume Switcher (only for multi-volume books) */}
+      {hasMultipleVolumes && (
+        <div
+          className={`flex shrink-0 items-center justify-center border-b px-4 py-2.5 sm:px-5 ${dividerClass}`}
+        >
+          {useWebGLChrome ? (
+            <GlassTabs
+              aria-label="切换分册"
+              size="sm"
+              value={currentVolumeGroup?.volume || volumes[0].volume}
+              onValueChange={handleSelectVolume}
+              options={volumeTabOptions}
+              highlightClassName="bg-white dark:bg-[#3b475e] shadow-[0_1px_4px_rgba(15,23,42,0.1)]"
+              className="[&_[role=radio]]:min-w-[116px] border border-black/[0.06] dark:border-white/[0.12] !bg-black/[0.045] dark:!bg-white/[0.08]"
+            />
+          ) : (
+            <div
+              role="tablist"
+              aria-label="切换分册"
+              className={`relative grid w-full max-w-[280px] grid-cols-2 items-center gap-0.5 rounded-full p-[3px] select-none ${
+                glass
+                  ? 'border border-black/[0.06] bg-black/[0.045] dark:border-white/[0.1] dark:bg-white/[0.08]'
+                  : 'border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/85'
+              }`}
+            >
+              {volumes.map((vg) => {
+                const active = currentVolumeGroup?.volume === vg.volume;
+                const selectedInVol = vg.units.filter((u) => selectedUnitIds.has(u.id)).length;
+                return (
+                  <button
+                    key={vg.volume}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleSelectVolume(vg.volume)}
+                    className={`relative inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-semibold leading-none whitespace-nowrap transition-colors cursor-pointer ${
+                      active
+                        ? 'text-[var(--text-primary)] dark:text-white'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {active &&
+                      (pillReady || hasVolumeChanged ? (
+                        <motion.span
+                          layoutId={`volume-seg-pill-${scopeId}`}
+                          transition={SPRING_SNAPPY}
+                          className={`absolute inset-0 rounded-full ${
+                            glass
+                              ? 'bg-white shadow-[0_1px_4px_rgba(15,23,42,0.12)] dark:bg-white/16 dark:shadow-[0_1px_4px_rgba(0,0,0,0.35)]'
+                              : 'bg-[var(--bg-surface)] shadow-xs'
+                          }`}
+                        />
+                      ) : (
+                        <span
+                          className={`absolute inset-0 rounded-full ${
+                            glass
+                              ? 'bg-white shadow-[0_1px_4px_rgba(15,23,42,0.12)] dark:bg-white/16 dark:shadow-[0_1px_4px_rgba(0,0,0,0.35)]'
+                              : 'bg-[var(--bg-surface)] shadow-xs'
+                          }`}
+                        />
+                      ))}
+                    <span className="relative z-10 text-trim">{vg.volume}</span>
+                    {selectedInVol > 0 && (
+                      <span
+                        className={`relative z-10 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ${
+                          glass
                             ? 'bg-blue-600 text-white'
                             : 'bg-[var(--accent)] text-white'
-                          : 'bg-blue-500/15 text-blue-600 dark:bg-blue-400/20 dark:text-blue-300'
-                      }`}
-                    >
-                      {allInVol ? '全册' : `${selectedInVol}/${vg.units.length}`}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Right Unit Checklist */}
-        <div
-          ref={unitListRef}
-          style={{ contain: 'layout style' }}
-          className="scroll-stable min-h-0 flex-1 overflow-y-auto overscroll-contain"
-        >
-          {currentVolumeGroup && (
-            <>
-              <div
-                className={`sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-3.5 py-2.5 sm:px-4 backdrop-blur-md ${dividerClass} ${
-                  glass
-                    ? isMobile
-                      ? 'bg-[#fbfcfe]/94 dark:bg-[#151a24]/94'
-                      : 'bg-white/92 dark:bg-[#191d27]/92'
-                    : 'bg-[var(--bg-surface)]/95'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
-                      {currentVolumeGroup.volume}
-                    </span>
-                    <span className="shrink-0 text-[11.5px] tabular-nums text-[var(--text-muted)]">
-                      {currentVolumeGroup.units.length} 单元 · {currentVolumeGroup.totalCount} 词
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => toggleVolumeAll(currentVolumeGroup.units)}
-                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-medium active:scale-95 transition-[background-color,color,transform] cursor-pointer ${
-                    currentVolumeAllSelected
-                      ? 'bg-black/[0.06] text-[var(--text-secondary)] dark:bg-white/[0.1]'
-                      : glass
-                      ? 'bg-blue-500/12 text-blue-600 dark:bg-blue-400/18 dark:text-blue-300'
-                      : 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                  }`}
-                >
-                  {currentVolumeAllSelected
-                    ? hasMultipleVolumes
-                      ? '取消本册'
-                      : '取消全选'
-                    : hasMultipleVolumes
-                    ? '全选本册'
-                    : '全选单元'}
-                </button>
-              </div>
-
-              <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06] px-1 sm:px-2 py-1">
-                {currentVolumeGroup.units.map((unit) => {
-                  const checked = selectedUnitIds.has(unit.id);
-                  return (
-                    <div
-                      key={unit.id}
-                      role="checkbox"
-                      aria-checked={checked}
-                      tabIndex={0}
-                      onClick={() => toggleUnit(unit.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          toggleUnit(unit.id);
-                        }
-                      }}
-                      className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2.5 sm:px-3 transition-colors cursor-pointer ${
-                        checked
-                          ? 'bg-blue-500/[0.08] dark:bg-blue-400/[0.11]'
-                          : 'hover:bg-black/[0.025] active:bg-black/[0.045] dark:hover:bg-white/[0.035] dark:active:bg-white/[0.06]'
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                          checked
-                            ? glass
-                              ? 'border-blue-600 bg-blue-600 text-white'
-                              : 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                            : 'border-black/20 bg-transparent dark:border-white/25'
                         }`}
                       >
-                        {checked && <Check className="h-3 w-3" strokeWidth={2.8} />}
+                        {selectedInVol}
                       </span>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline gap-2 min-w-0">
-                          <span className="shrink-0 text-[13.5px] font-semibold text-[var(--text-primary)]">
-                            {unit.name}
-                          </span>
-                          <span className="shrink-0 text-[11.5px] tabular-nums text-[var(--text-muted)]">
-                            {unit.count} 词
-                          </span>
-                        </div>
-                        {unit.subtitle && (
-                          <p className="mt-0.5 truncate text-[12px] text-[var(--text-secondary)]">
-                            {unit.subtitle}
-                          </p>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onPreviewUnit(unit);
-                        }}
-                        title={`预览 ${unit.name} 词表`}
-                        className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium active:scale-95 transition-[background-color,color,transform] cursor-pointer ${
-                          glass
-                            ? 'bg-black/[0.045] text-[var(--text-secondary)] hover:bg-black/[0.08] hover:text-[var(--text-primary)] dark:bg-white/[0.08] dark:hover:bg-white/[0.14]'
-                            : 'border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]'
-                        }`}
-                      >
-                        <BookOpen className="h-3 w-3 shrink-0" />
-                        <span>词表</span>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
+      )}
+
+      {/* Single-Column Unit List */}
+      <div
+        ref={unitListRef}
+        style={{ contain: 'layout style' }}
+        className="scroll-stable min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
+        {currentVolumeGroup && (
+          <>
+            {/* Quiet Sub-Header Row */}
+            <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-1.5 sm:px-5">
+              <span className="text-[12px] font-medium tabular-nums text-[var(--text-muted)]">
+                {hasMultipleVolumes
+                  ? `${currentVolumeGroup.units.length} 个单元 · ${currentVolumeGroup.totalCount} 词`
+                  : `${currentVolumeGroup.volume} · ${currentVolumeGroup.units.length} 个单元`}
+              </span>
+              <button
+                type="button"
+                onClick={() => toggleVolumeAll(currentVolumeGroup.units)}
+                className="text-[12.5px] font-medium text-[var(--accent)] active:opacity-65 transition-opacity cursor-pointer"
+              >
+                {currentVolumeAllSelected
+                  ? hasMultipleVolumes
+                    ? '取消本册'
+                    : '取消全选'
+                  : hasMultipleVolumes
+                  ? '全选本册'
+                  : '全选单元'}
+              </button>
+            </div>
+
+            <motion.div
+              key={currentVolumeGroup.volume}
+              initial={hasVolumeChanged ? { opacity: 0, x: volumeSlideDir * 14 } : false}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="divide-y divide-black/[0.05] dark:divide-white/[0.06] pb-3"
+            >
+              {currentVolumeGroup.units.map((unit) => {
+                const checked = selectedUnitIds.has(unit.id);
+                return (
+                  <div
+                    key={unit.id}
+                    role="checkbox"
+                    aria-checked={checked}
+                    tabIndex={0}
+                    onClick={() => toggleUnit(unit.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleUnit(unit.id);
+                      }
+                    }}
+                    className={`flex items-center gap-3 px-4 py-3 sm:px-5 transition-colors cursor-pointer ${
+                      checked
+                        ? 'bg-blue-500/[0.06] dark:bg-blue-400/[0.09]'
+                        : 'hover:bg-black/[0.02] active:bg-black/[0.04] dark:hover:bg-white/[0.03] dark:active:bg-white/[0.06]'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-[background-color,border-color] duration-150 ${
+                        checked
+                          ? glass
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                          : 'border-black/18 bg-transparent dark:border-white/25'
+                      }`}
+                    >
+                      {checked && <Check className="h-3 w-3" strokeWidth={2.8} />}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline gap-2 min-w-0">
+                        <span
+                          className={`shrink-0 text-[14.5px] font-semibold transition-colors ${
+                            checked
+                              ? glass
+                                ? 'text-blue-700 dark:text-blue-300'
+                                : 'text-[var(--accent)]'
+                              : 'text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {unit.name}
+                        </span>
+                        {unit.subtitle && (
+                          <span className="truncate text-[13px] text-[var(--text-muted)]">
+                            {unit.subtitle}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onPreviewUnit(unit);
+                      }}
+                      title={`查看 ${unit.name} 词表`}
+                      aria-label={`查看 ${unit.name} 词表`}
+                      className="-mr-1.5 inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full px-2 text-[12px] tabular-nums text-[var(--text-muted)] hover:bg-black/[0.05] hover:text-[var(--text-primary)] active:scale-95 transition-[background-color,color,transform] dark:hover:bg-white/[0.08] cursor-pointer"
+                    >
+                      <span>{unit.count} 词</span>
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-65" />
+                    </button>
+                  </div>
+                );
+              })}
+            </motion.div>
+          </>
+        )}
       </div>
 
-      {/* Bottom Sticky Action Footer */}
+      {/* Minimal Single-Action Bottom Bar */}
       <div
         style={
           isMobile
@@ -376,7 +413,7 @@ export function BookUnitPicker({
               }
             : undefined
         }
-        className={`flex shrink-0 items-center justify-between gap-2.5 border-t px-4 py-2.5 sm:px-5 sm:py-3 ${dividerClass} ${
+        className={`flex shrink-0 items-center justify-between gap-3 border-t px-4 py-2.5 sm:px-5 sm:py-3 ${dividerClass} ${
           glass
             ? isMobile
               ? 'bg-[#fbfcfe] dark:bg-[#151a24]'
@@ -384,28 +421,21 @@ export function BookUnitPicker({
             : 'bg-[var(--bg-surface)]'
         }`}
       >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="truncate text-[12.5px] font-semibold text-[var(--text-primary)]">
-              {summaryLabel}
-            </span>
-            <span className="shrink-0 text-[11.5px] tabular-nums text-[var(--text-muted)]">
-              · {selectedWordCount.toLocaleString()} 词
-            </span>
-          </div>
-          {!isWholeBookSelection ? (
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+            {summaryLabel}
+          </span>
+          <span className="shrink-0 text-[12px] tabular-nums text-[var(--text-muted)]">
+            {selectedWordCount.toLocaleString()} 词
+          </span>
+          {!isWholeBookSelection && (
             <button
               type="button"
               onClick={() => setSelectedUnitIds(new Set())}
-              className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+              className="shrink-0 text-[12px] font-medium text-[var(--accent)] active:opacity-65 cursor-pointer"
             >
-              <RotateCcw className="h-2.5 w-2.5" />
-              <span>重置为整本</span>
+              清空
             </button>
-          ) : (
-            <p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
-              点击任意单元可单选或多选，也可点「{hasMultipleVolumes ? '全选本册' : '全选单元'}」
-            </p>
           )}
         </div>
 
