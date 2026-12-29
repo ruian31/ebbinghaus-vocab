@@ -43,7 +43,7 @@ import {
   GlassModeTransitionOverlay,
   type GlassModeTransitionState,
 } from './components/ui/GlassModeTransitionOverlay';
-import { BookSelectorModal } from './components/vocab/BookSelectorModal';
+import { BookSelectorModal } from './components/vocab/book-selector';
 import { GlobalSearchModal } from './components/vocab/GlobalSearchModal';
 import { PlacementTestModal } from './components/placement/PlacementTestModal';
 import { DailyReviewModal } from './components/study/DailyReviewModal';
