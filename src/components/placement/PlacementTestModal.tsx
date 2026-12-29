@@ -424,7 +424,11 @@ export function PlacementTestModal({
               <div className="flex h-full flex-col">
                 <div
                   className="flex shrink-0 items-center justify-end px-4 pt-3.5"
-                  style={isMobile ? { paddingTop: 'max(0.85rem, env(safe-area-inset-top))' } : undefined}
+                  style={
+                    isMobile
+                      ? { paddingTop: 'calc(0.875rem + env(safe-area-inset-top, 0px))' }
+                      : undefined
+                  }
                 >
                   <button
                     type="button"
@@ -444,7 +448,11 @@ export function PlacementTestModal({
               <div className="flex h-full flex-col">
                 <div
                   className="flex shrink-0 items-center justify-end px-4 pt-3.5"
-                  style={isMobile ? { paddingTop: 'max(0.85rem, env(safe-area-inset-top))' } : undefined}
+                  style={
+                    isMobile
+                      ? { paddingTop: 'calc(0.875rem + env(safe-area-inset-top, 0px))' }
+                      : undefined
+                  }
                 >
                   <button
                     type="button"
@@ -520,6 +528,7 @@ export function PlacementTestModal({
             isActive={activeBookSet.has(previewBook.id)}
             isInstalled={installedSet.has(previewBook.id)}
             isLoadingAction={loadingBookId === previewBook.id}
+            respectTopSafeArea={isMobile}
             onBack={() => setPreviewBook(null)}
             onChoose={handleChooseRecommended}
             onClose={onClose}

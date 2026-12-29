@@ -17,6 +17,7 @@ interface BookPreviewViewProps {
   isInstalled: boolean;
   isLoadingAction: boolean;
   mobileBottomPad?: number;
+  respectTopSafeArea?: boolean;
   onBack: () => void;
   onChoose: (book: DictBookMeta) => Promise<void>;
   onRemove?: (bookId: string) => Promise<void>;
@@ -33,6 +34,7 @@ export function BookPreviewView({
   isInstalled,
   isLoadingAction,
   mobileBottomPad = 0,
+  respectTopSafeArea = false,
   onBack,
   onChoose,
   onRemove,
@@ -91,6 +93,10 @@ export function BookPreviewView({
     [filtered, visibleCount]
   );
 
+  const showMobileRemoveFooter = Boolean(
+    isMobile && isInstalled && book.id !== STARTER_BOOK_ID && onRemove
+  );
+
   if (!useWebGLChrome) {
     return (
       <motion.div
@@ -115,6 +121,11 @@ export function BookPreviewView({
               ? 'border-black/8 dark:border-white/10'
               : 'border-[var(--border-subtle)]'
           }`}
+          style={
+            isMobile && respectTopSafeArea
+              ? { paddingTop: 'calc(0.875rem + env(safe-area-inset-top, 0px))' }
+              : undefined
+          }
         >
           <div className="flex min-w-0 items-center gap-2">
             <button
@@ -244,6 +255,10 @@ export function BookPreviewView({
               ? {
                   paddingBottom: `calc(${mobileBottomPad}px + max(1rem, env(safe-area-inset-bottom)))`,
                 }
+              : isMobile && !showMobileRemoveFooter
+              ? {
+                  paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))',
+                }
               : undefined),
           }}
           className="scroll-stable flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5"
@@ -336,7 +351,7 @@ export function BookPreviewView({
           )}
         </div>
 
-        {isMobile && isInstalled && book.id !== STARTER_BOOK_ID && onRemove && (
+        {showMobileRemoveFooter && onRemove && (
           <div
             className={`flex shrink-0 items-center justify-between gap-2 border-t px-4 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${
               glass

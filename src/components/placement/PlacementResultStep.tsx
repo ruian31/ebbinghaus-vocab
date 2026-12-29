@@ -92,7 +92,11 @@ export function PlacementResultStep({
             ? 'border-black/8 dark:border-white/10'
             : 'border-[var(--border-subtle)]'
         }`}
-        style={isMobile ? { paddingTop: 'max(0.85rem, env(safe-area-inset-top))' } : undefined}
+        style={
+          isMobile
+            ? { paddingTop: 'calc(0.875rem + env(safe-area-inset-top, 0px))' }
+            : undefined
+        }
       >
         <div className="flex items-center gap-2 min-w-0">
           <h3 className="truncate text-[15.5px] font-semibold text-[var(--text-primary)]">
