@@ -47,7 +47,7 @@ import { BookSelectorModal } from './components/vocab/BookSelectorModal';
 import { GlobalSearchModal } from './components/vocab/GlobalSearchModal';
 import { PlacementTestModal } from './components/placement/PlacementTestModal';
 import { DailyReviewModal } from './components/study/DailyReviewModal';
-import { WordRootSheet, type WordLookupTarget } from './components/study/WordRootSheet';
+import { WordRootSheet, type WordLookupTarget } from './components/study/word-root';
 import { CheckinPosterModal } from './components/stats/CheckinPosterModal';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { StudyPage } from './pages/StudyPage';
