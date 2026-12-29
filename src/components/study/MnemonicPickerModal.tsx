@@ -19,7 +19,7 @@ import {
   DEFAULT_AI_CONFIG,
   formatAiStyleBadge,
   formatAiStyleSummary,
-} from '../../lib/aiMnemonic';
+} from '../../lib/ai';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
 import { SHEET_EXIT_TRANSITION, refreshNestedGlass } from '../../lib/motion';
 import { useAnchoredModal } from '../../hooks/useAnchoredModal';

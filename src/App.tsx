@@ -7,7 +7,7 @@ import {
   markOnboardingCompleted,
 } from './lib/db';
 import { STARTER_BOOK, isNoBookSelected } from './lib/dictLoader';
-import { isAiConfigReady } from './lib/aiMnemonic';
+import { isAiConfigReady } from './lib/ai';
 import { hasDemoQueryParam, stripDemoQueryParam } from './lib/demoMode';
 import { dispatchBackIntercept } from './lib/backInterceptor';
 import { isLiquidGlassEnabled } from './lib/liquidGlassMode';

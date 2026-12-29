@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import { ChevronRight, Lightbulb } from 'lucide-react';
 import type { AiMnemonicConfig, AiMnemonicStyle, WordItem } from '../../types/vocab';
-import { DEFAULT_AI_CONFIG } from '../../lib/aiMnemonic';
+import { DEFAULT_AI_CONFIG } from '../../lib/ai';
 import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/mnemonics';
 import { MnemonicPickerModal } from './MnemonicPickerModal';
 

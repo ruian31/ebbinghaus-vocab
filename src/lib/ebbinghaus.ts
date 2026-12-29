@@ -5,7 +5,7 @@ import type {
   WordItem,
 } from '../types/vocab';
 import { DEFAULT_SHORTCUTS } from './shortcuts';
-import { DEFAULT_AI_CONFIG } from './aiMnemonic';
+import { DEFAULT_AI_CONFIG } from './ai';
 
 export const HOUR_MS = 3600 * 1000;
 export const DAY_MS = 24 * HOUR_MS;

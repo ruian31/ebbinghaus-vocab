@@ -10,7 +10,7 @@ import {
   maskApiKey,
   sealLocalApiKeyWithKey,
   unsealLocalApiKeyWithKey,
-} from '../aiCrypto';
+} from '../ai';
 
 const sampleConfig: AiMnemonicConfig = {
   provider: 'deepseek',

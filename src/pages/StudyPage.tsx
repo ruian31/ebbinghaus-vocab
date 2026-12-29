@@ -13,7 +13,7 @@ import type {
   WordItem,
 } from '../types/vocab';
 import { isNoBookSelected } from '../lib/dictLoader';
-import { normalizeAiConfig } from '../lib/aiMnemonic';
+import { normalizeAiConfig } from '../lib/ai';
 import { previewNextInterval } from '../lib/ebbinghaus';
 import { DEFAULT_SHORTCUTS, formatKeyCode } from '../lib/shortcuts';
 import {

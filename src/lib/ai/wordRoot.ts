@@ -2,18 +2,21 @@ import type {
   AiMnemonicConfig,
   SavedWordRootAnalysis,
   WordItem,
-} from '../types/vocab';
-import {
-  buildProviderRequest,
-  extractTextFromProviderResponse,
-  isAiConfigReady,
-  normalizeAiConfig,
-  sendAiProviderRequest,
-} from './aiMnemonic';
+} from '../../types/vocab';
 import {
   parseMnemonicFormula,
   sanitizeSavedWordRootAnalysis,
-} from './wordRoots';
+} from '../wordRoots';
+import { isAiConfigReady, normalizeAiConfig } from './config';
+import {
+  buildProviderRequest,
+  diagnoseEmptyProviderResponse,
+  extractErrorDetail,
+  extractTextFromProviderResponse,
+  formatHttpError,
+  sendAiProviderRequest,
+  stripThinkingBlocks,
+} from './client';
 
 export interface WordRootPromptInput {
   word: string;
@@ -67,9 +70,7 @@ export function buildWordRootAiPrompts(input: WordRootPromptInput): {
 }
 
 function stripThinkingAndFences(rawText: string): string {
-  return String(rawText || '')
-    .replace(/<think>[\s\S]*?<\/think>/gi, '')
-    .replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, '')
+  return stripThinkingBlocks(rawText)
     .replace(/^```(?:json|text|markdown)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
@@ -144,20 +145,6 @@ export function parseAiWordRootResponse(
   });
 }
 
-function extractErrorSnippet(data: unknown, rawText: string): string {
-  if (data && typeof data === 'object') {
-    const obj = data as Record<string, unknown>;
-    const err = obj.error;
-    if (typeof err === 'string' && err.trim()) return err.trim();
-    if (err && typeof err === 'object') {
-      const msg = (err as Record<string, unknown>).message;
-      if (typeof msg === 'string' && msg.trim()) return msg.trim();
-    }
-    if (typeof obj.message === 'string' && obj.message.trim()) return obj.message.trim();
-  }
-  return rawText.trim().slice(0, 140);
-}
-
 /**
  * 调用已配置的 AI 模型为词根页生成专属结构化词根词缀拆解（独立于助记生成）
  */
@@ -183,11 +170,14 @@ export async function generateAiWordRootAnalysis(
   });
 
   if (res.status < 200 || res.status >= 300) {
-    const detail = extractErrorSnippet(res.data, res.rawText);
-    throw new Error(detail ? `AI 请求失败 (${res.status})：${detail}` : `AI 请求失败 (${res.status})`);
+    throw formatHttpError(res.status, extractErrorDetail(res.data, res.rawText));
   }
 
   const rawContent = extractTextFromProviderResponse(config.protocol, res.data);
+  if (!rawContent) {
+    throw new Error(diagnoseEmptyProviderResponse(config.protocol, res.data, res.rawText));
+  }
+
   const parsed = parseAiWordRootResponse(word.word, rawContent, Date.now());
   if (!parsed) {
     throw new Error('AI 未返回有效的词根拆解结果，请稍后重试');

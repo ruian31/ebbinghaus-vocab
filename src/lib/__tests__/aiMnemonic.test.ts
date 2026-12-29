@@ -14,7 +14,7 @@ import {
   parseAiMnemonicResponse,
   parseAvailableModelsResponse,
   toggleAiMnemonicStyle,
-} from '../aiMnemonic';
+} from '../ai';
 // @ts-expect-error 纯 ESM Cloudflare Worker 模块，在 Vitest 中直接单测其安全校验逻辑
 import { handleAiProxyRequest, resetAiProxyRateLimitBuckets } from '../../../worker/ai-proxy.mjs';
 

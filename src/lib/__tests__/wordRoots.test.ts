@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAiWordRootResponse } from '../aiWordRoot';
+import { parseAiWordRootResponse } from '../ai';
 import { decodeBankRootEntry } from '../wordRootsBank';
 import {
   analyzeWordMorphemes,

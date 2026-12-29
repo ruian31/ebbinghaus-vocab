@@ -5,10 +5,11 @@ import {
   type AiConfigKeySource,
   decryptAiConfig,
   encryptAiConfig,
+  isAiConfigReady,
   loadAccountVaultSecret,
   MIN_AI_SYNC_PASSPHRASE_LENGTH,
-} from '../lib/aiCrypto';
-import { isAiConfigReady, normalizeAiConfig } from '../lib/aiMnemonic';
+  normalizeAiConfig,
+} from '../lib/ai';
 import {
   db,
   loadPlacementResult,

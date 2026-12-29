@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { DEFAULT_AI_CONFIG } from '../../../lib/aiMnemonic';
+import { DEFAULT_AI_CONFIG } from '../../../lib/ai';
 import { refreshNestedGlass } from '../../../lib/motion';
 import { DEFAULT_SHORTCUTS } from '../../../lib/shortcuts';
 import { useLiquidGlassEnabled } from '../../../lib/liquidGlassMode';

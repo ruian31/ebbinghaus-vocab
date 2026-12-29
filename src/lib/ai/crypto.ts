@@ -1,4 +1,4 @@
-import type { AiMnemonicConfig, EncryptedAiConfigBlob } from '../types/vocab';
+import type { AiMnemonicConfig, EncryptedAiConfigBlob } from '../../types/vocab';
 
 const PBKDF2_ITERATIONS = 100_000;
 const SALT_BYTES = 16;

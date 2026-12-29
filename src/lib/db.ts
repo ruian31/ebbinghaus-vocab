@@ -11,10 +11,10 @@ import { clamp, DEFAULT_SETTINGS } from './ebbinghaus';
 import {
   generateNonExtractableLocalKey,
   isLocalSealedApiKey,
+  normalizeAiConfig,
   sealLocalApiKeyWithKey,
   unsealLocalApiKeyWithKey,
-} from './aiCrypto';
-import { normalizeAiConfig } from './aiMnemonic';
+} from './ai';
 import { isValidPlacementResult } from './placement';
 import { DEFAULT_SHORTCUTS } from './shortcuts';
 import { mergeSyncData } from './sync';

@@ -7,7 +7,7 @@ import type {
   WordItem,
   WordRootCacheMap,
 } from '../types/vocab';
-import { isValidEncryptedAiConfigBlob } from './aiCrypto';
+import { isValidEncryptedAiConfigBlob } from './ai';
 import { isValidPlacementResult } from './placement';
 import { mergeWordRootAnalyses } from './wordRoots';
 

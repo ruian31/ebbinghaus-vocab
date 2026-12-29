@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '@/components/ui/Toast';
 import type { AiMnemonicConfig, AiMnemonicStyle, WordItem } from '../types/vocab';
-import { generateAiMnemonics, isAiConfigReady } from '../lib/aiMnemonic';
+import { generateAiMnemonics, isAiConfigReady } from '../lib/ai';
 
 interface UseAiMnemonicGeneratorOptions {
   aiConfig: AiMnemonicConfig;

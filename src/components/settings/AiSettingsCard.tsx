@@ -33,19 +33,17 @@ import type { SupabaseAuthState } from '../../hooks/useSupabaseAuth';
 import {
   AI_MNEMONIC_STYLES,
   AI_PROVIDER_PRESETS,
+  decryptAiConfig,
+  deriveAccountVaultSecret,
   fetchAvailableModels,
   getAiProviderPreset,
   isAiConfigReady,
   loadCachedModels,
+  maskApiKey,
   MAX_SELECTED_STYLES,
   normalizeAiConfig,
   testAiConnection,
-} from '../../lib/aiMnemonic';
-import {
-  decryptAiConfig,
-  deriveAccountVaultSecret,
-  maskApiKey,
-} from '../../lib/aiCrypto';
+} from '../../lib/ai';
 import { notifyLocalDataChanged } from '../../lib/db';
 import { MIN_SYNC_KEY_LENGTH } from '../../lib/sync';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';

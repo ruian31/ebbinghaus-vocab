@@ -8,7 +8,7 @@ import {
   AI_MNEMONIC_STYLES,
   MAX_SELECTED_STYLES,
   toggleAiMnemonicStyle,
-} from '../../lib/aiMnemonic';
+} from '../../lib/ai';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
 import { POPOVER_ENTER_TRANSITION, POPOVER_EXIT_TRANSITION } from '../../lib/motion';

@@ -5,7 +5,7 @@ import {
   deriveAccountVaultSecret,
   loadAccountVaultSecret,
   saveAccountVaultSecret,
-} from '../lib/aiCrypto';
+} from '../lib/ai';
 import { isNetworkVerificationError, timingSafeEqualString } from '../lib/resetGuard';
 import {
   authEmailToDisplayName,

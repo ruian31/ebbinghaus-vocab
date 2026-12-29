@@ -7,8 +7,11 @@ import type {
   ShortcutMap,
   WordItem,
 } from '../../../types/vocab';
-import { DEFAULT_AI_CONFIG, isAiConfigReady } from '../../../lib/aiMnemonic';
-import { generateAiWordRootAnalysis } from '../../../lib/aiWordRoot';
+import {
+  DEFAULT_AI_CONFIG,
+  generateAiWordRootAnalysis,
+  isAiConfigReady,
+} from '../../../lib/ai';
 import { parseActiveBookIds } from '../../../lib/dictLoader';
 import { sortBookIdsForDisplay } from '../../../lib/globalSearch';
 import { triggerHapticImpact, triggerHapticNotification } from '../../../lib/native';
