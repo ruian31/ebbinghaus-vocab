@@ -124,45 +124,35 @@ export function ForgettingCurveChart({
     setSheetRequest({ filter: zone });
   };
 
+  const padClass = model.mode !== 'empty' ? 'px-5 pt-5 pb-0' : 'p-5';
   const cardClass = glass
-    ? 'rounded-[22px] border border-black/8 dark:border-white/12 bg-white/[0.92] dark:bg-[#161b26]/[0.94] md:bg-white/60 md:dark:bg-[#141822]/66 md:backdrop-blur-xl p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),var(--card-shadow)]'
-    : 'rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--card-shadow)]';
+    ? `rounded-[22px] border border-black/8 dark:border-white/12 bg-white/[0.92] dark:bg-[#161b26]/[0.94] md:bg-white/60 md:dark:bg-[#141822]/66 md:backdrop-blur-xl ${padClass} shadow-[inset_0_1px_0_rgba(255,255,255,0.16),var(--card-shadow)]`
+    : `rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] ${padClass} shadow-[var(--card-shadow)]`;
 
-  const subtitle =
-    model.mode === 'empty'
-      ? model.directlyMasteredCount > 0
-        ? `已学单词均已标熟掌握（共 ${model.directlyMasteredCount} 词）`
-        : '背完第 1 个词后，它会实时落在这条曲线上'
-      : model.mode === 'dots'
-      ? `当前 ${model.totalTracked} 个在学词 · 越靠右下越容易忘，点圆点展开词单`
-      : `当前 ${model.totalTracked} 个在学词 · 气泡越大词越多，点气泡展开词单`;
-
-  // 底部一行极简状态文案（悬停预览 / 默认提示）
+  // 底部一行简短提示（悬停实时预览，常态极简）
   const footerSummary = hoveredWordEntry
-    ? `${hoveredWordEntry.word.word} · ${hoveredWordEntry.word.meaning}（${hoveredWordEntry.retention}% · ${hoveredWordEntry.reviewHint}）`
+    ? `${hoveredWordEntry.word.word} · ${hoveredWordEntry.word.meaning}（${hoveredWordEntry.retention}%）`
     : hoveredCluster
-    ? `${hoveredCluster.label}（清晰度 ${hoveredCluster.rangeLabel}）· 共 ${hoveredCluster.count} 词`
-    : model.zoneCounts.danger > 0
-    ? `有 ${model.zoneCounts.danger} 个词滑到遗忘边缘，点图形查看并抢救`
-    : `点击任意${model.mode === 'dots' ? '圆点' : '气泡'}或分区，展开对应单词清单`;
+    ? `${hoveredCluster.label} ${hoveredCluster.rangeLabel} · ${hoveredCluster.count} 词`
+    : model.mode === 'dots'
+    ? '点圆点查看词单'
+    : '点气泡查看词单';
 
   return (
     <>
       <section className={cardClass}>
         {/* Header */}
-        <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-baseline gap-2">
-              <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
-                艾宾浩斯遗忘曲线
-              </h3>
-              {model.directlyMasteredCount > 0 && model.mode !== 'empty' && (
-                <span className="text-[11.5px] text-[var(--text-muted)]">
-                  另已掌握 {model.directlyMasteredCount} 词
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 text-[12px] text-[var(--text-secondary)]">{subtitle}</p>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-baseline gap-2 min-w-0">
+            <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
+              艾宾浩斯遗忘曲线
+            </h3>
+            {model.mode !== 'empty' && (
+              <span className="text-[12px] tabular-nums text-[var(--text-muted)]">
+                在学 {model.totalTracked} 词
+                {model.directlyMasteredCount > 0 ? ` · 已掌握 ${model.directlyMasteredCount}` : ''}
+              </span>
+            )}
           </div>
 
           {model.mode !== 'empty' && (
@@ -185,8 +175,8 @@ export function ForgettingCurveChart({
                 }`}
               />
               {model.zoneCounts.danger > 0
-                ? `${model.zoneCounts.danger} 词快要忘了`
-                : '记忆状态稳固'}
+                ? `${model.zoneCounts.danger} 词快忘了`
+                : '记忆稳固'}
             </button>
           )}
         </div>
@@ -266,7 +256,9 @@ export function ForgettingCurveChart({
                 textAnchor="middle"
                 className="fill-[var(--text-muted)] text-[12.5px]"
               >
-                完成首个单词学习后，实时展示你的记忆位置
+                {model.directlyMasteredCount > 0
+                  ? `已学单词均已掌握（${model.directlyMasteredCount} 词）`
+                  : '背完首个单词后显示'}
               </text>
             </>
           ) : (
@@ -468,10 +460,10 @@ export function ForgettingCurveChart({
           })}
         </svg>
 
-        {/* Clean single-row hairline footer matching ForecastAndHeatmap & LapsedWordsOverviewCard */}
+        {/* Clean single-row hairline footer with exact symmetric top/bottom padding */}
         {model.mode !== 'empty' && (
-          <div className="mt-1.5 flex items-center justify-between gap-3 border-t border-[var(--border-subtle)]/75 pt-3">
-            <span className="min-w-0 truncate text-[12px] text-[var(--text-secondary)]">
+          <div className="mt-1.5 flex items-center justify-between gap-3 border-t border-[var(--border-subtle)]/75 py-3.5">
+            <span className="min-w-0 truncate text-[12px] leading-none text-[var(--text-secondary)]">
               {footerSummary}
             </span>
 
@@ -482,7 +474,7 @@ export function ForgettingCurveChart({
                   filter: model.zoneCounts.danger > 0 ? 'danger' : 'all',
                 })
               }
-              className={`inline-flex shrink-0 items-center gap-0.5 text-[12.5px] font-medium hover:opacity-80 transition-opacity cursor-pointer ${
+              className={`inline-flex shrink-0 items-center gap-0.5 text-[12.5px] font-medium leading-none hover:opacity-80 transition-opacity cursor-pointer ${
                 model.zoneCounts.danger > 0
                   ? 'text-amber-600 dark:text-amber-400'
                   : 'text-[var(--accent)]'
@@ -493,7 +485,7 @@ export function ForgettingCurveChart({
                   ? `抢救 ${model.zoneCounts.danger} 词`
                   : '查看词单'}
               </span>
-              <ChevronRight className="h-3.5 w-3.5" />
+              <ChevronRight className="h-3.5 w-3.5 shrink-0" />
             </button>
           </div>
         )}

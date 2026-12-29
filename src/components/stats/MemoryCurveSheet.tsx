@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { RotateCw, Volume2, X } from 'lucide-react';
+import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import type { AccentType, WordItem } from '../../types/vocab';
 import type {
   MemoryCurveCluster,
@@ -10,17 +11,19 @@ import type {
   MemoryCurveZone,
 } from '../../lib/memoryCurve';
 import {
-  MODAL_ENTER_TRANSITION,
-  MODAL_EXIT_TRANSITION,
   SHEET_EXIT_TRANSITION,
   SPRING_SNAPPY,
+  refreshNestedGlass,
 } from '../../lib/motion';
-import { speakWord } from '../../lib/speech';
+import { isSpeechMatching, speakWord, stopSpeaking } from '../../lib/speech';
+import { useAnchoredModal } from '../../hooks/useAnchoredModal';
 import { useBackInterceptor } from '../../hooks/useBackInterceptor';
+import { useGlassReady } from '../../hooks/useGlassReady';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useMobileResizableSheet } from '../../hooks/useMobileResizableSheet';
 import { useLiquidGlassEnabled } from '../../lib/liquidGlassMode';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
+import { SpeakingWaveIcon, useSpeechPlaybackState } from '../ui/SpeakingWaveIcon';
 
 export type MemoryCurveSheetFilter = 'all' | MemoryCurveZone;
 
@@ -43,10 +46,10 @@ interface MemoryCurveSheetProps {
 
 const PAGE_SIZE = 50;
 
-const ZONE_BADGE_STYLE: Record<MemoryCurveZone, string> = {
-  safe: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
-  mid: 'bg-blue-500/12 text-blue-700 dark:text-blue-300',
-  danger: 'bg-amber-500/14 text-amber-700 dark:text-amber-300',
+const ZONE_RETENTION_TEXT: Record<MemoryCurveZone, string> = {
+  safe: 'text-emerald-600 dark:text-emerald-400',
+  mid: 'text-blue-600 dark:text-blue-400',
+  danger: 'text-amber-600 dark:text-amber-400',
 };
 
 const ZONE_DOT_STYLE: Record<MemoryCurveZone, string> = {
@@ -54,6 +57,21 @@ const ZONE_DOT_STYLE: Record<MemoryCurveZone, string> = {
   mid: 'bg-blue-500',
   danger: 'bg-amber-500',
 };
+
+/** 拼接词性与中文释义，避免词库释义自带词性前缀时出现 `adj. adj.` 重复 */
+function formatPosMeaning(pos: string, meaning: string): string {
+  const cleanPos = pos.trim();
+  const cleanMeaning = meaning.trim();
+  if (!cleanPos) return cleanMeaning;
+  if (!cleanMeaning) return cleanPos;
+  if (
+    cleanMeaning.toLowerCase().startsWith(cleanPos.toLowerCase()) ||
+    /^(?:n|v|vt|vi|adj|adv|prep|conj|pron|art|num|int|aux)\.\s*/i.test(cleanMeaning)
+  ) {
+    return cleanMeaning;
+  }
+  return `${cleanPos} ${cleanMeaning}`;
+}
 
 export function MemoryCurveSheet({
   model,
@@ -65,17 +83,31 @@ export function MemoryCurveSheet({
 }: MemoryCurveSheetProps) {
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
-  const mobileGlass = glass && isMobile;
+  const useWebGLSheet = glass && !isMobile;
+  const speechState = useSpeechPlaybackState();
 
   const [filter, setFilter] = useState<MemoryCurveSheetFilter>(request.filter);
+  const [hasFilterChanged, setHasFilterChanged] = useState(false);
   const [activeClusterId, setActiveClusterId] = useState<string | null>(
     request.clusterId ?? null
   );
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const glassReady = useGlassReady(dialogRef, 180, undefined, useWebGLSheet);
+
+  useAnchoredModal({
+    dialogRef,
+    ready: useWebGLSheet ? glassReady : true,
+    fallbackY: useWebGLSheet ? 0 : 14,
+    disabled: isMobile,
+    onEntered: () => {
+      if (useWebGLSheet) refreshNestedGlass(dialogRef.current);
+    },
+  });
+
   useBackInterceptor(true, onClose);
 
-  // Desktop Escape key dismiss
   useEffect(() => {
     if (isMobile) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -108,7 +140,6 @@ export function MemoryCurveSheet({
     if (activeCluster) {
       base = [...activeCluster.words];
     } else {
-      // 按清晰度从低到高排序，最急需复习的排在最上面
       base = model.words
         .filter((entry) => (filter === 'all' ? true : entry.zone === filter))
         .slice()
@@ -140,6 +171,7 @@ export function MemoryCurveSheet({
   const practiceCount = Math.min(practiceLimit, filteredEntries.length);
 
   const handleSelectFilter = (next: MemoryCurveSheetFilter) => {
+    setHasFilterChanged(true);
     setFilter(next);
     setActiveClusterId(null);
     setVisibleCount(PAGE_SIZE);
@@ -192,56 +224,100 @@ export function MemoryCurveSheet({
 
   const footerVisible = Boolean(onStartPractice && practiceCount > 0);
   const footerHeightReserve = footerVisible ? 76 : 20;
+  const dividerClass = glass
+    ? 'border-black/8 dark:border-white/10'
+    : 'border-[var(--border-subtle)]';
 
-  const sheetHeader = (
-    <div
-      className={`shrink-0 border-b border-[var(--border-subtle)] ${
-        isMobile ? 'touch-none' : ''
-      }`}
-      {...(isMobile ? mobileSheet.dragHandlers : {})}
-    >
-      {isMobile && (
-        <div
-          data-sheet-handle="true"
-          className="flex items-center justify-center pt-2.5 pb-1 cursor-grab active:cursor-grabbing"
-        >
-          <span className="h-1 w-10 rounded-full bg-black/15 dark:bg-white/20" />
-        </div>
-      )}
-
+  const modalBody = (
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+      {/* Header + Drag Zone */}
       <div
-        className={`flex items-center justify-between gap-2 px-5 ${
-          isMobile ? 'pt-1.5 pb-2.5' : 'pt-4 pb-2.5'
-        }`}
+        className={`shrink-0 border-b select-none ${
+          isMobile ? 'touch-none cursor-grab active:cursor-grabbing' : ''
+        } ${dividerClass}`}
+        {...(isMobile ? mobileSheet.dragHandlers : {})}
       >
-        <div className="flex items-baseline gap-2 min-w-0">
-          <h3 className="text-[15.5px] font-semibold text-[var(--text-primary)]">
-            遗忘曲线词单
-          </h3>
-          <span className="text-[12px] tabular-nums text-[var(--text-muted)]">
-            {filteredEntries.length} 词
-          </span>
-        </div>
+        {isMobile && (
+          <div
+            data-sheet-handle="true"
+            title="上下拖动调节高度，轻点切换展开"
+            className="flex justify-center pt-2.5 pb-1"
+          >
+            <span
+              className={`h-1 rounded-full transition-[width,background-color] duration-200 ${
+                mobileSheet.isNearExpanded
+                  ? 'w-11 bg-black/22 dark:bg-white/30'
+                  : 'w-9 bg-black/15 dark:bg-white/22'
+              }`}
+            />
+          </div>
+        )}
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="关闭遗忘曲线词单"
-          className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-black/6 hover:text-[var(--text-primary)] dark:hover:bg-white/10 active:scale-90 transition cursor-pointer"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex items-center justify-between gap-3 px-4 pt-2 pb-3 sm:px-5 sm:py-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h3 className="truncate text-[16px] font-semibold leading-snug tracking-tight text-[var(--text-primary)]">
+                遗忘曲线词单
+              </h3>
+              <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11.5px] font-semibold tabular-nums text-[var(--accent)]">
+                {filteredEntries.length} 词
+              </span>
+            </div>
+
+            {activeCluster && (
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] leading-snug text-[var(--text-muted)]">
+                <span>
+                  {activeCluster.label} · {activeCluster.rangeLabel}
+                </span>
+                {model.zoneCounts[activeCluster.zone] > activeCluster.count && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHasFilterChanged(true);
+                      setActiveClusterId(null);
+                    }}
+                    className="font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                  >
+                    看全区 ({model.zoneCounts[activeCluster.zone]})
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {useWebGLSheet ? (
+            <GlassButton
+              size="sm"
+              material="clear"
+              icon={<X />}
+              onClick={onClose}
+              aria-label="关闭"
+              className="w-8 shrink-0 !px-0"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="关闭"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/[0.05] text-[var(--text-secondary)] hover:bg-black/[0.09] hover:text-[var(--text-primary)] active:scale-95 transition-[background-color,color,transform] dark:bg-white/[0.08] dark:hover:bg-white/[0.13] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Filter Tabs */}
-      <div className="px-5 pb-3">
+      {/* Segmented Filter Bar — always shows active zone cleanly */}
+      <div className={`shrink-0 border-b px-4 py-2.5 sm:px-5 ${dividerClass}`}>
         <div
           role="tablist"
           aria-label="记忆状态筛选"
-          className="flex items-center gap-1 overflow-x-auto no-scrollbar rounded-xl bg-[var(--bg-subtle)] p-1"
+          className="grid grid-cols-4 gap-1 rounded-xl bg-black/[0.045] p-1 select-none dark:bg-white/[0.06]"
         >
           {filterTabs.map((tab) => {
-            const active = !activeCluster && filter === tab.id;
+            const active = activeCluster
+              ? tab.id === activeCluster.zone
+              : filter === tab.id;
             return (
               <button
                 key={tab.id}
@@ -249,9 +325,9 @@ export function MemoryCurveSheet({
                 role="tab"
                 aria-selected={active}
                 onClick={() => handleSelectFilter(tab.id)}
-                className={`relative flex shrink-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                className={`relative flex h-7.5 items-center justify-center gap-1 rounded-lg px-1 text-[12px] font-medium transition-colors cursor-pointer ${
                   active
-                    ? 'text-[var(--text-primary)]'
+                    ? 'text-[var(--text-primary)] dark:text-white'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -259,165 +335,181 @@ export function MemoryCurveSheet({
                   <motion.span
                     layoutId="memory-curve-sheet-tab"
                     transition={SPRING_SNAPPY}
-                    className="absolute inset-0 rounded-lg bg-[var(--bg-surface)] shadow-2xs"
+                    className="absolute inset-0 rounded-lg bg-white shadow-2xs dark:bg-white/14"
                   />
                 )}
                 {tab.dotClass && (
                   <span
                     aria-hidden="true"
-                    className={`relative z-10 h-1.5 w-1.5 rounded-full ${tab.dotClass}`}
+                    className={`relative z-10 hidden sm:inline-block h-1.5 w-1.5 shrink-0 rounded-full ${tab.dotClass}`}
                   />
                 )}
-                <span className="relative z-10">{tab.label}</span>
-                <span className="relative z-10 text-[11px] tabular-nums opacity-70">
+                <span className="relative z-10 truncate">{tab.label}</span>
+                <span
+                  className={`relative z-10 tabular-nums text-[11px] ${
+                    active ? 'opacity-80' : 'opacity-55'
+                  }`}
+                >
                   {tab.count}
                 </span>
               </button>
             );
           })}
         </div>
-
-        {/* Sub-filter banner when opened directly from a specific bubble */}
-        {activeCluster && (
-          <div className="mt-2 flex items-center justify-between gap-2 text-[12px] text-[var(--text-secondary)]">
-            <span className="truncate">
-              当前气泡：
-              <strong className="font-medium text-[var(--text-primary)]">
-                {activeCluster.label}（清晰度 {activeCluster.rangeLabel}）
-              </strong>
-            </span>
-            <button
-              type="button"
-              onClick={() => setActiveClusterId(null)}
-              className="shrink-0 font-medium text-[var(--accent)] hover:underline cursor-pointer"
-            >
-              看整区
-            </button>
-          </div>
-        )}
       </div>
-    </div>
-  );
 
-  const listBody = (
-    <div
-      style={
-        isMobile
-          ? {
-              paddingBottom: Math.max(
-                footerHeightReserve,
-                mobileSheet.bottomScrollPad + footerHeightReserve
-              ),
-              contain: 'layout style',
-            }
-          : undefined
-      }
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-1"
-    >
-      {displayedEntries.length === 0 ? (
-        <div className="py-12 text-center text-[13px] text-[var(--text-muted)]">
-          该区间目前没有单词
-        </div>
-      ) : (
-        <div className="divide-y divide-[var(--border-subtle)]/75">
-          {displayedEntries.map((entry) => {
-            const isFocused = request.focusWordId === entry.word.id;
-            return (
-              <div
-                key={entry.word.id}
-                className={`flex items-center justify-between gap-3 py-3 transition-colors ${
-                  isFocused
-                    ? '-mx-2 rounded-xl bg-[var(--accent-soft)]/70 px-2.5 border-b-0'
-                    : ''
-                }`}
-              >
+      {/* Breathable Full-Bleed Word List */}
+      <div
+        style={
+          isMobile
+            ? {
+                paddingBottom: Math.max(
+                  footerHeightReserve,
+                  mobileSheet.bottomScrollPad + footerHeightReserve
+                ),
+                contain: 'layout style',
+              }
+            : undefined
+        }
+        className="scroll-stable min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
+        {displayedEntries.length === 0 ? (
+          <div className="px-6 py-14 text-center text-[13px] text-[var(--text-muted)]">
+            该区间目前没有单词
+          </div>
+        ) : (
+          <motion.div
+            key={`${filter}:${activeCluster?.id ?? 'zone'}`}
+            initial={hasFilterChanged ? { opacity: 0, y: 5 } : false}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="divide-y divide-[var(--border-subtle)]/75"
+          >
+            {displayedEntries.map((entry) => {
+              const isFocused = request.focusWordId === entry.word.id;
+              const isSpeaking = isSpeechMatching(speechState, 'word', entry.word.word);
+              const meaningLine = formatPosMeaning(entry.word.pos, entry.word.meaning);
+
+              return (
                 <div
-                  role={onLookupWord ? 'button' : undefined}
-                  tabIndex={onLookupWord ? 0 : undefined}
+                  key={entry.word.id}
                   onClick={
                     onLookupWord
                       ? () => onLookupWord(entry.word.word, entry.word)
                       : undefined
                   }
-                  onKeyDown={
-                    onLookupWord
-                      ? (e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            onLookupWord(entry.word.word, entry.word);
-                          }
-                        }
-                      : undefined
-                  }
-                  className={`min-w-0 flex-1 ${onLookupWord ? 'cursor-pointer group' : ''}`}
+                  className={`group flex items-center justify-between gap-3 px-4 py-3 sm:px-5 transition-colors ${
+                    isFocused
+                      ? 'bg-[var(--accent-soft)]/55'
+                      : onLookupWord
+                      ? 'cursor-pointer hover:bg-black/[0.025] active:bg-black/[0.045] dark:hover:bg-white/[0.035] dark:active:bg-white/[0.055]'
+                      : ''
+                  }`}
                 >
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[15px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors">
-                      {entry.word.word}
-                    </span>
-                    <span
-                      className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium leading-none tabular-nums ${
-                        ZONE_BADGE_STYLE[entry.zone]
+                  {/* Left: Word + Phonetic + Clean Meaning */}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-2 min-w-0">
+                      <span className="truncate text-[15px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors">
+                        {entry.word.word}
+                      </span>
+                      {entry.word.phonetic && (
+                        <span className="hidden sm:inline truncate font-mono text-[11.5px] text-[var(--text-muted)]">
+                          {entry.word.phonetic}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 truncate text-[12.5px] leading-snug text-[var(--text-secondary)]">
+                      {meaningLine}
+                    </p>
+                  </div>
+
+                  {/* Right: Calm Aligned Retention + Hint + Speaker */}
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <div className="text-right">
+                      <div
+                        className={`text-[13px] font-semibold leading-tight tabular-nums ${
+                          ZONE_RETENTION_TEXT[entry.zone]
+                        }`}
+                      >
+                        {entry.retention}%
+                      </div>
+                      <div className="mt-0.5 text-[11px] leading-tight text-[var(--text-muted)]">
+                        {entry.reviewHint}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (isSpeaking) {
+                          stopSpeaking();
+                        } else {
+                          speakWord(entry.word.word, accent);
+                        }
+                      }}
+                      aria-label={
+                        isSpeaking
+                          ? `停止朗读 ${entry.word.word}`
+                          : `朗读 ${entry.word.word}`
+                      }
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full hover:bg-black/[0.06] active:scale-90 transition-[background-color,color,transform] dark:hover:bg-white/[0.08] cursor-pointer ${
+                        isSpeaking
+                          ? 'text-[var(--accent)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--accent)]'
                       }`}
                     >
-                      {entry.retention}%
-                    </span>
-                    <span className="text-[11.5px] text-[var(--text-muted)]">
-                      {entry.reviewHint}
-                    </span>
+                      {isSpeaking ? (
+                        <SpeakingWaveIcon className="h-3.5 w-3.5" />
+                      ) : (
+                        <Volume2 className="h-4 w-4" />
+                      )}
+                    </button>
                   </div>
-                  <p className="mt-0.5 truncate text-[12.5px] text-[var(--text-secondary)]">
-                    {entry.word.pos ? `${entry.word.pos} ` : ''}
-                    {entry.word.meaning}
-                  </p>
                 </div>
+              );
+            })}
+          </motion.div>
+        )}
 
-                <button
-                  type="button"
-                  onClick={() => speakWord(entry.word.word, accent)}
-                  aria-label={`朗读 ${entry.word.word}`}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-black/[0.06] hover:text-[var(--accent)] active:scale-90 transition dark:hover:bg-white/[0.08] cursor-pointer"
-                >
-                  <Volume2 className="h-4 w-4" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
+        {hasMore && (
+          <div className="flex justify-center py-3.5">
+            <button
+              type="button"
+              onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+              className="rounded-full bg-black/[0.05] px-4 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:bg-black/[0.09] hover:text-[var(--text-primary)] dark:bg-white/[0.08] dark:hover:bg-white/[0.13] transition cursor-pointer"
+            >
+              显示更多（{visibleCount} / {filteredEntries.length}）
+            </button>
+          </div>
+        )}
+      </div>
 
-      {hasMore && (
-        <div className="py-3 text-center">
+      {/* Desktop Refined Footer Bar */}
+      {!isMobile && footerVisible && (
+        <div
+          className={`flex shrink-0 items-center justify-between gap-3 border-t px-5 py-3 ${dividerClass}`}
+        >
+          <span className="text-[12px] text-[var(--text-muted)]">
+            按最易忘优先
+          </span>
+
           <button
             type="button"
-            onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 px-4 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+            onClick={handlePracticeClick}
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-[13px] font-medium text-white shadow-xs hover:opacity-92 active:scale-[0.98] transition cursor-pointer"
           >
-            加载更多（还剩 {filteredEntries.length - visibleCount} 词）
+            <RotateCw className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {isUrgentSelection
+                ? `抢救 ${practiceCount} 词`
+                : `巩固 ${practiceCount} 词`}
+            </span>
           </button>
         </div>
       )}
     </div>
   );
-
-  const footerButton = footerVisible ? (
-    <button
-      type="button"
-      onClick={handlePracticeClick}
-      className={`inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl px-4 text-[13.5px] font-medium text-white active:scale-[0.985] transition cursor-pointer ${
-        isUrgentSelection
-          ? 'bg-amber-600 hover:opacity-92'
-          : 'bg-[var(--accent)] hover:opacity-92'
-      }`}
-    >
-      <RotateCw className="h-3.5 w-3.5 shrink-0" />
-      <span>
-        {isUrgentSelection
-          ? `优先抢救这 ${practiceCount} 词`
-          : `开始巩固这 ${practiceCount} 词`}
-      </span>
-    </button>
-  ) : null;
 
   const content = isMobile ? (
     <div
@@ -444,18 +536,17 @@ export function MemoryCurveSheet({
           transition: SHEET_EXIT_TRANSITION,
         }}
         onClick={(e) => e.stopPropagation()}
-        className={`relative z-10 flex w-full flex-col overflow-hidden rounded-t-[28px] will-change-transform ${
-          mobileGlass
-            ? 'border-t border-x border-black/10 bg-[#fbfcfe] shadow-[0_-12px_40px_rgba(15,23,42,0.2)] dark:border-white/14 dark:bg-[#141923] dark:shadow-[0_-14px_46px_rgba(0,0,0,0.58)]'
-            : 'border-t border-x border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
+        className={`relative z-10 flex w-full flex-col overflow-hidden rounded-t-[24px] border-t border-x will-change-transform ${
+          glass
+            ? 'border-black/10 bg-[#fbfcfe] shadow-[0_-10px_36px_rgba(15,23,42,0.18)] dark:border-white/14 dark:bg-[#151a24] dark:shadow-[0_-12px_40px_rgba(0,0,0,0.55)]'
+            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
         }`}
       >
-        {sheetHeader}
-        {listBody}
+        {modalBody}
       </motion.div>
 
-      {/* Mobile bottom sticky CTA bar synced to sheet GPU motion */}
-      {footerButton && (
+      {/* Mobile Bottom Sticky CTA synced to sheet GPU motion */}
+      {footerVisible && (
         <motion.div
           style={{ y: mobileSheet.footerY }}
           exit={{
@@ -463,45 +554,62 @@ export function MemoryCurveSheet({
             transition: SHEET_EXIT_TRANSITION,
           }}
           onClick={(e) => e.stopPropagation()}
-          className={`fixed inset-x-0 bottom-0 z-20 border-t px-5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] will-change-transform ${
-            mobileGlass
-              ? 'border-black/8 bg-[#fbfcfe]/95 backdrop-blur-md dark:border-white/10 dark:bg-[#141923]/95'
+          className={`fixed inset-x-0 bottom-0 z-20 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] will-change-transform ${
+            glass
+              ? 'border-black/8 bg-[#fbfcfe]/95 backdrop-blur-md dark:border-white/10 dark:bg-[#151a24]/95'
               : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/96 backdrop-blur-md'
           }`}
         >
-          {footerButton}
+          <button
+            type="button"
+            onClick={handlePracticeClick}
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-[13.5px] font-medium text-white active:scale-[0.985] transition cursor-pointer"
+          >
+            <RotateCw className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {isUrgentSelection
+                ? `抢救 ${practiceCount} 词`
+                : `巩固 ${practiceCount} 词`}
+            </span>
+          </button>
         </motion.div>
       )}
     </div>
-  ) : (
-    <div
-      data-glass-skip=""
-      className="fixed inset-0 z-40 flex items-center justify-center p-4"
-    >
+  ) : useWebGLSheet ? (
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-5">
       <ModalBackdrop onClick={onClose} />
-      <motion.div
+      <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="遗忘曲线词单"
-        initial={{ opacity: 0, scale: 0.96, y: 8 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.97, y: 6, transition: MODAL_EXIT_TRANSITION }}
-        transition={MODAL_ENTER_TRANSITION}
         onClick={(e) => e.stopPropagation()}
-        className={`relative z-10 flex max-h-[78vh] w-full max-w-lg flex-col overflow-hidden rounded-[24px] ${
-          glass
-            ? 'border border-black/10 bg-white/95 backdrop-blur-xl shadow-2xl dark:border-white/14 dark:bg-[#151a24]/95'
-            : 'border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl'
-        }`}
+        className="relative z-10 h-[min(78dvh,640px)] w-full max-w-[540px] will-change-transform"
       >
-        {sheetHeader}
-        {listBody}
-        {footerButton && (
-          <div className="shrink-0 border-t border-[var(--border-subtle)] px-5 py-3">
-            {footerButton}
+        <GlassCard
+          tint={0.82}
+          blur={12}
+          className="h-full w-full overflow-hidden rounded-[26px]"
+        >
+          <div data-glass-skip="" className="h-full w-full">
+            {modalBody}
           </div>
-        )}
-      </motion.div>
+        </GlassCard>
+      </div>
+    </div>
+  ) : (
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-5">
+      <ModalBackdrop onClick={onClose} />
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="遗忘曲线词单"
+        onClick={(e) => e.stopPropagation()}
+        className="relative z-10 flex h-[min(78dvh,640px)] w-full max-w-[540px] flex-col overflow-hidden rounded-[24px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl will-change-transform"
+      >
+        {modalBody}
+      </div>
     </div>
   );
 
