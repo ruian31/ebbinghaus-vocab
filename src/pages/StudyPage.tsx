@@ -33,12 +33,12 @@ import { useMobileKeyboardOpen } from '../hooks/ui/useMobileKeyboardOpen';
 import type { CardDragContext, useStudySession } from '../hooks/study/useStudySession';
 import { BookSwitchTooltip } from '../components/study/BookSwitchTooltip';
 import { EmptyBookWelcome } from '../components/study/EmptyBookWelcome';
-import { FLASHCARD_HEIGHT_CLASS } from '../components/study/Flashcard';
-import { FlashcardDeck } from '../components/study/FlashcardDeck';
-import { RatingBar } from '../components/study/RatingBar';
+import { FLASHCARD_HEIGHT_CLASS } from '../components/study/flashcard/Flashcard';
+import { FlashcardDeck } from '../components/study/flashcard/FlashcardDeck';
+import { RatingBar } from '../components/study/flashcard/RatingBar';
 import { SessionComplete } from '../components/study/SessionComplete';
-import type { SpellInputBridge } from '../components/study/SpellingPractice';
-import { StudyModeSwitch } from '../components/study/StudyModeSwitch';
+import type { SpellInputBridge } from '../components/study/modes/SpellingPractice';
+import { StudyModeSwitch } from '../components/study/modes/StudyModeSwitch';
 
 const RATING_LABELS: Record<ReviewRating, string> = {
   1: '忘记',

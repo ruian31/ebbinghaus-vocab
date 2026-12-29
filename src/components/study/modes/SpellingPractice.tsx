@@ -8,7 +8,7 @@ import {
 } from 'react';
 import { motion } from 'motion/react';
 import { Eye, Lightbulb, Pause, Sparkles, Volume2, VolumeX, Zap } from 'lucide-react';
-import type { WordItem } from '../../types/vocab';
+import type { WordItem } from '../../../types/vocab';
 import {
   buildSpellingEvaluation,
   extractEditableLetters,
@@ -16,7 +16,7 @@ import {
   recommendSpellingRating,
   shouldAutoAdvanceSpelling,
   type SpellingResultSummary,
-} from '../../lib/learning/spelling';
+} from '../../../lib/learning/spelling';
 import {
   isSpellAutoAdvanceEnabled,
   isTypingSoundEnabled,
@@ -28,10 +28,10 @@ import {
   setTypingSoundEnabled,
   subscribeSpellAutoAdvance,
   subscribeTypingSound,
-} from '../../lib/platform/sound';
-import { triggerHapticImpact, triggerHapticNotification } from '../../lib/platform/native';
-import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
-import { useIsMobile } from '../../hooks/ui/useIsMobile';
+} from '../../../lib/platform/sound';
+import { triggerHapticImpact, triggerHapticNotification } from '../../../lib/platform/native';
+import { useLiquidGlassEnabled } from '../../../lib/ui/liquidGlassMode';
+import { useIsMobile } from '../../../hooks/ui/useIsMobile';
 
 export interface SpellInputBridge {
   focused: boolean;

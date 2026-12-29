@@ -21,19 +21,19 @@ import type {
   ShortcutMap,
   StudyMode,
   WordItem,
-} from '../../types/vocab';
-import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../lib/ui/shortcuts';
-import { getRetryProgress } from '../../lib/learning/ebbinghaus';
-import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
-import { triggerHapticImpact } from '../../lib/platform/native';
-import type { SpellingResultSummary } from '../../lib/learning/spelling';
-import { isSpeechMatching, speakExample, stopSpeaking } from '../../lib/platform/speech';
-import { tokenizeSentenceForLookup } from '../../lib/dicts/wordRoots';
-import { useIsMobile } from '../../hooks/ui/useIsMobile';
-import { SpeakingWaveIcon, useSpeechPlaybackState } from '../ui/SpeakingWaveIcon';
-import { ListeningPrompt } from './ListeningPrompt';
-import { MnemonicBox } from './MnemonicBox';
-import { SpellingPractice, type SpellInputBridge } from './SpellingPractice';
+} from '../../../types/vocab';
+import { DEFAULT_SHORTCUTS, formatKeyCode } from '../../../lib/ui/shortcuts';
+import { getRetryProgress } from '../../../lib/learning/ebbinghaus';
+import { useLiquidGlassEnabled } from '../../../lib/ui/liquidGlassMode';
+import { triggerHapticImpact } from '../../../lib/platform/native';
+import type { SpellingResultSummary } from '../../../lib/learning/spelling';
+import { isSpeechMatching, speakExample, stopSpeaking } from '../../../lib/platform/speech';
+import { tokenizeSentenceForLookup } from '../../../lib/dicts/wordRoots';
+import { useIsMobile } from '../../../hooks/ui/useIsMobile';
+import { SpeakingWaveIcon, useSpeechPlaybackState } from '../../ui/SpeakingWaveIcon';
+import { ListeningPrompt } from '../modes/ListeningPrompt';
+import { MnemonicBox } from '../mnemonic/MnemonicBox';
+import { SpellingPractice, type SpellInputBridge } from '../modes/SpellingPractice';
 
 export type CardTone = 'error' | 'warn' | 'info' | 'success';
 export type CardBorderEmphasis = 'active' | 'hover';

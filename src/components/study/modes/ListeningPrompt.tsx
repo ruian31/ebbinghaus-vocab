@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { Eye, EyeOff, Headphones, Volume2 } from 'lucide-react';
-import type { AccentType, WordItem } from '../../types/vocab';
-import { getListeningMaskSegments } from '../../lib/learning/spelling';
-import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
-import { SpeakingWaveIcon } from '../ui/SpeakingWaveIcon';
+import type { AccentType, WordItem } from '../../../types/vocab';
+import { getListeningMaskSegments } from '../../../lib/learning/spelling';
+import { useLiquidGlassEnabled } from '../../../lib/ui/liquidGlassMode';
+import { SpeakingWaveIcon } from '../../ui/SpeakingWaveIcon';
 
 interface ListeningPromptProps {
   word: WordItem;

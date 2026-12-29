@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
-import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
+import { useLiquidGlassEnabled } from '../../../lib/ui/liquidGlassMode';
 import type {
   AccentType,
   AiMnemonicConfig,
@@ -9,17 +9,17 @@ import type {
   ShortcutMap,
   StudyMode,
   WordItem,
-} from '../../types/vocab';
-import { triggerHapticSelection } from '../../lib/platform/native';
-import type { SpellingResultSummary } from '../../lib/learning/spelling';
-import type { CardDragContext, CardExitTransition } from '../../hooks/study/useStudySession';
+} from '../../../types/vocab';
+import { triggerHapticSelection } from '../../../lib/platform/native';
+import type { SpellingResultSummary } from '../../../lib/learning/spelling';
+import type { CardDragContext, CardExitTransition } from '../../../hooks/study/useStudySession';
 import {
   FLASHCARD_HEIGHT_CLASS,
   Flashcard,
   type CardBorderEmphasis,
   type CardTone,
 } from './Flashcard';
-import type { SpellInputBridge } from './SpellingPractice';
+import type { SpellInputBridge } from '../modes/SpellingPractice';
 import { SwipeGestureHint, type SwipeHintDirection } from './SwipeGestureHint';
 
 interface FlashcardDeckProps {

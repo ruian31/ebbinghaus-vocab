@@ -14,19 +14,19 @@ import {
 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
-import type { AiMnemonicConfig, AiMnemonicStyle, WordItem } from '../../types/vocab';
+import type { AiMnemonicConfig, AiMnemonicStyle, WordItem } from '../../../types/vocab';
 import {
   DEFAULT_AI_CONFIG,
   formatAiStyleBadge,
   formatAiStyleSummary,
-} from '../../lib/ai';
-import { getActiveMnemonicIndex, getWordMnemonics } from '../../lib/learning/mnemonics';
-import { useAiMnemonicGenerator } from '../../hooks/study/useAiMnemonicGenerator';
+} from '../../../lib/ai';
+import { getActiveMnemonicIndex, getWordMnemonics } from '../../../lib/learning/mnemonics';
+import { useAiMnemonicGenerator } from '../../../hooks/study/useAiMnemonicGenerator';
 import {
   AdaptiveModalSheet,
   MobileSheetGrabHandle,
   type AdaptiveModalSheetContext,
-} from '../ui/AdaptiveModalSheet';
+} from '../../ui/AdaptiveModalSheet';
 import { AiStylePopover } from './AiStylePopover';
 
 interface MnemonicPickerModalProps {

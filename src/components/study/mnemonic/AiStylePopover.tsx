@@ -3,15 +3,15 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Loader2, Sparkles } from 'lucide-react';
 import { toast } from '@/components/ui/Toast';
-import type { AiMnemonicStyle } from '../../types/vocab';
+import type { AiMnemonicStyle } from '../../../types/vocab';
 import {
   AI_MNEMONIC_STYLES,
   MAX_SELECTED_STYLES,
   toggleAiMnemonicStyle,
-} from '../../lib/ai';
-import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
-import { useBackInterceptor } from '../../hooks/ui/useBackInterceptor';
-import { POPOVER_ENTER_TRANSITION, POPOVER_EXIT_TRANSITION } from '../../lib/ui/motion';
+} from '../../../lib/ai';
+import { useLiquidGlassEnabled } from '../../../lib/ui/liquidGlassMode';
+import { useBackInterceptor } from '../../../hooks/ui/useBackInterceptor';
+import { POPOVER_ENTER_TRANSITION, POPOVER_EXIT_TRANSITION } from '../../../lib/ui/motion';
 
 interface AiStylePopoverProps {
   open: boolean;
