@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "dicts:sync": "node scripts/sync-opensource-dicts.mjs",
+    "dicts:units": "node scripts/apply-book-units.mjs",
     "dicts:enrich": "node scripts/enrich-mnemonics.mjs",
     "dicts:placement": "node scripts/build-placement-bank.mjs",
     "dicts:search": "node scripts/build-search-index.mjs",

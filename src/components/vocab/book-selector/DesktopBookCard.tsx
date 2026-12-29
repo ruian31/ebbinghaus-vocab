@@ -1,12 +1,14 @@
-import { Check, ChevronRight, Download, Loader2, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, Download, Layers, Loader2, Trash2 } from 'lucide-react';
 import type { DictBookMeta } from '../../../types/vocab';
 import { STARTER_BOOK_ID } from '../../../lib/dicts/dictLoader';
+import { formatSelectedUnitsChip, getBookUnitsBadgeText } from '../../../lib/dicts/bookUnits';
 
 interface DesktopBookCardProps {
   book: DictBookMeta;
   glass: boolean;
   multiSelectMode: boolean;
   isActive: boolean;
+  activeUnitIds?: string[];
   isChecked: boolean;
   isInstalled: boolean;
   isLoading: boolean;
@@ -20,6 +22,7 @@ export function DesktopBookCard({
   glass,
   multiSelectMode,
   isActive,
+  activeUnitIds = [],
   isChecked,
   isInstalled,
   isLoading,
@@ -28,6 +31,8 @@ export function DesktopBookCard({
   onRemove,
 }: DesktopBookCardProps) {
   const highlighted = multiSelectMode ? isChecked : isActive;
+  const unitsBadge = getBookUnitsBadgeText(book);
+  const selectedUnitChip = isActive ? formatSelectedUnitsChip(book, activeUnitIds) : null;
 
   return (
     <div
@@ -74,15 +79,34 @@ export function DesktopBookCard({
               </span>
             )}
             <div>
-              <span
-                className={
-                  glass
-                    ? 'inline-block rounded-full bg-black/[0.06] dark:bg-white/[0.08] px-2 py-0.5 text-[10.5px] font-medium text-[var(--text-secondary)]'
-                    : 'inline-block rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--text-muted)]'
-                }
-              >
-                {book.category}
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={
+                    glass
+                      ? 'inline-block rounded-full bg-black/[0.06] dark:bg-white/[0.08] px-2 py-0.5 text-[10.5px] font-medium text-[var(--text-secondary)]'
+                      : 'inline-block rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--text-muted)]'
+                  }
+                >
+                  {book.category}
+                </span>
+                {unitsBadge && (
+                  <span
+                    className={
+                      glass
+                        ? 'inline-flex items-center gap-1 rounded-full bg-blue-500/10 px-2 py-0.5 text-[10.5px] font-medium text-blue-600 dark:bg-blue-400/15 dark:text-blue-300'
+                        : 'inline-flex items-center gap-1 rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--accent)]'
+                    }
+                  >
+                    <Layers className="h-2.5 w-2.5" />
+                    {unitsBadge}
+                  </span>
+                )}
+                {selectedUnitChip && (
+                  <span className="inline-block rounded-full bg-blue-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                    {selectedUnitChip}
+                  </span>
+                )}
+              </div>
               <h4
                 className={`${
                   glass ? 'mt-1.5' : 'mt-1'
@@ -126,7 +150,13 @@ export function DesktopBookCard({
           </button>
         ) : (
           <span className="text-[11.5px] text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] transition-colors">
-            {isInstalled ? '已离线 · 点击预览词表' : '点击预览词表'}
+            {unitsBadge
+              ? isInstalled
+                ? '已离线 · 点击分册/选单元'
+                : '点击分册/选单元'
+              : isInstalled
+              ? '已离线 · 点击预览词表'
+              : '点击预览词表'}
           </span>
         )}
 

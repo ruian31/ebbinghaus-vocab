@@ -25,6 +25,7 @@ import {
   parseActiveBookIds,
   reconcileRemovedBooksAndFindMissing,
 } from '../../lib/dicts/dictLoader';
+import { areActiveBookUnitsEqual } from '../../lib/dicts/bookUnits';
 import { getSupabaseClient } from '../../lib/storage/supabaseClient';
 import { subscribeNativeAppStateChange } from '../../lib/platform/native';
 import {
@@ -328,6 +329,7 @@ export function useSync(
             lastSyncedAt: syncResult.syncedAt,
             installedBookIds: syncResult.installedBookIds,
             activeBookId: syncResult.activeBookId,
+            activeBookUnits: syncResult.activeBookUnits ?? {},
             bookStateUpdatedAt: syncResult.bookStateUpdatedAt,
             progressResetAt: effectiveResetAt,
           };
@@ -383,13 +385,20 @@ export function useSync(
             removedIds.length > 0 &&
             (!activeIds || activeIds.some((id) => removedIds.includes(id)));
 
+          const unitsChanged = !areActiveBookUnitsEqual(
+            syncResult.activeBookUnits,
+            effectiveSettings.activeBookUnits
+          );
+
           const stateChanged =
             syncResult.activeBookId !== effectiveSettings.activeBookId ||
+            unitsChanged ||
             effectiveResetAt > (effectiveSettings.progressResetAt || 0) ||
             removedIds.length > 0;
 
           const forceRefreshQueue =
             syncResult.activeBookId !== effectiveSettings.activeBookId ||
+            unitsChanged ||
             effectiveResetAt > (effectiveSettings.progressResetAt || 0) ||
             activeBookAffectedByRemoval;
 

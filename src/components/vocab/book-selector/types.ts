@@ -1,8 +1,15 @@
-import type { AccentType, DictBookMeta, PlacementResult } from '../../../types/vocab';
+import type {
+  AccentType,
+  ActiveBookUnitsMap,
+  DictBookMeta,
+  PlacementResult,
+} from '../../../types/vocab';
 
 export interface BookSelectorModalProps {
   catalog: DictBookMeta[];
   activeBookId: string;
+  activeBookUnits?: ActiveBookUnitsMap;
+  initialPreviewBookId?: string | null;
   accent: AccentType;
   installedSet: Set<string>;
   loadingBookId: string | null;
@@ -11,6 +18,7 @@ export interface BookSelectorModalProps {
   placementResult?: PlacementResult | null;
   onOpenPlacementTest?: (mode: 'quiz' | 'result') => void;
   onSelect: (book: DictBookMeta) => Promise<void>;
+  onSelectBookUnits?: (book: DictBookMeta, unitIds: string[]) => Promise<void>;
   onSelectBooks?: (books: DictBookMeta[]) => Promise<void>;
   onRemove: (bookId: string) => Promise<void>;
   onClose: () => void;
@@ -45,6 +53,7 @@ export interface BookSelectorController {
   toggleBookGroup: (books: DictBookMeta[]) => void;
   selectAllInstalled: () => void;
   handleChoose: (book: DictBookMeta) => Promise<void>;
+  handleChooseUnits: (book: DictBookMeta, unitIds: string[]) => Promise<void>;
   handleConfirmMulti: () => Promise<void>;
 }
 

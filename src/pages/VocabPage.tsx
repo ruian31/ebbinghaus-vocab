@@ -10,13 +10,18 @@ import {
 } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { AnimatePresence, motion } from 'motion/react';
-import { BookMarked, Compass, Globe, Plus, Search, Upload, X } from 'lucide-react';
+import { BookMarked, Compass, Globe, Layers, Plus, Search, Upload, X } from 'lucide-react';
 import { GlassButton, GlassTabs } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
 import { toast } from '@/components/ui/Toast';
-import type { AccentType, DictBookMeta, WordItem } from '../types/vocab';
+import type { AccentType, ActiveBookUnitsMap, DictBookMeta, WordItem } from '../types/vocab';
 import { db, notifyLocalDataChanged } from '../lib/storage/db';
 import { isNoBookSelected, isWordInBook, parseActiveBookIds } from '../lib/dicts/dictLoader';
+import {
+  buildStudyScopeKey,
+  getBookSelectedUnitIds,
+  makeWordUnitKey,
+} from '../lib/dicts/bookUnits';
 import {
   markWordAsMastered,
   restoreWordProgressFromSnapshot,
@@ -56,6 +61,7 @@ interface VocabPageProps {
   accent: AccentType;
   intervalsHours: number[];
   activeBookId: string;
+  activeBookUnits?: ActiveBookUnitsMap;
   activeBookName: string;
   catalog?: DictBookMeta[];
   installedSet?: Set<string>;
@@ -65,6 +71,7 @@ interface VocabPageProps {
   onConsumeRestorePreset?: () => void;
   snapshotRef?: MutableRefObject<VocabViewSnapshot | null>;
   onOpenBookSelector: () => void;
+  onOpenUnitSelector?: () => void;
   onOpenPlacementTest?: (mode: 'quiz' | 'result') => void;
   onStartLapsedPractice: (words: WordItem[]) => void;
   onLookupWord?: (word: string, knownWord?: WordItem) => void;
@@ -86,6 +93,7 @@ export const VocabPage = memo(function VocabPage({
   accent,
   intervalsHours,
   activeBookId,
+  activeBookUnits,
   activeBookName,
   catalog = [],
   installedSet: installedSetProp,
@@ -95,6 +103,7 @@ export const VocabPage = memo(function VocabPage({
   onConsumeRestorePreset,
   snapshotRef,
   onOpenBookSelector,
+  onOpenUnitSelector,
   onOpenPlacementTest,
   onStartLapsedPractice,
   onLookupWord,
@@ -146,7 +155,11 @@ export const VocabPage = memo(function VocabPage({
   const [editingWord, setEditingWord] = useState<WordItem | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
-  const filterKey = `${activeBookId}-${filter}`;
+  const scopeKey = useMemo(
+    () => buildStudyScopeKey(activeBookId, activeBookUnits),
+    [activeBookId, activeBookUnits]
+  );
+  const filterKey = `${scopeKey}-${filter}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   const [hasFilterChanged, setHasFilterChanged] = useState(false);
 
@@ -189,7 +202,7 @@ export const VocabPage = memo(function VocabPage({
     setVisibleCount(pageSize);
   }, [
     pageSize,
-    activeBookId,
+    scopeKey,
     filter,
     deferredQuery,
     selectedLapsedTiers,
@@ -242,9 +255,9 @@ export const VocabPage = memo(function VocabPage({
   const activeWords = useMemo(
     () =>
       allLocalWords
-        .filter((w) => !w.deleted && isWordInBook(w, activeBookId))
+        .filter((w) => !w.deleted && isWordInBook(w, activeBookId, activeBookUnits))
         .sort((a, b) => b.updatedAt - a.updatedAt),
-    [allLocalWords, activeBookId]
+    [allLocalWords, activeBookId, activeBookUnits]
   );
 
   const hasSearchQuery = Boolean(deferredQuery.trim());
@@ -379,12 +392,22 @@ export const VocabPage = memo(function VocabPage({
       const id = `custom-${data.word.toLowerCase().replace(/[^a-z0-9-]/g, '')}-${now}`;
       const selectedIds = parseActiveBookIds(activeBookId);
       const targetBooks = selectedIds ? [...selectedIds, 'custom'] : ['custom'];
+      const targetUnitKeys: string[] = [];
+      if (selectedIds) {
+        for (const bId of selectedIds) {
+          const uIds = getBookSelectedUnitIds(bId, activeBookUnits);
+          if (uIds.length > 0) {
+            targetUnitKeys.push(makeWordUnitKey(bId, uIds[0]));
+          }
+        }
+      }
       await db.words.put({
         id,
         ...data,
         mnemonics: data.mnemonic ? [data.mnemonic] : [],
         activeMnemonicIndex: 0,
         bookIds: Array.from(new Set(targetBooks)),
+        ...(targetUnitKeys.length > 0 ? { unitIds: targetUnitKeys } : {}),
         stage: 0,
         ease: 1.0,
         stabilityHours: 12,
@@ -399,7 +422,7 @@ export const VocabPage = memo(function VocabPage({
       });
       notifyLocalDataChanged();
     },
-    [editingWord, activeBookId]
+    [editingWord, activeBookId, activeBookUnits]
   );
 
   const handleToggleMasterWord = useCallback(
@@ -463,14 +486,24 @@ export const VocabPage = memo(function VocabPage({
     async (items: WordItem[]) => {
       const selectedIds = parseActiveBookIds(activeBookId);
       const targetBooks = selectedIds ? [...selectedIds, 'custom'] : ['custom'];
+      const targetUnitKeys: string[] = [];
+      if (selectedIds) {
+        for (const bId of selectedIds) {
+          const uIds = getBookSelectedUnitIds(bId, activeBookUnits);
+          if (uIds.length > 0) {
+            targetUnitKeys.push(makeWordUnitKey(bId, uIds[0]));
+          }
+        }
+      }
       const tagged = items.map((item) => ({
         ...item,
         bookIds: Array.from(new Set(targetBooks)),
+        ...(targetUnitKeys.length > 0 ? { unitIds: targetUnitKeys } : {}),
       }));
       await db.words.bulkPut(tagged);
       notifyLocalDataChanged();
     },
-    [activeBookId]
+    [activeBookId, activeBookUnits]
   );
 
   return (
@@ -495,6 +528,17 @@ export const VocabPage = memo(function VocabPage({
             >
               切换词书
             </GlassButton>
+            {onOpenUnitSelector && (
+              <GlassButton
+                size="md"
+                material="clear"
+                icon={<Layers />}
+                iconPosition="start"
+                onClick={onOpenUnitSelector}
+              >
+                选择单元
+              </GlassButton>
+            )}
             <GlassButton
               size="md"
               material="clear"
@@ -526,6 +570,16 @@ export const VocabPage = memo(function VocabPage({
               <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
               <span className="text-trim">切换词书</span>
             </button>
+            {onOpenUnitSelector && (
+              <button
+                type="button"
+                onClick={onOpenUnitSelector}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-black/10 bg-white/85 px-3.5 text-[13px] font-medium text-[var(--accent)] shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_2px_8px_rgba(15,23,42,0.06)] active:scale-95 transition-transform dark:border-white/15 dark:bg-white/12 cursor-pointer"
+              >
+                <Layers className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-trim">选择单元</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleOpenImportModal}
@@ -553,6 +607,16 @@ export const VocabPage = memo(function VocabPage({
               <BookMarked className="h-3.5 w-3.5 shrink-0" />
               <span className="text-trim">切换词书</span>
             </button>
+            {onOpenUnitSelector && (
+              <button
+                type="button"
+                onClick={onOpenUnitSelector}
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-[13px] font-medium text-[var(--accent)] hover:border-[var(--accent)] active:scale-95 transition-[color,border-color,transform] cursor-pointer"
+              >
+                <Layers className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-trim">选择单元</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleOpenImportModal}

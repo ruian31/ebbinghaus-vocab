@@ -11,7 +11,13 @@ import {
 } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
-import type { AccentType, DictBookMeta, PlacementResult } from '../../../types/vocab';
+import type {
+  AccentType,
+  ActiveBookUnitsMap,
+  DictBookMeta,
+  PlacementResult,
+} from '../../../types/vocab';
+import { getBookSelectedUnitIds } from '../../../lib/dicts/bookUnits';
 import { SPRING_SNAPPY, refreshNestedGlass } from '../../../lib/ui/motion';
 import { useAnchoredModal } from '../../../hooks/ui/useAnchoredModal';
 import { useGlassReady } from '../../../hooks/ui/useGlassReady';
@@ -24,6 +30,7 @@ interface DesktopBookSelectorModalProps {
   glass: boolean;
   catalog: DictBookMeta[];
   activeBookId: string;
+  activeBookUnits?: ActiveBookUnitsMap;
   accent: AccentType;
   installedSet: Set<string>;
   loadingBookId: string | null;
@@ -40,6 +47,7 @@ export function DesktopBookSelectorModal({
   glass,
   catalog,
   activeBookId,
+  activeBookUnits,
   accent,
   installedSet,
   loadingBookId,
@@ -305,6 +313,7 @@ export function DesktopBookSelectorModal({
                 glass={glass}
                 multiSelectMode={controller.multiSelectMode}
                 isActive={controller.activeBookSet.has(book.id)}
+                activeUnitIds={getBookSelectedUnitIds(book.id, activeBookUnits)}
                 isChecked={controller.selectedIds.has(book.id)}
                 isInstalled={installedSet.has(book.id)}
                 isLoading={loadingBookId === book.id}
@@ -414,10 +423,13 @@ export function DesktopBookSelectorModal({
           book={controller.previewBook}
           accent={accent}
           isActive={controller.activeBookSet.has(controller.previewBook.id)}
+          activeUnitIds={getBookSelectedUnitIds(controller.previewBook.id, activeBookUnits)}
           isInstalled={installedSet.has(controller.previewBook.id)}
           isLoadingAction={loadingBookId === controller.previewBook.id}
           onBack={() => controller.setPreviewBook(null)}
           onChoose={controller.handleChoose}
+          onChooseUnits={controller.handleChooseUnits}
+          onRemove={onRemove}
           onClose={onClose}
         />
       )}

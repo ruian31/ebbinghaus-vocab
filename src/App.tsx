@@ -6,7 +6,8 @@ import {
   ensureInitialized,
   markOnboardingCompleted,
 } from './lib/storage/db';
-import { STARTER_BOOK, isNoBookSelected } from './lib/dicts/dictLoader';
+import { STARTER_BOOK, isNoBookSelected, parseActiveBookIds } from './lib/dicts/dictLoader';
+import { hasBookUnits } from './lib/dicts/bookUnits';
 import { isAiConfigReady } from './lib/ai';
 import { hasDemoQueryParam, stripDemoQueryParam } from './lib/storage/demoMode';
 import { dispatchBackIntercept } from './lib/ui/backInterceptor';
@@ -237,19 +238,23 @@ export function App() {
   const handleConsumeVocabRestorePreset = useCallback(() => {
     setVocabRestorePreset(null);
   }, []);
-  const [showBookModal, setShowBookModal] = useState(false);
+  const [bookModalState, setBookModalState] = useState<{
+    open: boolean;
+    previewBookId: string | null;
+  }>({ open: false, previewBookId: null });
+  const showBookModal = bookModalState.open;
   const [placementModalState, setPlacementModalState] = useState<{
     open: boolean;
     initialView: 'quiz' | 'result';
   }>({ open: false, initialView: 'quiz' });
   const handleOpenBookSelector = useCallback(() => {
-    setShowBookModal(true);
+    setBookModalState({ open: true, previewBookId: null });
   }, []);
   const handleCloseBookSelector = useCallback(() => {
-    setShowBookModal(false);
+    setBookModalState({ open: false, previewBookId: null });
   }, []);
   const handleOpenPlacementTest = useCallback((mode: 'quiz' | 'result' = 'quiz') => {
-    setShowBookModal(false);
+    setBookModalState({ open: false, previewBookId: null });
     setPlacementModalState({ open: true, initialView: mode });
   }, []);
   const handleClosePlacementTest = useCallback(() => {
@@ -257,7 +262,7 @@ export function App() {
   }, []);
   const handleBrowseAllFromPlacement = useCallback(() => {
     setPlacementModalState((prev) => ({ ...prev, open: false }));
-    setShowBookModal(true);
+    setBookModalState({ open: true, previewBookId: null });
   }, []);
   const [dailyReviewState, setDailyReviewState] = useState<{
     open: boolean;
@@ -557,6 +562,32 @@ export function App() {
     [dict.selectBook, showOnboarding]
   );
 
+  const handleSelectBookUnitsFromModal = useCallback(
+    async (
+      book: Parameters<typeof dict.selectBookUnits>[0],
+      unitIds: Parameters<typeof dict.selectBookUnits>[1]
+    ) => {
+      const ok = await dict.selectBookUnits(book, unitIds);
+      if (ok && showOnboarding) {
+        void markOnboardingCompleted();
+        setShowOnboarding(false);
+      }
+    },
+    [dict.selectBookUnits, showOnboarding]
+  );
+
+  const activeSingleUnitBookId = useMemo(() => {
+    const parsed = parseActiveBookIds(settings.activeBookId);
+    if (!parsed || parsed.length !== 1) return null;
+    const found = dict.catalog.find((b) => b.id === parsed[0]);
+    return hasBookUnits(found) ? found!.id : null;
+  }, [settings.activeBookId, dict.catalog]);
+
+  const handleOpenUnitSelector = useCallback(() => {
+    if (!activeSingleUnitBookId) return;
+    setBookModalState({ open: true, previewBookId: activeSingleUnitBookId });
+  }, [activeSingleUnitBookId]);
+
   const handleSelectBooksFromModal = useCallback(
     async (books: Parameters<typeof dict.selectBooks>[0]) => {
       await dict.selectBooks(books);
@@ -633,7 +664,7 @@ export function App() {
   useReminders(settings, {
     enabled: appDataReady,
     onOpenStudy: () => {
-      setShowBookModal(false);
+      setBookModalState({ open: false, previewBookId: null });
       setShowGlobalSearch(false);
       setPlacementModalState((prev) => ({ ...prev, open: false }));
       setDailyReviewState({ open: false });
@@ -741,6 +772,7 @@ export function App() {
                     showBookHint={showOnboarding}
                     onDismissBookHint={handleDismissBookHint}
                     onOpenBookSelector={handleOpenBookSelector}
+                    onOpenUnitSelector={activeSingleUnitBookId ? handleOpenUnitSelector : undefined}
                     onOpenPlacementTest={handleOpenPlacementTest}
                     onTryStarterBook={handleTryStarterBook}
                     onOpenDailyReview={handleOpenTodayReview}
@@ -763,6 +795,7 @@ export function App() {
                     accent={settings.accent}
                     intervalsHours={settings.intervalsHours}
                     activeBookId={settings.activeBookId}
+                    activeBookUnits={settings.activeBookUnits}
                     activeBookName={dict.activeBook.name}
                     catalog={dict.catalog}
                     installedSet={dict.installedSet}
@@ -772,6 +805,7 @@ export function App() {
                     onConsumeRestorePreset={handleConsumeVocabRestorePreset}
                     snapshotRef={vocabSnapshotRef}
                     onOpenBookSelector={handleOpenBookSelector}
+                    onOpenUnitSelector={activeSingleUnitBookId ? handleOpenUnitSelector : undefined}
                     onOpenPlacementTest={handleOpenPlacementTest}
                     onStartLapsedPractice={handleStartLapsedPractice}
                     onLookupWord={handleLookupWord}
@@ -813,6 +847,8 @@ export function App() {
               <BookSelectorModal
                 catalog={dict.catalog}
                 activeBookId={settings.activeBookId}
+                activeBookUnits={settings.activeBookUnits}
+                initialPreviewBookId={bookModalState.previewBookId}
                 accent={settings.accent}
                 installedSet={dict.installedSet}
                 loadingBookId={dict.loadingBookId}
@@ -821,6 +857,7 @@ export function App() {
                 placementResult={placement.result}
                 onOpenPlacementTest={handleOpenPlacementTest}
                 onSelect={handleSelectBookFromModal}
+                onSelectBookUnits={handleSelectBookUnitsFromModal}
                 onSelectBooks={handleSelectBooksFromModal}
                 onRemove={dict.removeBook}
                 onClose={handleCloseBookSelector}
@@ -868,6 +905,7 @@ export function App() {
             {showCheckinPoster && (
               <CheckinPosterModal
                 activeBookId={settings.activeBookId}
+                activeBookUnits={settings.activeBookUnits}
                 activeBookName={dict.activeBook.name}
                 dailyLimit={settings.dailyLimit}
                 onClose={closeCheckinPoster}

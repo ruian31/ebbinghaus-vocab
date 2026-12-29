@@ -6,7 +6,93 @@
     "description": "人教版新起点一年级上/下册词汇",
     "count": 97,
     "file": "/dicts/pep-grade-1.json",
-    "version": "7db454b6b281"
+    "version": "3a4441de8497",
+    "units": [
+      {
+        "id": "1a-u1",
+        "name": "Unit 1",
+        "subtitle": "School",
+        "volume": "一年级上册",
+        "count": 8
+      },
+      {
+        "id": "1a-u2",
+        "name": "Unit 2",
+        "subtitle": "Face",
+        "volume": "一年级上册",
+        "count": 8
+      },
+      {
+        "id": "1a-u3",
+        "name": "Unit 3",
+        "subtitle": "Animals",
+        "volume": "一年级上册",
+        "count": 7
+      },
+      {
+        "id": "1a-u4",
+        "name": "Unit 4",
+        "subtitle": "Numbers",
+        "volume": "一年级上册",
+        "count": 14
+      },
+      {
+        "id": "1a-u5",
+        "name": "Unit 5",
+        "subtitle": "Colours",
+        "volume": "一年级上册",
+        "count": 6
+      },
+      {
+        "id": "1a-u6",
+        "name": "Unit 6",
+        "subtitle": "Fruit",
+        "volume": "一年级上册",
+        "count": 9
+      },
+      {
+        "id": "1b-u1",
+        "name": "Unit 1",
+        "subtitle": "Classroom",
+        "volume": "一年级下册",
+        "count": 8
+      },
+      {
+        "id": "1b-u2",
+        "name": "Unit 2",
+        "subtitle": "Room",
+        "volume": "一年级下册",
+        "count": 6
+      },
+      {
+        "id": "1b-u3",
+        "name": "Unit 3",
+        "subtitle": "Toys",
+        "volume": "一年级下册",
+        "count": 9
+      },
+      {
+        "id": "1b-u4",
+        "name": "Unit 4",
+        "subtitle": "Food",
+        "volume": "一年级下册",
+        "count": 9
+      },
+      {
+        "id": "1b-u5",
+        "name": "Unit 5",
+        "subtitle": "Drink",
+        "volume": "一年级下册",
+        "count": 6
+      },
+      {
+        "id": "1b-u6",
+        "name": "Unit 6",
+        "subtitle": "Clothes",
+        "volume": "一年级下册",
+        "count": 7
+      }
+    ]
   },
   {
     "id": "pep-grade-2",
@@ -15,7 +101,93 @@
     "description": "人教版新起点二年级上/下册词汇",
     "count": 109,
     "file": "/dicts/pep-grade-2.json",
-    "version": "26563c25e151"
+    "version": "45c2cc449516",
+    "units": [
+      {
+        "id": "2a-u1",
+        "name": "Unit 1",
+        "subtitle": "My Family",
+        "volume": "二年级上册",
+        "count": 9
+      },
+      {
+        "id": "2a-u2",
+        "name": "Unit 2",
+        "subtitle": "Boys and Girls",
+        "volume": "二年级上册",
+        "count": 11
+      },
+      {
+        "id": "2a-u3",
+        "name": "Unit 3",
+        "subtitle": "My Friends",
+        "volume": "二年级上册",
+        "count": 8
+      },
+      {
+        "id": "2a-u4",
+        "name": "Unit 4",
+        "subtitle": "In the Community",
+        "volume": "二年级上册",
+        "count": 8
+      },
+      {
+        "id": "2a-u5",
+        "name": "Unit 5",
+        "subtitle": "In the Park",
+        "volume": "二年级上册",
+        "count": 6
+      },
+      {
+        "id": "2a-u6",
+        "name": "Unit 6",
+        "subtitle": "Happy Holidays",
+        "volume": "二年级上册",
+        "count": 12
+      },
+      {
+        "id": "2b-u1",
+        "name": "Unit 1",
+        "subtitle": "Playtime",
+        "volume": "二年级下册",
+        "count": 7
+      },
+      {
+        "id": "2b-u2",
+        "name": "Unit 2",
+        "subtitle": "Weather",
+        "volume": "二年级下册",
+        "count": 9
+      },
+      {
+        "id": "2b-u3",
+        "name": "Unit 3",
+        "subtitle": "Seasons",
+        "volume": "二年级下册",
+        "count": 10
+      },
+      {
+        "id": "2b-u4",
+        "name": "Unit 4",
+        "subtitle": "Time",
+        "volume": "二年级下册",
+        "count": 11
+      },
+      {
+        "id": "2b-u5",
+        "name": "Unit 5",
+        "subtitle": "My Day",
+        "volume": "二年级下册",
+        "count": 10
+      },
+      {
+        "id": "2b-u6",
+        "name": "Unit 6",
+        "subtitle": "My Week",
+        "volume": "二年级下册",
+        "count": 8
+      }
+    ]
   },
   {
     "id": "pep-grade-3",
@@ -24,7 +196,93 @@
     "description": "人教版新起点三年级上/下册词汇",
     "count": 183,
     "file": "/dicts/pep-grade-3.json",
-    "version": "61b3d91d472d"
+    "version": "b6837533d1b5",
+    "units": [
+      {
+        "id": "3a-u1",
+        "name": "Unit 1",
+        "subtitle": "Myself",
+        "volume": "三年级上册",
+        "count": 11
+      },
+      {
+        "id": "3a-u2",
+        "name": "Unit 2",
+        "subtitle": "My Body",
+        "volume": "三年级上册",
+        "count": 22
+      },
+      {
+        "id": "3a-u3",
+        "name": "Unit 3",
+        "subtitle": "Food",
+        "volume": "三年级上册",
+        "count": 17
+      },
+      {
+        "id": "3a-u4",
+        "name": "Unit 4",
+        "subtitle": "Pets",
+        "volume": "三年级上册",
+        "count": 17
+      },
+      {
+        "id": "3a-u5",
+        "name": "Unit 5",
+        "subtitle": "Clothes",
+        "volume": "三年级上册",
+        "count": 18
+      },
+      {
+        "id": "3a-u6",
+        "name": "Unit 6",
+        "subtitle": "Birthdays",
+        "volume": "三年级上册",
+        "count": 16
+      },
+      {
+        "id": "3b-u1",
+        "name": "Unit 1",
+        "subtitle": "School Subjects",
+        "volume": "三年级下册",
+        "count": 10
+      },
+      {
+        "id": "3b-u2",
+        "name": "Unit 2",
+        "subtitle": "My School",
+        "volume": "三年级下册",
+        "count": 13
+      },
+      {
+        "id": "3b-u3",
+        "name": "Unit 3",
+        "subtitle": "After School Activities",
+        "volume": "三年级下册",
+        "count": 16
+      },
+      {
+        "id": "3b-u4",
+        "name": "Unit 4",
+        "subtitle": "My Family",
+        "volume": "三年级下册",
+        "count": 18
+      },
+      {
+        "id": "3b-u5",
+        "name": "Unit 5",
+        "subtitle": "Family Activities",
+        "volume": "三年级下册",
+        "count": 12
+      },
+      {
+        "id": "3b-u6",
+        "name": "Unit 6",
+        "subtitle": "My Home",
+        "volume": "三年级下册",
+        "count": 13
+      }
+    ]
   },
   {
     "id": "pep-grade-4",
@@ -33,7 +291,93 @@
     "description": "人教版新起点四年级上/下册词汇",
     "count": 201,
     "file": "/dicts/pep-grade-4.json",
-    "version": "5fb4bca4d8c5"
+    "version": "2ea82f552317",
+    "units": [
+      {
+        "id": "4a-u1",
+        "name": "Unit 1",
+        "subtitle": "Sports and Games",
+        "volume": "四年级上册",
+        "count": 14
+      },
+      {
+        "id": "4a-u2",
+        "name": "Unit 2",
+        "subtitle": "On the Weekend",
+        "volume": "四年级上册",
+        "count": 22
+      },
+      {
+        "id": "4a-u3",
+        "name": "Unit 3",
+        "subtitle": "Transportation",
+        "volume": "四年级上册",
+        "count": 24
+      },
+      {
+        "id": "4a-u4",
+        "name": "Unit 4",
+        "subtitle": "Asking for Help",
+        "volume": "四年级上册",
+        "count": 19
+      },
+      {
+        "id": "4a-u5",
+        "name": "Unit 5",
+        "subtitle": "Safety",
+        "volume": "四年级上册",
+        "count": 14
+      },
+      {
+        "id": "4a-u6",
+        "name": "Unit 6",
+        "subtitle": "Jobs",
+        "volume": "四年级上册",
+        "count": 23
+      },
+      {
+        "id": "4b-u1",
+        "name": "Unit 1",
+        "subtitle": "My Neighbourhood",
+        "volume": "四年级下册",
+        "count": 24
+      },
+      {
+        "id": "4b-u2",
+        "name": "Unit 2",
+        "subtitle": "Cities",
+        "volume": "四年级下册",
+        "count": 18
+      },
+      {
+        "id": "4b-u3",
+        "name": "Unit 3",
+        "subtitle": "Travel Plans",
+        "volume": "四年级下册",
+        "count": 9
+      },
+      {
+        "id": "4b-u4",
+        "name": "Unit 4",
+        "subtitle": "Hobbies",
+        "volume": "四年级下册",
+        "count": 11
+      },
+      {
+        "id": "4b-u5",
+        "name": "Unit 5",
+        "subtitle": "Free Time",
+        "volume": "四年级下册",
+        "count": 10
+      },
+      {
+        "id": "4b-u6",
+        "name": "Unit 6",
+        "subtitle": "Countries",
+        "volume": "四年级下册",
+        "count": 13
+      }
+    ]
   },
   {
     "id": "pep-grade-5",
@@ -42,7 +386,93 @@
     "description": "人教版新起点五年级上/下册词汇",
     "count": 162,
     "file": "/dicts/pep-grade-5.json",
-    "version": "d22bd8daf132"
+    "version": "b58654f1a532",
+    "units": [
+      {
+        "id": "5a-u1",
+        "name": "Unit 1",
+        "subtitle": "Classmates",
+        "volume": "五年级上册",
+        "count": 17
+      },
+      {
+        "id": "5a-u2",
+        "name": "Unit 2",
+        "subtitle": "Teachers",
+        "volume": "五年级上册",
+        "count": 9
+      },
+      {
+        "id": "5a-u3",
+        "name": "Unit 3",
+        "subtitle": "Animals",
+        "volume": "五年级上册",
+        "count": 13
+      },
+      {
+        "id": "5a-u4",
+        "name": "Unit 4",
+        "subtitle": "Shopping Day",
+        "volume": "五年级上册",
+        "count": 13
+      },
+      {
+        "id": "5a-u5",
+        "name": "Unit 5",
+        "subtitle": "TV Shows",
+        "volume": "五年级上册",
+        "count": 6
+      },
+      {
+        "id": "5a-u6",
+        "name": "Unit 6",
+        "subtitle": "Chores",
+        "volume": "五年级上册",
+        "count": 8
+      },
+      {
+        "id": "5b-u1",
+        "name": "Unit 1",
+        "subtitle": "Keeping Healthy",
+        "volume": "五年级下册",
+        "count": 19
+      },
+      {
+        "id": "5b-u2",
+        "name": "Unit 2",
+        "subtitle": "Special Days",
+        "volume": "五年级下册",
+        "count": 20
+      },
+      {
+        "id": "5b-u3",
+        "name": "Unit 3",
+        "subtitle": "Making Contact",
+        "volume": "五年级下册",
+        "count": 10
+      },
+      {
+        "id": "5b-u4",
+        "name": "Unit 4",
+        "subtitle": "Last Weekend",
+        "volume": "五年级下册",
+        "count": 16
+      },
+      {
+        "id": "5b-u5",
+        "name": "Unit 5",
+        "subtitle": "Have a Great Trip",
+        "volume": "五年级下册",
+        "count": 15
+      },
+      {
+        "id": "5b-u6",
+        "name": "Unit 6",
+        "subtitle": "Growing Up",
+        "volume": "五年级下册",
+        "count": 16
+      }
+    ]
   },
   {
     "id": "pep-grade-6",
@@ -51,7 +481,93 @@
     "description": "人教版新起点六年级上/下册词汇",
     "count": 140,
     "file": "/dicts/pep-grade-6.json",
-    "version": "6e81659dbb08"
+    "version": "654b1369e172",
+    "units": [
+      {
+        "id": "6a-u1",
+        "name": "Unit 1",
+        "subtitle": "In China",
+        "volume": "六年级上册",
+        "count": 21
+      },
+      {
+        "id": "6a-u2",
+        "name": "Unit 2",
+        "subtitle": "Around the World",
+        "volume": "六年级上册",
+        "count": 17
+      },
+      {
+        "id": "6a-u3",
+        "name": "Unit 3",
+        "subtitle": "Animal World",
+        "volume": "六年级上册",
+        "count": 18
+      },
+      {
+        "id": "6a-u4",
+        "name": "Unit 4",
+        "subtitle": "Feelings",
+        "volume": "六年级上册",
+        "count": 16
+      },
+      {
+        "id": "6a-u5",
+        "name": "Unit 5",
+        "subtitle": "Famous People",
+        "volume": "六年级上册",
+        "count": 17
+      },
+      {
+        "id": "6a-u6",
+        "name": "Unit 6",
+        "subtitle": "Winter Vacation",
+        "volume": "六年级上册",
+        "count": 10
+      },
+      {
+        "id": "6b-u1",
+        "name": "Unit 1",
+        "subtitle": "Visiting Canada",
+        "volume": "六年级下册",
+        "count": 8
+      },
+      {
+        "id": "6b-u2",
+        "name": "Unit 2",
+        "subtitle": "All Around Me",
+        "volume": "六年级下册",
+        "count": 7
+      },
+      {
+        "id": "6b-u3",
+        "name": "Unit 3",
+        "subtitle": "Daily Life",
+        "volume": "六年级下册",
+        "count": 8
+      },
+      {
+        "id": "6b-u4",
+        "name": "Unit 4",
+        "subtitle": "Free Time",
+        "volume": "六年级下册",
+        "count": 3
+      },
+      {
+        "id": "6b-u5",
+        "name": "Unit 5",
+        "subtitle": "Nature and Culture",
+        "volume": "六年级下册",
+        "count": 10
+      },
+      {
+        "id": "6b-u6",
+        "name": "Unit 6",
+        "subtitle": "Summer Vacation",
+        "volume": "六年级下册",
+        "count": 5
+      }
+    ]
   },
   {
     "id": "pep-junior-7",
@@ -60,7 +576,177 @@
     "description": "人教版七年级上/下册同步词汇",
     "count": 880,
     "file": "/dicts/pep-junior-7.json",
-    "version": "3f7dd329f3dc"
+    "version": "98cc97028216",
+    "units": [
+      {
+        "id": "7a-su1",
+        "name": "Starter Unit 1",
+        "subtitle": "Good morning!",
+        "volume": "七年级上册",
+        "count": 18
+      },
+      {
+        "id": "7a-su2",
+        "name": "Starter Unit 2",
+        "subtitle": "What's this in English?",
+        "volume": "七年级上册",
+        "count": 19
+      },
+      {
+        "id": "7a-su3",
+        "name": "Starter Unit 3",
+        "subtitle": "What color is it?",
+        "volume": "七年级上册",
+        "count": 15
+      },
+      {
+        "id": "7a-u1",
+        "name": "Unit 1",
+        "subtitle": "My name's Gina",
+        "volume": "七年级上册",
+        "count": 39
+      },
+      {
+        "id": "7a-u2",
+        "name": "Unit 2",
+        "subtitle": "This is my sister",
+        "volume": "七年级上册",
+        "count": 34
+      },
+      {
+        "id": "7a-u3",
+        "name": "Unit 3",
+        "subtitle": "Is this your pencil?",
+        "volume": "七年级上册",
+        "count": 46
+      },
+      {
+        "id": "7a-u4",
+        "name": "Unit 4",
+        "subtitle": "Where's my schoolbag?",
+        "volume": "七年级上册",
+        "count": 31
+      },
+      {
+        "id": "7a-u5",
+        "name": "Unit 5",
+        "subtitle": "Do you have a soccer ball?",
+        "volume": "七年级上册",
+        "count": 41
+      },
+      {
+        "id": "7a-u6",
+        "name": "Unit 6",
+        "subtitle": "Do you like bananas?",
+        "volume": "七年级上册",
+        "count": 39
+      },
+      {
+        "id": "7a-u7",
+        "name": "Unit 7",
+        "subtitle": "How much are these socks?",
+        "volume": "七年级上册",
+        "count": 40
+      },
+      {
+        "id": "7a-u8",
+        "name": "Unit 8",
+        "subtitle": "When is your birthday?",
+        "volume": "七年级上册",
+        "count": 40
+      },
+      {
+        "id": "7a-u9",
+        "name": "Unit 9",
+        "subtitle": "My favorite subject is science",
+        "volume": "七年级上册",
+        "count": 30
+      },
+      {
+        "id": "7b-u1",
+        "name": "Unit 1",
+        "subtitle": "Can you play the guitar?",
+        "volume": "七年级下册",
+        "count": 39
+      },
+      {
+        "id": "7b-u2",
+        "name": "Unit 2",
+        "subtitle": "What time do you go to school?",
+        "volume": "七年级下册",
+        "count": 41
+      },
+      {
+        "id": "7b-u3",
+        "name": "Unit 3",
+        "subtitle": "How do you get to school?",
+        "volume": "七年级下册",
+        "count": 40
+      },
+      {
+        "id": "7b-u4",
+        "name": "Unit 4",
+        "subtitle": "Don't eat in class",
+        "volume": "七年级下册",
+        "count": 40
+      },
+      {
+        "id": "7b-u5",
+        "name": "Unit 5",
+        "subtitle": "Why do you like pandas?",
+        "volume": "七年级下册",
+        "count": 46
+      },
+      {
+        "id": "7b-u6",
+        "name": "Unit 6",
+        "subtitle": "I'm watching TV",
+        "volume": "七年级下册",
+        "count": 36
+      },
+      {
+        "id": "7b-u7",
+        "name": "Unit 7",
+        "subtitle": "It's raining!",
+        "volume": "七年级下册",
+        "count": 42
+      },
+      {
+        "id": "7b-u8",
+        "name": "Unit 8",
+        "subtitle": "Is there a post office near here?",
+        "volume": "七年级下册",
+        "count": 39
+      },
+      {
+        "id": "7b-u9",
+        "name": "Unit 9",
+        "subtitle": "What does he look like?",
+        "volume": "七年级下册",
+        "count": 40
+      },
+      {
+        "id": "7b-u10",
+        "name": "Unit 10",
+        "subtitle": "I'd like some noodles",
+        "volume": "七年级下册",
+        "count": 42
+      },
+      {
+        "id": "7b-u11",
+        "name": "Unit 11",
+        "subtitle": "How was your school trip?",
+        "volume": "七年级下册",
+        "count": 40
+      },
+      {
+        "id": "7b-u12",
+        "name": "Unit 12",
+        "subtitle": "What did you do last weekend?",
+        "volume": "七年级下册",
+        "count": 43
+      }
+    ]
   },
   {
     "id": "pep-junior-8",
@@ -69,7 +755,149 @@
     "description": "人教版八年级上/下册同步词汇",
     "count": 878,
     "file": "/dicts/pep-junior-8.json",
-    "version": "9ec813f0689e"
+    "version": "4db153a42625",
+    "units": [
+      {
+        "id": "8a-u1",
+        "name": "Unit 1",
+        "subtitle": "Where did you go on vacation?",
+        "volume": "八年级上册",
+        "count": 51
+      },
+      {
+        "id": "8a-u2",
+        "name": "Unit 2",
+        "subtitle": "How often do you exercise?",
+        "volume": "八年级上册",
+        "count": 41
+      },
+      {
+        "id": "8a-u3",
+        "name": "Unit 3",
+        "subtitle": "I'm more outgoing than my sister",
+        "volume": "八年级上册",
+        "count": 43
+      },
+      {
+        "id": "8a-u4",
+        "name": "Unit 4",
+        "subtitle": "What's the best movie theater?",
+        "volume": "八年级上册",
+        "count": 43
+      },
+      {
+        "id": "8a-u5",
+        "name": "Unit 5",
+        "subtitle": "Do you want to watch a game show?",
+        "volume": "八年级上册",
+        "count": 42
+      },
+      {
+        "id": "8a-u6",
+        "name": "Unit 6",
+        "subtitle": "I'm going to study computer science",
+        "volume": "八年级上册",
+        "count": 45
+      },
+      {
+        "id": "8a-u7",
+        "name": "Unit 7",
+        "subtitle": "Will people have robots?",
+        "volume": "八年级上册",
+        "count": 41
+      },
+      {
+        "id": "8a-u8",
+        "name": "Unit 8",
+        "subtitle": "How do you make a banana milk shake?",
+        "volume": "八年级上册",
+        "count": 41
+      },
+      {
+        "id": "8a-u9",
+        "name": "Unit 9",
+        "subtitle": "Can you come to my party?",
+        "volume": "八年级上册",
+        "count": 41
+      },
+      {
+        "id": "8a-u10",
+        "name": "Unit 10",
+        "subtitle": "If you go to the party, you'll have a great time!",
+        "volume": "八年级上册",
+        "count": 31
+      },
+      {
+        "id": "8b-u1",
+        "name": "Unit 1",
+        "subtitle": "What's the matter?",
+        "volume": "八年级下册",
+        "count": 61
+      },
+      {
+        "id": "8b-u2",
+        "name": "Unit 2",
+        "subtitle": "I'll help to clean up the city parks",
+        "volume": "八年级下册",
+        "count": 53
+      },
+      {
+        "id": "8b-u3",
+        "name": "Unit 3",
+        "subtitle": "Could you please clean your room?",
+        "volume": "八年级下册",
+        "count": 35
+      },
+      {
+        "id": "8b-u4",
+        "name": "Unit 4",
+        "subtitle": "Why don't you talk to your parents?",
+        "volume": "八年级下册",
+        "count": 45
+      },
+      {
+        "id": "8b-u5",
+        "name": "Unit 5",
+        "subtitle": "What were you doing when the rainstorm came?",
+        "volume": "八年级下册",
+        "count": 42
+      },
+      {
+        "id": "8b-u6",
+        "name": "Unit 6",
+        "subtitle": "An old man tried to move the mountains",
+        "volume": "八年级下册",
+        "count": 45
+      },
+      {
+        "id": "8b-u7",
+        "name": "Unit 7",
+        "subtitle": "What's the highest mountain in the world?",
+        "volume": "八年级下册",
+        "count": 55
+      },
+      {
+        "id": "8b-u8",
+        "name": "Unit 8",
+        "subtitle": "Have you read Treasure Island yet?",
+        "volume": "八年级下册",
+        "count": 39
+      },
+      {
+        "id": "8b-u9",
+        "name": "Unit 9",
+        "subtitle": "Have you ever been to a museum?",
+        "volume": "八年级下册",
+        "count": 40
+      },
+      {
+        "id": "8b-u10",
+        "name": "Unit 10",
+        "subtitle": "I've had this bike for three years",
+        "volume": "八年级下册",
+        "count": 44
+      }
+    ]
   },
   {
     "id": "pep-junior-9",
@@ -78,7 +906,107 @@
     "description": "人教版九年级全册同步词汇",
     "count": 551,
     "file": "/dicts/pep-junior-9.json",
-    "version": "aacfe515f433"
+    "version": "a0d3f291fd33",
+    "units": [
+      {
+        "id": "9-u1",
+        "name": "Unit 1",
+        "subtitle": "How can we become good learners?",
+        "volume": "九年级全一册",
+        "count": 34
+      },
+      {
+        "id": "9-u2",
+        "name": "Unit 2",
+        "subtitle": "I think that mooncakes are delicious!",
+        "volume": "九年级全一册",
+        "count": 42
+      },
+      {
+        "id": "9-u3",
+        "name": "Unit 3",
+        "subtitle": "Could you please tell me where the restrooms are?",
+        "volume": "九年级全一册",
+        "count": 33
+      },
+      {
+        "id": "9-u4",
+        "name": "Unit 4",
+        "subtitle": "I used to be afraid of the dark",
+        "volume": "九年级全一册",
+        "count": 40
+      },
+      {
+        "id": "9-u5",
+        "name": "Unit 5",
+        "subtitle": "What are the shirts made of?",
+        "volume": "九年级全一册",
+        "count": 45
+      },
+      {
+        "id": "9-u6",
+        "name": "Unit 6",
+        "subtitle": "When was it invented?",
+        "volume": "九年级全一册",
+        "count": 52
+      },
+      {
+        "id": "9-u7",
+        "name": "Unit 7",
+        "subtitle": "Teenagers should be allowed to choose their own clothes",
+        "volume": "九年级全一册",
+        "count": 28
+      },
+      {
+        "id": "9-u8",
+        "name": "Unit 8",
+        "subtitle": "It must belong to Carla",
+        "volume": "九年级全一册",
+        "count": 42
+      },
+      {
+        "id": "9-u9",
+        "name": "Unit 9",
+        "subtitle": "I like music that I can dance to",
+        "volume": "九年级全一册",
+        "count": 38
+      },
+      {
+        "id": "9-u10",
+        "name": "Unit 10",
+        "subtitle": "You're supposed to shake hands",
+        "volume": "九年级全一册",
+        "count": 47
+      },
+      {
+        "id": "9-u11",
+        "name": "Unit 11",
+        "subtitle": "Sad movies make me cry",
+        "volume": "九年级全一册",
+        "count": 37
+      },
+      {
+        "id": "9-u12",
+        "name": "Unit 12",
+        "subtitle": "Life is full of the unexpected",
+        "volume": "九年级全一册",
+        "count": 36
+      },
+      {
+        "id": "9-u13",
+        "name": "Unit 13",
+        "subtitle": "We're trying to save the earth!",
+        "volume": "九年级全一册",
+        "count": 41
+      },
+      {
+        "id": "9-u14",
+        "name": "Unit 14",
+        "subtitle": "I remember meeting all of you in Grade 7",
+        "volume": "九年级全一册",
+        "count": 36
+      }
+    ]
   },
   {
     "id": "zhongkao-core",
@@ -96,7 +1024,79 @@
     "description": "人教版高中英语必修 1 & 2 词汇",
     "count": 630,
     "file": "/dicts/pep-senior-1.json",
-    "version": "e472d4af9263"
+    "version": "827001806113",
+    "units": [
+      {
+        "id": "b1-u1",
+        "name": "Unit 1",
+        "subtitle": "Friendship",
+        "volume": "必修 1",
+        "count": 64
+      },
+      {
+        "id": "b1-u2",
+        "name": "Unit 2",
+        "subtitle": "English around the world",
+        "volume": "必修 1",
+        "count": 60
+      },
+      {
+        "id": "b1-u3",
+        "name": "Unit 3",
+        "subtitle": "Travel journal",
+        "volume": "必修 1",
+        "count": 59
+      },
+      {
+        "id": "b1-u4",
+        "name": "Unit 4",
+        "subtitle": "Earthquakes",
+        "volume": "必修 1",
+        "count": 53
+      },
+      {
+        "id": "b1-u5",
+        "name": "Unit 5",
+        "subtitle": "Nelson Mandela — a modern hero",
+        "volume": "必修 1",
+        "count": 75
+      },
+      {
+        "id": "b2-u1",
+        "name": "Unit 1",
+        "subtitle": "Cultural relics",
+        "volume": "必修 2",
+        "count": 68
+      },
+      {
+        "id": "b2-u2",
+        "name": "Unit 2",
+        "subtitle": "The Olympic Games",
+        "volume": "必修 2",
+        "count": 53
+      },
+      {
+        "id": "b2-u3",
+        "name": "Unit 3",
+        "subtitle": "Computers",
+        "volume": "必修 2",
+        "count": 70
+      },
+      {
+        "id": "b2-u4",
+        "name": "Unit 4",
+        "subtitle": "Wildlife protection",
+        "volume": "必修 2",
+        "count": 66
+      },
+      {
+        "id": "b2-u5",
+        "name": "Unit 5",
+        "subtitle": "Music",
+        "volume": "必修 2",
+        "count": 62
+      }
+    ]
   },
   {
     "id": "pep-senior-2",
@@ -105,7 +1105,79 @@
     "description": "人教版高中英语必修 3 & 4 词汇",
     "count": 673,
     "file": "/dicts/pep-senior-2.json",
-    "version": "70e83f81010a"
+    "version": "531e5688f01b",
+    "units": [
+      {
+        "id": "b3-u1",
+        "name": "Unit 1",
+        "subtitle": "Festivals around the world",
+        "volume": "必修 3",
+        "count": 83
+      },
+      {
+        "id": "b3-u2",
+        "name": "Unit 2",
+        "subtitle": "Healthy eating",
+        "volume": "必修 3",
+        "count": 71
+      },
+      {
+        "id": "b3-u3",
+        "name": "Unit 3",
+        "subtitle": "The Million Pound Bank Note",
+        "volume": "必修 3",
+        "count": 66
+      },
+      {
+        "id": "b3-u4",
+        "name": "Unit 4",
+        "subtitle": "Astronomy: the science of the stars",
+        "volume": "必修 3",
+        "count": 70
+      },
+      {
+        "id": "b3-u5",
+        "name": "Unit 5",
+        "subtitle": "Canada — \"The True North\"",
+        "volume": "必修 3",
+        "count": 76
+      },
+      {
+        "id": "b4-u1",
+        "name": "Unit 1",
+        "subtitle": "Women of achievement",
+        "volume": "必修 4",
+        "count": 60
+      },
+      {
+        "id": "b4-u2",
+        "name": "Unit 2",
+        "subtitle": "Working the land",
+        "volume": "必修 4",
+        "count": 58
+      },
+      {
+        "id": "b4-u3",
+        "name": "Unit 3",
+        "subtitle": "A taste of English humour",
+        "volume": "必修 4",
+        "count": 77
+      },
+      {
+        "id": "b4-u4",
+        "name": "Unit 4",
+        "subtitle": "Body language",
+        "volume": "必修 4",
+        "count": 55
+      },
+      {
+        "id": "b4-u5",
+        "name": "Unit 5",
+        "subtitle": "Theme parks",
+        "volume": "必修 4",
+        "count": 57
+      }
+    ]
   },
   {
     "id": "pep-senior-3",
@@ -114,7 +1186,79 @@
     "description": "人教版高中英语必修 5 & 选修 6 词汇",
     "count": 745,
     "file": "/dicts/pep-senior-3.json",
-    "version": "dfea714299ed"
+    "version": "739cc3b77a18",
+    "units": [
+      {
+        "id": "b5-u1",
+        "name": "Unit 1",
+        "subtitle": "Great scientists",
+        "volume": "必修 5",
+        "count": 67
+      },
+      {
+        "id": "b5-u2",
+        "name": "Unit 2",
+        "subtitle": "The United Kingdom",
+        "volume": "必修 5",
+        "count": 77
+      },
+      {
+        "id": "b5-u3",
+        "name": "Unit 3",
+        "subtitle": "Life in the future",
+        "volume": "必修 5",
+        "count": 73
+      },
+      {
+        "id": "b5-u4",
+        "name": "Unit 4",
+        "subtitle": "Making the news",
+        "volume": "必修 5",
+        "count": 64
+      },
+      {
+        "id": "b5-u5",
+        "name": "Unit 5",
+        "subtitle": "First aid",
+        "volume": "必修 5",
+        "count": 76
+      },
+      {
+        "id": "b6-u1",
+        "name": "Unit 1",
+        "subtitle": "Art",
+        "volume": "选修 6",
+        "count": 85
+      },
+      {
+        "id": "b6-u2",
+        "name": "Unit 2",
+        "subtitle": "Poems",
+        "volume": "选修 6",
+        "count": 68
+      },
+      {
+        "id": "b6-u3",
+        "name": "Unit 3",
+        "subtitle": "A healthy life",
+        "volume": "选修 6",
+        "count": 81
+      },
+      {
+        "id": "b6-u4",
+        "name": "Unit 4",
+        "subtitle": "Global warming",
+        "volume": "选修 6",
+        "count": 81
+      },
+      {
+        "id": "b6-u5",
+        "name": "Unit 5",
+        "subtitle": "The power of nature",
+        "volume": "选修 6",
+        "count": 73
+      }
+    ]
   },
   {
     "id": "gaokao-core",

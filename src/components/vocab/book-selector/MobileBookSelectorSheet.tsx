@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, CheckSquare, Compass, Loader2, Search, Trash2, X } from 'lucide-react';
-import type { AccentType, DictBookMeta, PlacementResult } from '../../../types/vocab';
+import type {
+  AccentType,
+  ActiveBookUnitsMap,
+  DictBookMeta,
+  PlacementResult,
+} from '../../../types/vocab';
 import { STARTER_BOOK_ID } from '../../../lib/dicts/dictLoader';
+import {
+  formatSelectedUnitsChip,
+  getBookSelectedUnitIds,
+  getBookUnitsBadgeText,
+  hasBookUnits,
+} from '../../../lib/dicts/bookUnits';
 import { SHEET_EXIT_TRANSITION } from '../../../lib/ui/motion';
 import { useMobileResizableSheet } from '../../../hooks/ui/useMobileResizableSheet';
 import { ModalBackdrop } from '../../ui/ModalBackdrop';
@@ -12,6 +23,7 @@ import { getCategoryVisual, type BookSelectorController } from './types';
 interface MobileBookSelectorSheetProps {
   glass: boolean;
   catalog: DictBookMeta[];
+  activeBookUnits?: ActiveBookUnitsMap;
   accent: AccentType;
   installedSet: Set<string>;
   loadingBookId: string | null;
@@ -30,6 +42,7 @@ interface MobileBookSelectorSheetProps {
 export function MobileBookSelectorSheet({
   glass,
   catalog,
+  activeBookUnits,
   accent,
   installedSet,
   loadingBookId,
@@ -65,7 +78,10 @@ export function MobileBookSelectorSheet({
   }, [sections, activeCategory]);
 
   const showPreviewRemoveFooter = Boolean(
-    previewBook && installedSet.has(previewBook.id) && previewBook.id !== STARTER_BOOK_ID
+    previewBook &&
+      !hasBookUnits(previewBook) &&
+      installedSet.has(previewBook.id) &&
+      previewBook.id !== STARTER_BOOK_ID
   );
   const listBottomScrollPad = sheet.bottomScrollPad + (multiSelectMode ? 76 : 0);
   const previewBottomScrollPad = sheet.bottomScrollPad + (showPreviewRemoveFooter ? 68 : 0);
@@ -421,6 +437,11 @@ export function MobileBookSelectorSheet({
                             const isChecked = selectedIds.has(book.id);
                             const isInstalled = installedSet.has(book.id);
                             const isLoading = loadingBookId === book.id;
+                            const unitsBadge = getBookUnitsBadgeText(book);
+                            const bookSelectedUnits = getBookSelectedUnitIds(book.id, activeBookUnits);
+                            const selectedUnitChip = isActive
+                              ? formatSelectedUnitsChip(book, bookSelectedUnits)
+                              : null;
 
                             return (
                               <div
@@ -464,13 +485,24 @@ export function MobileBookSelectorSheet({
                                     <h4 className="truncate text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
                                       {book.name}
                                     </h4>
+                                    {selectedUnitChip ? (
+                                      <span className="shrink-0 rounded-full bg-blue-600 px-1.5 py-0.2 text-[10px] font-semibold text-white">
+                                        {selectedUnitChip}
+                                      </span>
+                                    ) : unitsBadge ? (
+                                      <span className="shrink-0 rounded-full bg-blue-500/12 px-1.5 py-0.2 text-[10px] font-medium text-blue-600 dark:bg-blue-400/18 dark:text-blue-300">
+                                        分单元
+                                      </span>
+                                    ) : null}
                                   </div>
                                   <p className="mt-0.5 flex items-center gap-1 text-[11.5px] leading-snug text-[var(--text-muted)]">
                                     <span className="shrink-0 tabular-nums">
                                       {book.count.toLocaleString()}词
                                     </span>
                                     <span aria-hidden>·</span>
-                                    <span className="truncate">{book.description}</span>
+                                    <span className="truncate">
+                                      {unitsBadge ? `${unitsBadge} · ${book.description}` : book.description}
+                                    </span>
                                   </p>
                                 </div>
 
@@ -544,11 +576,14 @@ export function MobileBookSelectorSheet({
                 book={previewBook}
                 accent={accent}
                 isActive={activeBookSet.has(previewBook.id)}
+                activeUnitIds={getBookSelectedUnitIds(previewBook.id, activeBookUnits)}
                 isInstalled={installedSet.has(previewBook.id)}
                 isLoadingAction={loadingBookId === previewBook.id}
                 mobileBottomPad={previewBottomScrollPad}
                 onBack={() => controller.setPreviewBook(null)}
                 onChoose={controller.handleChoose}
+                onChooseUnits={controller.handleChooseUnits}
+                onRemove={onRemove}
                 onClose={onClose}
               />
             </div>

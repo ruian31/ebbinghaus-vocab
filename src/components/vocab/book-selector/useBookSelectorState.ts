@@ -16,9 +16,11 @@ function matchesBookQuery(book: DictBookMeta, normalizedQuery: string): boolean 
 interface UseBookSelectorStateParams {
   catalog: DictBookMeta[];
   activeBookId: string;
+  initialPreviewBookId?: string | null;
   installedSet: Set<string>;
   loadingBookId: string | null;
   onSelect: (book: DictBookMeta) => Promise<void>;
+  onSelectBookUnits?: (book: DictBookMeta, unitIds: string[]) => Promise<void>;
   onSelectBooks?: (books: DictBookMeta[]) => Promise<void>;
   onClose: () => void;
 }
@@ -26,16 +28,21 @@ interface UseBookSelectorStateParams {
 export function useBookSelectorState({
   catalog,
   activeBookId,
+  initialPreviewBookId,
   installedSet,
   loadingBookId,
   onSelect,
+  onSelectBookUnits,
   onSelectBooks,
   onClose,
 }: UseBookSelectorStateParams): BookSelectorController {
   const [category, setCategory] = useState<string>('全部');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
-  const [previewBook, setPreviewBook] = useState<DictBookMeta | null>(null);
+  const [previewBook, setPreviewBook] = useState<DictBookMeta | null>(() => {
+    if (!initialPreviewBookId) return null;
+    return catalog.find((b) => b.id === initialPreviewBookId) ?? null;
+  });
 
   // 解析当前正在学习的词书集合（兼容单本 / 多本逗号分隔 / 'all'）
   const activeBookSet = useMemo(() => {
@@ -153,6 +160,18 @@ export function useBookSelectorState({
     [onSelect, onClose]
   );
 
+  const handleChooseUnits = useCallback(
+    async (book: DictBookMeta, unitIds: string[]) => {
+      if (onSelectBookUnits) {
+        await onSelectBookUnits(book, unitIds);
+      } else {
+        await onSelect(book);
+      }
+      onClose();
+    },
+    [onSelectBookUnits, onSelect, onClose]
+  );
+
   const handleConfirmMulti = useCallback(async () => {
     if (selectedIds.size === 0 || submittingMulti) return;
     const chosen = catalog.filter((b) => selectedIds.has(b.id));
@@ -194,6 +213,7 @@ export function useBookSelectorState({
     toggleBookGroup,
     selectAllInstalled,
     handleChoose,
+    handleChooseUnits,
     handleConfirmMulti,
   };
 }

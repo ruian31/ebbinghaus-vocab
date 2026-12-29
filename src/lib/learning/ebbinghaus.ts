@@ -1,4 +1,5 @@
 import type {
+  ActiveBookUnitsMap,
   IntervalPresetId,
   ReviewRating,
   UserSettings,
@@ -6,6 +7,7 @@ import type {
 } from '../../types/vocab';
 import { DEFAULT_SHORTCUTS } from '../ui/shortcuts';
 import { DEFAULT_AI_CONFIG } from '../ai';
+import { buildStudyScopeKey, extractBookUnitIdsFromWord } from '../dicts/bookUnits';
 
 export const HOUR_MS = 3600 * 1000;
 export const DAY_MS = 24 * HOUR_MS;
@@ -130,6 +132,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   intervalPreset: 'standard',
   intervalsHours: [...INTERVAL_PRESETS.standard.hours],
   activeBookId: 'starter-core',
+  activeBookUnits: {},
   installedBookIds: ['starter-core'],
   bookStateUpdatedAt: 0,
   progressResetAt: 0,
@@ -509,7 +512,11 @@ export interface PersistedExtraQueue {
   items: QueueWordRef[];
 }
 
-function belongsToActiveBook(word: WordItem, activeBookId: string): boolean {
+function belongsToActiveBook(
+  word: WordItem,
+  activeBookId: string,
+  activeBookUnits?: ActiveBookUnitsMap
+): boolean {
   const raw = (activeBookId || '').trim();
   if (raw === 'none') return false;
   if (!raw || raw === 'all') return true;
@@ -517,15 +524,25 @@ function belongsToActiveBook(word: WordItem, activeBookId: string): boolean {
     word.bookIds && word.bookIds.length > 0
       ? word.bookIds
       : [word.id.startsWith('seed-') ? 'starter-core' : 'custom'];
+
+  const matchBook = (bookId: string): boolean => {
+    if (!ids.includes(bookId)) return false;
+    const unitScope = activeBookUnits?.[bookId];
+    if (!unitScope || unitScope.length === 0) return true;
+    const wordUnits = extractBookUnitIdsFromWord(word.unitIds, bookId);
+    if (wordUnits.length === 0) return false;
+    return wordUnits.some((uId) => unitScope.includes(uId));
+  };
+
   if (!raw.includes(',')) {
-    return ids.includes(raw);
+    return matchBook(raw);
   }
   const selected = raw
     .split(',')
     .map((id) => id.trim())
     .filter((id) => Boolean(id) && id !== 'none');
   if (selected.length === 0 || selected.includes('all')) return true;
-  return selected.some((id) => ids.includes(id));
+  return selected.some(matchBook);
 }
 
 function sortDueWordsForRescue(words: WordItem[], now: number): WordItem[] {
@@ -557,7 +574,7 @@ export function buildTodayQueue(
   options?: BuildTodayQueueOptions
 ): TodayQueueResult {
   const active = allWords.filter(
-    (w) => !w.deleted && belongsToActiveBook(w, settings.activeBookId)
+    (w) => !w.deleted && belongsToActiveBook(w, settings.activeBookId, settings.activeBookUnits)
   );
 
   const retryWords = active
@@ -635,7 +652,10 @@ export function buildExtraDueReviewQueue(
   now: number = Date.now()
 ): WordItem[] {
   const due = allWords.filter(
-    (w) => !w.deleted && belongsToActiveBook(w, settings.activeBookId) && isWordDueForStudy(w, now)
+    (w) =>
+      !w.deleted &&
+      belongsToActiveBook(w, settings.activeBookId, settings.activeBookUnits) &&
+      isWordDueForStudy(w, now)
   );
   return sortDueWordsForRescue(due, now).slice(0, Math.max(1, limit));
 }
@@ -653,7 +673,7 @@ export function buildAheadReviewQueue(
     .filter(
       (w) =>
         !w.deleted &&
-        belongsToActiveBook(w, settings.activeBookId) &&
+        belongsToActiveBook(w, settings.activeBookId, settings.activeBookUnits) &&
         w.status !== 'new' &&
         !w.inSessionRetry &&
         w.nextReviewAt > 0 &&
@@ -674,7 +694,8 @@ export function reconcileActiveExtraQueue(
   freshWords: WordItem[],
   activeBookId: string,
   mode: ExtraQueueMode,
-  now: number = Date.now()
+  now: number = Date.now(),
+  activeBookUnits?: ActiveBookUnitsMap
 ): WordItem[] {
   if (currentQueue.length === 0) return [];
   const byId = new Map(freshWords.map((w) => [w.id, w]));
@@ -682,7 +703,7 @@ export function reconcileActiveExtraQueue(
 
   for (const item of currentQueue) {
     const fresh = byId.get(item.id);
-    if (!fresh || fresh.deleted || !belongsToActiveBook(fresh, activeBookId)) {
+    if (!fresh || fresh.deleted || !belongsToActiveBook(fresh, activeBookId, activeBookUnits)) {
       continue;
     }
 
@@ -726,11 +747,13 @@ export function restorePersistedExtraQueue(
   allWords: WordItem[],
   activeBookId: string,
   studyDayStart: number,
-  now: number = Date.now()
+  now: number = Date.now(),
+  activeBookUnits?: ActiveBookUnitsMap
 ): { mode: ExtraQueueMode; queue: WordItem[] } | null {
+  const expectedScope = buildStudyScopeKey(activeBookId, activeBookUnits);
   if (
     !snapshot ||
-    snapshot.bookId !== activeBookId ||
+    snapshot.bookId !== expectedScope ||
     snapshot.studyDayStart !== studyDayStart ||
     !Array.isArray(snapshot.items) ||
     snapshot.items.length === 0
@@ -743,7 +766,8 @@ export function restorePersistedExtraQueue(
     allWords,
     activeBookId,
     snapshot.mode,
-    now
+    now,
+    activeBookUnits
   );
   if (restored.length === 0) return null;
 

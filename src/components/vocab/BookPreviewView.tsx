@@ -1,15 +1,29 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, Check, Download, Lightbulb, Loader2, Search, Trash2, Volume2, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  Check,
+  Download,
+  Layers,
+  Lightbulb,
+  Loader2,
+  Search,
+  Trash2,
+  Volume2,
+  X,
+} from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { GlassInput } from '@/components/liquid-glass/glass-input';
-import type { AccentType, DictBookMeta } from '../../types/vocab';
+import type { AccentType, DictBookMeta, DictUnitMeta } from '../../types/vocab';
 import { STARTER_BOOK_ID, fetchBookPreviewWords, type PreviewWordEntry } from '../../lib/dicts/dictLoader';
+import { hasBookUnits } from '../../lib/dicts/bookUnits';
 import { speakWord } from '../../lib/platform/speech';
 import { useAutoLoadMore } from '../../hooks/ui/useAutoLoadMore';
 import { useGlassReady } from '../../hooks/ui/useGlassReady';
 import { useIsMobile } from '../../hooks/ui/useIsMobile';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
+import { BookUnitPicker } from './book-selector/BookUnitPicker';
 
 interface BookPreviewViewProps {
   book: DictBookMeta;
@@ -17,10 +31,12 @@ interface BookPreviewViewProps {
   isActive: boolean;
   isInstalled: boolean;
   isLoadingAction: boolean;
+  activeUnitIds?: string[];
   mobileBottomPad?: number;
   respectTopSafeArea?: boolean;
   onBack: () => void;
   onChoose: (book: DictBookMeta) => Promise<void>;
+  onChooseUnits?: (book: DictBookMeta, unitIds: string[]) => Promise<void>;
   onRemove?: (bookId: string) => Promise<void>;
   onClose: () => void;
 }
@@ -34,10 +50,12 @@ export function BookPreviewView({
   isActive,
   isInstalled,
   isLoadingAction,
+  activeUnitIds = [],
   mobileBottomPad = 0,
   respectTopSafeArea = false,
   onBack,
   onChoose,
+  onChooseUnits,
   onRemove,
   onClose,
 }: BookPreviewViewProps) {
@@ -45,9 +63,14 @@ export function BookPreviewView({
   const isMobile = useIsMobile();
   const useWebGLChrome = glass && !isMobile;
   const pageSize = isMobile ? MOBILE_PREVIEW_PAGE_SIZE : DESKTOP_PREVIEW_PAGE_SIZE;
+  const supportsUnits = hasBookUnits(book) && Boolean(onChooseUnits);
 
+  const [viewMode, setViewMode] = useState<'units' | 'words'>(() =>
+    supportsUnits ? 'units' : 'words'
+  );
+  const [previewUnitFilter, setPreviewUnitFilter] = useState<DictUnitMeta | null>(null);
   const [words, setWords] = useState<PreviewWordEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !supportsUnits);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
@@ -56,11 +79,19 @@ export function BookPreviewView({
   const glassReady = useGlassReady(viewRef, 180, undefined, useWebGLChrome);
 
   useEffect(() => {
+    setViewMode(supportsUnits ? 'units' : 'words');
+    setPreviewUnitFilter(null);
+    setQuery('');
+    setVisibleCount(pageSize);
+    setWords([]);
+    setError(null);
+  }, [book.id, supportsUnits, pageSize]);
+
+  useEffect(() => {
+    if (viewMode !== 'words') return;
     let mounted = true;
     setLoading(true);
     setError(null);
-    setQuery('');
-    setVisibleCount(pageSize);
 
     fetchBookPreviewWords(book)
       .then((list) => {
@@ -79,15 +110,36 @@ export function BookPreviewView({
     return () => {
       mounted = false;
     };
-  }, [book, pageSize]);
+  }, [book, viewMode]);
+
+  const handlePreviewUnit = useCallback(
+    (unit: DictUnitMeta) => {
+      setPreviewUnitFilter(unit);
+      setQuery('');
+      setVisibleCount(pageSize);
+      setViewMode('words');
+    },
+    [pageSize]
+  );
+
+  const unitLabelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const u of book.units || []) {
+      map.set(u.id, u.volume ? `${u.volume} · ${u.name}` : u.name);
+    }
+    return map;
+  }, [book.units]);
 
   const filtered = useMemo(() => {
+    const base = previewUnitFilter
+      ? words.filter((w) => w.unitId === previewUnitFilter.id)
+      : words;
     const q = deferredQuery.trim().toLowerCase();
-    if (!q) return words;
-    return words.filter(
+    if (!q) return base;
+    return base.filter(
       (w) => w.word.toLowerCase().includes(q) || w.meaning.toLowerCase().includes(q)
     );
-  }, [words, deferredQuery]);
+  }, [words, previewUnitFilter, deferredQuery]);
 
   const visibleItems = useMemo(
     () => filtered.slice(0, visibleCount),
@@ -106,8 +158,123 @@ export function BookPreviewView({
   });
 
   const showMobileRemoveFooter = Boolean(
-    isMobile && isInstalled && book.id !== STARTER_BOOK_ID && onRemove
+    isMobile &&
+      viewMode === 'words' &&
+      isInstalled &&
+      book.id !== STARTER_BOOK_ID &&
+      onRemove
   );
+
+  const modeSwitcherBar = supportsUnits ? (
+    <div
+      className={`flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2 sm:px-5 ${
+        glass ? 'border-black/8 dark:border-white/10' : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/40'
+      }`}
+    >
+      <div
+        role="tablist"
+        aria-label="词书浏览模式"
+        className={`inline-flex items-center gap-1 rounded-full p-0.5 ${
+          glass
+            ? 'bg-black/[0.05] dark:bg-white/[0.08]'
+            : 'border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70'
+        }`}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === 'units'}
+          onClick={() => setViewMode('units')}
+          className={`inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors cursor-pointer ${
+            viewMode === 'units'
+              ? glass
+                ? 'bg-white text-[var(--text-primary)] shadow-2xs dark:bg-white/16 dark:text-white'
+                : 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xs'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <Layers className="h-3.5 w-3.5 shrink-0" />
+          <span>按册 / 单元选</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === 'words'}
+          onClick={() => {
+            setViewMode('words');
+            setVisibleCount(pageSize);
+          }}
+          className={`inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors cursor-pointer ${
+            viewMode === 'words'
+              ? glass
+                ? 'bg-white text-[var(--text-primary)] shadow-2xs dark:bg-white/16 dark:text-white'
+                : 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xs'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <BookOpen className="h-3.5 w-3.5 shrink-0" />
+          <span>词表预览</span>
+        </button>
+      </div>
+
+      {isInstalled && book.id !== STARTER_BOOK_ID && onRemove && viewMode === 'units' && (
+        <button
+          type="button"
+          disabled={isLoadingAction}
+          onClick={() => void onRemove(book.id)}
+          className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium text-[var(--text-muted)] hover:bg-rose-500/10 hover:text-rose-500 transition-colors cursor-pointer"
+        >
+          <Trash2 className="h-3 w-3" />
+          <span>移除未学词</span>
+        </button>
+      )}
+    </div>
+  ) : null;
+
+  const previewUnitChipBar =
+    viewMode === 'words' && previewUnitFilter ? (
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ${
+            glass
+              ? 'bg-blue-500/12 text-blue-600 dark:bg-blue-400/18 dark:text-blue-300'
+              : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+          }`}
+        >
+          <span className="truncate">
+            {previewUnitFilter.volume
+              ? `${previewUnitFilter.volume} · ${previewUnitFilter.name}`
+              : previewUnitFilter.name}
+            {previewUnitFilter.subtitle ? ` (${previewUnitFilter.subtitle})` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setPreviewUnitFilter(null);
+              setVisibleCount(pageSize);
+            }}
+            aria-label="查看整本词表"
+            className="ml-0.5 rounded-full p-0.5 hover:bg-black/10 dark:hover:bg-white/15 cursor-pointer"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </span>
+
+        {onChooseUnits && (
+          <button
+            type="button"
+            disabled={isLoadingAction}
+            onClick={() => void onChooseUnits(book, [previewUnitFilter.id])}
+            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-3 text-[11.5px] font-semibold text-white active:scale-95 transition-transform cursor-pointer ${
+              glass ? 'bg-blue-600' : 'bg-[var(--accent)]'
+            }`}
+          >
+            <Check className="h-3 w-3" />
+            <span>只学此单元</span>
+          </button>
+        )}
+      </div>
+    ) : null;
 
   if (!useWebGLChrome) {
     return (
@@ -172,41 +339,43 @@ export function BookPreviewView({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              disabled={isLoadingAction}
-              onClick={() => void onChoose(book)}
-              className={`inline-flex h-8 items-center gap-1.5 px-3 text-[12.5px] font-medium active:scale-95 transition-[background-color,opacity,transform] cursor-pointer ${
-                glass ? 'rounded-full' : 'rounded-xl'
-              } ${
-                isActive
-                  ? 'bg-[var(--accent)] text-white'
-                  : isInstalled
-                  ? glass
-                    ? 'border border-black/10 bg-white text-[var(--text-primary)] dark:border-white/16 dark:bg-white/10'
-                    : 'border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)]'
-                  : 'bg-[var(--accent)] text-white hover:opacity-92'
-              }`}
-            >
-              {isLoadingAction ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  导入中...
-                </>
-              ) : isActive ? (
-                <>
-                  <Check className="h-3.5 w-3.5" />
-                  学习中
-                </>
-              ) : isInstalled ? (
-                '切换'
-              ) : (
-                <>
-                  <Download className="h-3.5 w-3.5" />
-                  选用
-                </>
-              )}
-            </button>
+            {(!supportsUnits || viewMode === 'words') && (
+              <button
+                type="button"
+                disabled={isLoadingAction}
+                onClick={() => void onChoose(book)}
+                className={`inline-flex h-8 items-center gap-1.5 px-3 text-[12.5px] font-medium active:scale-95 transition-[background-color,opacity,transform] cursor-pointer ${
+                  glass ? 'rounded-full' : 'rounded-xl'
+                } ${
+                  isActive && activeUnitIds.length === 0
+                    ? 'bg-[var(--accent)] text-white'
+                    : isInstalled
+                    ? glass
+                      ? 'border border-black/10 bg-white text-[var(--text-primary)] dark:border-white/16 dark:bg-white/10'
+                      : 'border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:border-[var(--accent)]'
+                    : 'bg-[var(--accent)] text-white hover:opacity-92'
+                }`}
+              >
+                {isLoadingAction ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    导入中...
+                  </>
+                ) : isActive && activeUnitIds.length === 0 ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    学习中
+                  </>
+                ) : isInstalled ? (
+                  supportsUnits ? '学整本' : '切换'
+                ) : (
+                  <>
+                    <Download className="h-3.5 w-3.5" />
+                    {supportsUnits ? '选整本' : '选用'}
+                  </>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -222,43 +391,63 @@ export function BookPreviewView({
           </div>
         </div>
 
-        <div
-          className={`shrink-0 border-b px-4 py-2.5 sm:px-5 sm:py-3 ${
-            glass
-              ? 'border-black/8 dark:border-white/10'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50'
-          }`}
-        >
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setVisibleCount(pageSize);
-              }}
-              placeholder={`在「${book.name}」中搜索单词或中文释义...`}
-              className={
+        {modeSwitcherBar}
+
+        {supportsUnits && viewMode === 'units' && onChooseUnits ? (
+          <BookUnitPicker
+            book={book}
+            initialSelectedUnitIds={activeUnitIds}
+            isActiveBook={isActive}
+            isInstalled={isInstalled}
+            isLoadingAction={isLoadingAction}
+            glass={glass}
+            isMobile={isMobile}
+            useWebGLChrome={false}
+            mobileBottomPad={mobileBottomPad}
+            onPreviewUnit={handlePreviewUnit}
+            onChooseUnits={onChooseUnits}
+            onChooseWholeBook={onChoose}
+          />
+        ) : (
+          <>
+            <div
+              className={`shrink-0 border-b px-4 py-2.5 sm:px-5 sm:py-3 ${
                 glass
-                  ? 'h-9.5 w-full rounded-full border border-black/10 bg-black/[0.035] pl-10 pr-9 text-[16px] sm:text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)] dark:border-white/12 dark:bg-white/[0.06]'
-                  : 'w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-9 pr-9 text-[16px] sm:text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors'
-              }
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
-                  setVisibleCount(pageSize);
-                }}
-                aria-label="清空搜索"
-                className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-black/[0.08] text-[var(--text-secondary)] active:scale-90 transition-transform dark:bg-white/[0.12] cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
+                  ? 'border-black/8 dark:border-white/10'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50'
+              }`}
+            >
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+                <input
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setVisibleCount(pageSize);
+                  }}
+                  placeholder={`在「${book.name}」中搜索单词或中文释义...`}
+                  className={
+                    glass
+                      ? 'h-9.5 w-full rounded-full border border-black/10 bg-black/[0.035] pl-10 pr-9 text-[16px] sm:text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)] dark:border-white/12 dark:bg-white/[0.06]'
+                      : 'w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2 pl-9 pr-9 text-[16px] sm:text-[13.5px] outline-none focus:border-[var(--accent)] transition-colors'
+                  }
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('');
+                      setVisibleCount(pageSize);
+                    }}
+                    aria-label="清空搜索"
+                    className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-black/[0.08] text-[var(--text-secondary)] active:scale-90 transition-transform dark:bg-white/[0.12] cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              {previewUnitChipBar}
+            </div>
 
         <div
           style={{
@@ -310,6 +499,11 @@ export function BookPreviewView({
                       {item.phonetic && (
                         <span className="font-mono text-[12px] text-[var(--text-muted)]">
                           {item.phonetic}
+                        </span>
+                      )}
+                      {!previewUnitFilter && item.unitId && unitLabelMap.has(item.unitId) && (
+                        <span className="rounded bg-black/[0.045] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-muted)] dark:bg-white/[0.07]">
+                          {unitLabelMap.get(item.unitId)}
                         </span>
                       )}
                     </div>
@@ -389,6 +583,8 @@ export function BookPreviewView({
             </button>
           </div>
         )}
+          </>
+        )}
       </motion.div>
     );
   }
@@ -433,31 +629,37 @@ export function BookPreviewView({
         </div>
 
         <div className="flex shrink-0 items-center gap-3">
-          <GlassButton
-            size="sm"
-            material={isActive || !isInstalled ? 'tinted' : 'clear'}
-            disabled={isLoadingAction}
-            icon={
-              isLoadingAction ? (
-                <Loader2 className="animate-spin" />
-              ) : isActive ? (
-                <Check />
-              ) : !isInstalled ? (
-                <Download />
-              ) : undefined
-            }
-            iconPosition="start"
-            onClick={() => void onChoose(book)}
-            className={isActive || !isInstalled ? 'bg-blue-600 text-white' : ''}
-          >
-            {isLoadingAction
-              ? '导入中...'
-              : isActive
-              ? '当前学习中'
-              : isInstalled
-              ? '切换此书'
-              : '选用此书'}
-          </GlassButton>
+          {(!supportsUnits || viewMode === 'words') && (
+            <GlassButton
+              size="sm"
+              material={(isActive && activeUnitIds.length === 0) || !isInstalled ? 'tinted' : 'clear'}
+              disabled={isLoadingAction}
+              icon={
+                isLoadingAction ? (
+                  <Loader2 className="animate-spin" />
+                ) : isActive && activeUnitIds.length === 0 ? (
+                  <Check />
+                ) : !isInstalled ? (
+                  <Download />
+                ) : undefined
+              }
+              iconPosition="start"
+              onClick={() => void onChoose(book)}
+              className={(isActive && activeUnitIds.length === 0) || !isInstalled ? 'bg-blue-600 text-white' : ''}
+            >
+              {isLoadingAction
+                ? '导入中...'
+                : isActive && activeUnitIds.length === 0
+                ? '当前学习中'
+                : isInstalled
+                ? supportsUnits
+                  ? '学习整本'
+                  : '切换此书'
+                : supportsUnits
+                ? '选用整本'
+                : '选用此书'}
+            </GlassButton>
+          )}
           <GlassButton
             size="sm"
             material="clear"
@@ -469,21 +671,40 @@ export function BookPreviewView({
         </div>
       </div>
 
-      {/* Inline Search Bar */}
-      <div className="shrink-0 border-b border-black/8 dark:border-white/10 px-5 py-3">
-        <GlassInput
-          size="md"
-          value={query}
-          onValueChange={(val) => {
-            setQuery(val);
-            setVisibleCount(pageSize);
-          }}
-          start={<Search />}
-          clearLabel="清空搜索"
-          placeholder={`在「${book.name}」中搜索单词或中文释义...`}
-          className="w-full"
+      {modeSwitcherBar}
+
+      {supportsUnits && viewMode === 'units' && onChooseUnits ? (
+        <BookUnitPicker
+          book={book}
+          initialSelectedUnitIds={activeUnitIds}
+          isActiveBook={isActive}
+          isInstalled={isInstalled}
+          isLoadingAction={isLoadingAction}
+          glass={glass}
+          isMobile={false}
+          useWebGLChrome={true}
+          onPreviewUnit={handlePreviewUnit}
+          onChooseUnits={onChooseUnits}
+          onChooseWholeBook={onChoose}
         />
-      </div>
+      ) : (
+        <>
+          {/* Inline Search Bar */}
+          <div className="shrink-0 border-b border-black/8 dark:border-white/10 px-5 py-3">
+            <GlassInput
+              size="md"
+              value={query}
+              onValueChange={(val) => {
+                setQuery(val);
+                setVisibleCount(pageSize);
+              }}
+              start={<Search />}
+              clearLabel="清空搜索"
+              placeholder={`在「${book.name}」中搜索单词或中文释义...`}
+              className="w-full"
+            />
+            {previewUnitChipBar}
+          </div>
 
       {/* Word Preview List */}
       <div className="scroll-stable flex-1 overflow-y-auto px-5 py-3">
@@ -521,6 +742,11 @@ export function BookPreviewView({
                     {item.phonetic && (
                       <span className="font-mono text-[12px] text-[var(--text-muted)]">
                         {item.phonetic}
+                      </span>
+                    )}
+                    {!previewUnitFilter && item.unitId && unitLabelMap.has(item.unitId) && (
+                      <span className="rounded-full bg-black/[0.05] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)] dark:bg-white/[0.08]">
+                        {unitLabelMap.get(item.unitId)}
                       </span>
                     )}
                   </div>
@@ -575,6 +801,8 @@ export function BookPreviewView({
           )
         )}
       </div>
+        </>
+      )}
     </motion.div>
   );
 }

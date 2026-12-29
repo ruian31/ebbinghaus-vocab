@@ -8,6 +8,8 @@ import type { BookSelectorModalProps } from './types';
 export function BookSelectorModal({
   catalog,
   activeBookId,
+  activeBookUnits,
+  initialPreviewBookId = null,
   accent,
   installedSet,
   loadingBookId,
@@ -16,6 +18,7 @@ export function BookSelectorModal({
   placementResult = null,
   onOpenPlacementTest,
   onSelect,
+  onSelectBookUnits,
   onSelectBooks,
   onRemove,
   onClose,
@@ -26,9 +29,11 @@ export function BookSelectorModal({
   const controller = useBookSelectorState({
     catalog,
     activeBookId,
+    initialPreviewBookId,
     installedSet,
     loadingBookId,
     onSelect,
+    onSelectBookUnits,
     onSelectBooks,
     onClose,
   });
@@ -38,6 +43,7 @@ export function BookSelectorModal({
       <MobileBookSelectorSheet
         glass={glass}
         catalog={catalog}
+        activeBookUnits={activeBookUnits}
         accent={accent}
         installedSet={installedSet}
         loadingBookId={loadingBookId}
@@ -57,6 +63,7 @@ export function BookSelectorModal({
       glass={glass}
       catalog={catalog}
       activeBookId={activeBookId}
+      activeBookUnits={activeBookUnits}
       accent={accent}
       installedSet={installedSet}
       loadingBookId={loadingBookId}

@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import type { ReviewLog, ReviewRating, UserSettings, WordItem } from '../../types/vocab';
 import { db, loadSettings, notifyLocalDataChanged } from '../../lib/storage/db';
 import { isWordInBook } from '../../lib/dicts/dictLoader';
+import { buildStudyScopeKey } from '../../lib/dicts/bookUnits';
 import {
   appendMnemonicOnWord,
   appendMnemonicsOnWord,
@@ -182,7 +183,11 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
   const revealedRef = useRef(false);
   const extraNewCountRef = useRef(0);
   const extraQueueModeRef = useRef<ExtraQueueMode | null>(null);
-  const prevBookIdRef = useRef<string>(settings.activeBookId);
+  const studyScopeKey = useMemo(
+    () => buildStudyScopeKey(settings.activeBookId, settings.activeBookUnits),
+    [settings.activeBookId, settings.activeBookUnits]
+  );
+  const prevScopeKeyRef = useRef<string>(studyScopeKey);
   const prevStudyDayStartRef = useRef<number>(studyDayStart);
   const prevDailyLimitRef = useRef<number>(settings.dailyLimit);
   const settingsRef = useRef<UserSettings>(settings);
@@ -315,7 +320,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       ),
     [
       words,
-      settings.activeBookId,
+      studyScopeKey,
       settings.dailyLimit,
       extraNewCount,
       todayStats.completedUnique,
@@ -331,7 +336,9 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         persisted,
         words,
         settings.activeBookId,
-        studyDayStart
+        studyDayStart,
+        Date.now(),
+        settings.activeBookUnits
       );
 
       if (restored) {
@@ -356,17 +363,17 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       }
 
       setInitialized(true);
-      prevBookIdRef.current = settings.activeBookId;
+      prevScopeKeyRef.current = studyScopeKey;
       prevStudyDayStartRef.current = studyDayStart;
       prevDailyLimitRef.current = settings.dailyLimit;
       return;
     }
     if (
       initialized &&
-      (prevBookIdRef.current !== settings.activeBookId ||
+      (prevScopeKeyRef.current !== studyScopeKey ||
         prevStudyDayStartRef.current !== studyDayStart)
     ) {
-      prevBookIdRef.current = settings.activeBookId;
+      prevScopeKeyRef.current = studyScopeKey;
       prevStudyDayStartRef.current = studyDayStart;
       prevDailyLimitRef.current = settings.dailyLimit;
       extraQueueModeRef.current = null;
@@ -410,6 +417,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     initialized,
     allDataLoaded,
     settings.activeBookId,
+    settings.activeBookUnits,
+    studyScopeKey,
     settings.dailyLimit,
     words,
     todayStats.completedUnique,
@@ -427,14 +436,14 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     if (mode && queue.length > 0) {
       savePersistedExtraQueue({
         mode,
-        bookId: settings.activeBookId,
+        bookId: studyScopeKey,
         studyDayStart,
         items: queue.map((w) => ({ id: w.id, lastReviewedAt: w.lastReviewedAt })),
       });
     } else {
       clearPersistedExtraQueue();
     }
-  }, [initialized, queue, settings.activeBookId, studyDayStart]);
+  }, [initialized, queue, studyScopeKey, studyDayStart]);
 
   // 同步外部词库编辑、标熟斩词与静默回填结果到当前队列
   useEffect(() => {
@@ -816,7 +825,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
             !w.deleted &&
             w.status === 'new' &&
             !w.inSessionRetry &&
-            isWordInBook(w, settings.activeBookId)
+            isWordInBook(w, settings.activeBookId, settings.activeBookUnits)
         )
         .sort((a, b) => a.createdAt - b.createdAt)
         .slice(0, Math.max(1, count));
@@ -834,7 +843,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       queueRef.current = extraNew;
       savePersistedExtraQueue({
         mode: 'extra-new',
-        bookId: settings.activeBookId,
+        bookId: studyScopeKey,
         studyDayStart,
         items: extraNew.map((w) => ({ id: w.id, lastReviewedAt: w.lastReviewedAt })),
       });
@@ -846,6 +855,8 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
     [
       words,
       settings.activeBookId,
+      settings.activeBookUnits,
+      studyScopeKey,
       settings.dailyLimit,
       todayStats.newCompleted,
       studyDayStart,
@@ -864,7 +875,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       queueRef.current = extraDue;
       savePersistedExtraQueue({
         mode: 'extra-due',
-        bookId: settings.activeBookId,
+        bookId: studyScopeKey,
         studyDayStart,
         items: extraDue.map((w) => ({ id: w.id, lastReviewedAt: w.lastReviewedAt })),
       });
@@ -873,7 +884,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       clearTransientTransitions();
       clearUndoHistory();
     },
-    [words, settings, studyDayStart, clearUndoHistory, clearTransientTransitions]
+    [words, settings, studyScopeKey, studyDayStart, clearUndoHistory, clearTransientTransitions]
   );
 
   const loadAheadReviews = useCallback(
@@ -886,7 +897,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       queueRef.current = ahead;
       savePersistedExtraQueue({
         mode: 'ahead',
-        bookId: settings.activeBookId,
+        bookId: studyScopeKey,
         studyDayStart,
         items: ahead.map((w) => ({ id: w.id, lastReviewedAt: w.lastReviewedAt })),
       });
@@ -895,7 +906,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       clearTransientTransitions();
       clearUndoHistory();
     },
-    [words, settings, studyDayStart, clearUndoHistory, clearTransientTransitions]
+    [words, settings, studyScopeKey, studyDayStart, clearUndoHistory, clearTransientTransitions]
   );
 
   const loadLapsedReviews = useCallback(
@@ -915,7 +926,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       queueRef.current = unique;
       savePersistedExtraQueue({
         mode: 'lapsed',
-        bookId: settings.activeBookId,
+        bookId: studyScopeKey,
         studyDayStart,
         items: unique.map((w) => ({ id: w.id, lastReviewedAt: w.lastReviewedAt })),
       });
@@ -925,7 +936,7 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
       clearUndoHistory();
       return unique.length;
     },
-    [settings.activeBookId, studyDayStart, clearUndoHistory, clearTransientTransitions]
+    [studyScopeKey, studyDayStart, clearUndoHistory, clearTransientTransitions]
   );
 
   const refreshQueue = useCallback((options?: { force?: boolean }) => {
@@ -942,12 +953,17 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         loadSettings(),
       ]);
 
+      const freshScopeKey = buildStudyScopeKey(
+        freshSettings.activeBookId,
+        freshSettings.activeBookUnits
+      );
+
       const contextChanged =
         Boolean(options?.force) ||
-        prevBookIdRef.current !== freshSettings.activeBookId ||
+        prevScopeKeyRef.current !== freshScopeKey ||
         prevStudyDayStartRef.current !== currentDayStart;
 
-      prevBookIdRef.current = freshSettings.activeBookId;
+      prevScopeKeyRef.current = freshScopeKey;
       prevStudyDayStartRef.current = currentDayStart;
       prevDailyLimitRef.current = freshSettings.dailyLimit;
 
@@ -965,13 +981,15 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
           prevQueue,
           freshWords,
           freshSettings.activeBookId,
-          extraQueueModeRef.current
+          extraQueueModeRef.current,
+          Date.now(),
+          freshSettings.activeBookUnits
         );
         if (preserved.length > 0) {
           queueRef.current = preserved;
           savePersistedExtraQueue({
             mode: extraQueueModeRef.current,
-            bookId: freshSettings.activeBookId,
+            bookId: freshScopeKey,
             studyDayStart: currentDayStart,
             items: preserved.map((w) => ({ id: w.id, lastReviewedAt: w.lastReviewedAt })),
           });
@@ -1070,17 +1088,20 @@ export function useStudySession(settings: UserSettings, dataReady: boolean = tru
         w.status !== 'new' &&
         !w.inSessionRetry &&
         w.nextReviewAt > 0 &&
-        isWordInBook(w, settings.activeBookId) &&
+        isWordInBook(w, settings.activeBookId, settings.activeBookUnits) &&
         !isWordDueForStudy(w, nowForCount)
     ).length;
-  }, [words, settings.activeBookId, studyDayStart]);
+  }, [words, settings.activeBookId, settings.activeBookUnits, studyDayStart]);
 
   const remainingNewAvailable = useMemo(
     () =>
       words.filter(
-        (w) => !w.deleted && w.status === 'new' && isWordInBook(w, settings.activeBookId)
+        (w) =>
+          !w.deleted &&
+          w.status === 'new' &&
+          isWordInBook(w, settings.activeBookId, settings.activeBookUnits)
       ).length,
-    [words, settings.activeBookId]
+    [words, settings.activeBookId, settings.activeBookUnits]
   );
 
   const upcomingDeck = useMemo(() => queue.slice(0, 4), [queue]);

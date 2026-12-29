@@ -1,8 +1,14 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
-import type { DictBookMeta, WordItem } from '../../types/vocab';
+import type { ActiveBookUnitsMap, DictBookMeta, WordItem } from '../../types/vocab';
 import { type CompactDictEntryRecord, db } from '../storage/db';
 import { createSeedData } from '../../data/seedWords';
 import { getWordMnemonics, mergeMnemonicCandidates } from '../learning/mnemonics';
+import {
+  extractBookUnitIdsFromWord,
+  makeWordUnitKey,
+  mergeWordUnitKeys,
+  removeBookUnitKeys,
+} from './bookUnits';
 
 export const STARTER_BOOK_ID = 'starter-core';
 export const NO_BOOK_ID = 'none';
@@ -19,6 +25,7 @@ export interface PreviewWordEntry {
   mnemonics: string[];
   example?: string;
   exampleCn?: string;
+  unitId?: string;
 }
 
 export const STARTER_BOOK: DictBookMeta = {
@@ -46,6 +53,7 @@ let bundledCatalogCache: DictBookMeta[] | null = null;
 let bundledCatalogInFlight: Promise<DictBookMeta[]> | null = null;
 const previewCache = new Map<string, PreviewWordEntry[]>();
 const backfilledBooks = new Set<string>();
+const backfillInFlight = new Map<string, Promise<number>>();
 const installingBooks = new Map<string, Promise<{ added: number; linked: number }>>();
 let remoteRefreshInFlight: Promise<MergedCatalogResult | null> | null = null;
 
@@ -151,6 +159,7 @@ export function mergeDictCatalogs(
       count: typeof r.count === 'number' && r.count > 0 ? r.count : b.count,
       file: r.file || b.file,
       version: r.version || b.version,
+      units: Array.isArray(r.units) && r.units.length > 0 ? r.units : b.units,
       remoteOnly: false,
       hasRemoteUpdate: versionChanged,
     });
@@ -404,6 +413,7 @@ export async function fetchBookPreviewWords(
       mnemonics: extractEntryMnemonics(item),
       example: item.e || '',
       exampleCn: item.ec || '',
+      ...(item.u ? { unitId: item.u } : {}),
     }));
   previewCache.set(cacheKey, list);
   return list;
@@ -486,6 +496,7 @@ export function resetDictLoaderCachesForTest(): void {
   bundledCatalogInFlight = null;
   previewCache.clear();
   backfilledBooks.clear();
+  backfillInFlight.clear();
   remoteRefreshInFlight = null;
 }
 
@@ -535,11 +546,22 @@ export function serializeActiveBookIds(bookIds: string[]): string {
   return unique.sort().join(',');
 }
 
-export function isWordInBook(word: WordItem, activeBookId: string): boolean {
+export function isWordInBook(
+  word: WordItem,
+  activeBookId: string,
+  activeBookUnits?: ActiveBookUnitsMap
+): boolean {
   const selectedIds = parseActiveBookIds(activeBookId);
   if (!selectedIds) return true;
   const wordBooks = getWordBookIds(word);
-  return selectedIds.some((id) => wordBooks.includes(id));
+  return selectedIds.some((id) => {
+    if (!wordBooks.includes(id)) return false;
+    const unitScope = activeBookUnits?.[id];
+    if (!unitScope || unitScope.length === 0) return true;
+    const wordBookUnits = extractBookUnitIdsFromWord(word.unitIds, id);
+    if (wordBookUnits.length === 0) return false;
+    return wordBookUnits.some((uId) => unitScope.includes(uId));
+  });
 }
 
 /**
@@ -587,8 +609,15 @@ export async function installBookIntoDB(
         const currentBooks = getWordBookIds(existing);
         const currentMnemonics = getWordMnemonics(existing);
         const mergedMnemonics = mergeMnemonicCandidates(currentMnemonics, entryMnemonics);
+        const unitKey = entry.u ? makeWordUnitKey(book.id, entry.u) : '';
+        const mergedUnitIds = unitKey
+          ? mergeWordUnitKeys(existing.unitIds, [unitKey])
+          : existing.unitIds;
+        const needsUnit = Boolean(
+          unitKey && !(existing.unitIds && existing.unitIds.includes(unitKey))
+        );
 
-        const needsLink = !currentBooks.includes(book.id) || existing.deleted;
+        const needsLink = !currentBooks.includes(book.id) || existing.deleted || needsUnit;
         const needsMeta =
           mergedMnemonics.length > currentMnemonics.length ||
           (!existing.example && Boolean(entry.e)) ||
@@ -602,6 +631,7 @@ export async function installBookIntoDB(
           const updated: WordItem = {
             ...existing,
             bookIds: nextBooks,
+            ...(mergedUnitIds ? { unitIds: mergedUnitIds } : {}),
             phonetic: existing.phonetic || entry.p || '',
             pos: existing.pos || entry.s || '',
             mnemonics: mergedMnemonics,
@@ -620,6 +650,7 @@ export async function installBookIntoDB(
 
       const safeSlug = lower.replace(/[^a-z0-9-]+/g, '_').replace(/^_+|_+$/g, '');
       const id = `dict-${safeSlug || i}`;
+      const unitKey = entry.u ? makeWordUnitKey(book.id, entry.u) : '';
       const created: WordItem = {
         id,
         word: wordText,
@@ -632,6 +663,7 @@ export async function installBookIntoDB(
         example: entry.e || '',
         exampleCn: entry.ec || '',
         bookIds: [book.id],
+        ...(unitKey ? { unitIds: [unitKey] } : {}),
         stage: 0,
         ease: 1.0,
         stabilityHours: 12,
@@ -672,57 +704,73 @@ export async function installBookIntoDB(
 export async function backfillBookMetadataInDB(book: DictBookMeta): Promise<number> {
   const backfillKey = `${book.id}::${book.version || 'bundled'}`;
   if (backfilledBooks.has(backfillKey)) return 0;
-  backfilledBooks.add(backfillKey);
+  const inflight = backfillInFlight.get(backfillKey);
+  if (inflight) return inflight;
 
-  try {
-    const entries = await fetchBookPreviewWords(book);
-    if (entries.length === 0) return 0;
-
-    const byLower = new Map<string, PreviewWordEntry>();
-    for (const e of entries) {
-      byLower.set(e.word.trim().toLowerCase(), e);
-    }
-
-    const all = await db.words.toArray();
-    const updates: WordItem[] = [];
-
-    for (const w of all) {
-      if (w.deleted || !isWordInBook(w, book.id)) continue;
-      const src = byLower.get(w.word.trim().toLowerCase());
-      if (!src) continue;
-
-      const currentList = getWordMnemonics(w);
-      const mergedList = mergeMnemonicCandidates(currentList, src.mnemonics);
-
-      const hasNewMnemonics =
-        mergedList.length > currentList.length ||
-        (!Array.isArray(w.mnemonics) && mergedList.length > 0);
-      const missingExample = !w.example && Boolean(src.example);
-      const missingExampleCn = !w.exampleCn && Boolean(src.exampleCn);
-      const missingPhonetic = !w.phonetic && Boolean(src.phonetic);
-
-      if (hasNewMnemonics || missingExample || missingExampleCn || missingPhonetic) {
-        const activeIdx = w.activeMnemonicIndex ?? 0;
-        const safeIdx = Math.min(activeIdx, Math.max(0, mergedList.length - 1));
-        updates.push({
-          ...w,
-          phonetic: w.phonetic || src.phonetic || '',
-          mnemonics: mergedList,
-          activeMnemonicIndex: safeIdx,
-          mnemonic: w.mnemonic || mergedList[safeIdx] || '',
-          example: w.example || src.example || '',
-          exampleCn: w.exampleCn || src.exampleCn || '',
-        });
+  const task = (async () => {
+    try {
+      const entries = await fetchBookPreviewWords(book);
+      if (entries.length === 0) {
+        backfilledBooks.add(backfillKey);
+        return 0;
       }
-    }
 
-    if (updates.length > 0) {
-      await db.words.bulkPut(updates);
+      const byLower = new Map<string, PreviewWordEntry>();
+      for (const e of entries) {
+        byLower.set(e.word.trim().toLowerCase(), e);
+      }
+
+      const all = await db.words.toArray();
+      const updates: WordItem[] = [];
+
+      for (const w of all) {
+        if (w.deleted || !isWordInBook(w, book.id)) continue;
+        const src = byLower.get(w.word.trim().toLowerCase());
+        if (!src) continue;
+
+        const currentList = getWordMnemonics(w);
+        const mergedList = mergeMnemonicCandidates(currentList, src.mnemonics);
+
+        const hasNewMnemonics =
+          mergedList.length > currentList.length ||
+          (!Array.isArray(w.mnemonics) && mergedList.length > 0);
+        const missingExample = !w.example && Boolean(src.example);
+        const missingExampleCn = !w.exampleCn && Boolean(src.exampleCn);
+        const missingPhonetic = !w.phonetic && Boolean(src.phonetic);
+        const unitKey = src.unitId ? makeWordUnitKey(book.id, src.unitId) : '';
+        const missingUnit = Boolean(unitKey && !(w.unitIds && w.unitIds.includes(unitKey)));
+
+        if (hasNewMnemonics || missingExample || missingExampleCn || missingPhonetic || missingUnit) {
+          const activeIdx = w.activeMnemonicIndex ?? 0;
+          const safeIdx = Math.min(activeIdx, Math.max(0, mergedList.length - 1));
+          const mergedUnitIds = unitKey ? mergeWordUnitKeys(w.unitIds, [unitKey]) : w.unitIds;
+          updates.push({
+            ...w,
+            ...(mergedUnitIds ? { unitIds: mergedUnitIds } : {}),
+            phonetic: w.phonetic || src.phonetic || '',
+            mnemonics: mergedList,
+            activeMnemonicIndex: safeIdx,
+            mnemonic: w.mnemonic || mergedList[safeIdx] || '',
+            example: w.example || src.example || '',
+            exampleCn: w.exampleCn || src.exampleCn || '',
+          });
+        }
+      }
+
+      if (updates.length > 0) {
+        await db.words.bulkPut(updates);
+      }
+      backfilledBooks.add(backfillKey);
+      return updates.length;
+    } catch {
+      return 0;
+    } finally {
+      backfillInFlight.delete(backfillKey);
     }
-    return updates.length;
-  } catch {
-    return 0;
-  }
+  })();
+
+  backfillInFlight.set(backfillKey, task);
+  return task;
 }
 
 /**
@@ -741,7 +789,11 @@ export async function uninstallBookFromDB(bookId: string): Promise<void> {
     if (remaining.length === 0 && w.status === 'new' && w.reviewCount === 0 && w.id.startsWith('dict-')) {
       toDelete.push(w.id);
     } else {
-      toPut.push({ ...w, bookIds: remaining.length > 0 ? remaining : ['custom'] });
+      const nextUnitIds = removeBookUnitKeys(w.unitIds, bookId);
+      const nextWord: WordItem = { ...w, bookIds: remaining.length > 0 ? remaining : ['custom'] };
+      if (nextUnitIds) nextWord.unitIds = nextUnitIds;
+      else delete nextWord.unitIds;
+      toPut.push(nextWord);
     }
   }
 

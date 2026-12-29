@@ -130,6 +130,18 @@ export interface ShortcutMap {
   rate4: string;
 }
 
+export interface DictUnitMeta {
+  id: string;
+  name: string;
+  subtitle?: string;
+  /** 分册名称（如「必修 1」「七年级上册」「一年级上册」） */
+  volume?: string;
+  count: number;
+}
+
+/** 按词书 ID 记录当前选中的单元 ID 列表（缺省或空数组表示学习整本词书） */
+export type ActiveBookUnitsMap = Record<string, string[]>;
+
 export interface DictBookMeta {
   id: string;
   name: string;
@@ -144,6 +156,8 @@ export interface DictBookMeta {
   remoteOnly?: boolean;
   /** 远端存在比 APK 内置更新的内容版本 */
   hasRemoteUpdate?: boolean;
+  /** 可选分册与单元目录（教材类词书按「册 -> Unit」组织） */
+  units?: DictUnitMeta[];
 }
 
 export interface WordItem {
@@ -162,6 +176,8 @@ export interface WordItem {
   activeMnemonicIndex?: number;
   /** 所属词书 ID 列表，同一单词跨词书自动共享记忆进度 */
   bookIds?: string[];
+  /** 所属词书单元键列表（格式 `<bookId>::<unitId>`），支持按册/按单元筛选且共享记忆进度 */
+  unitIds?: string[];
   /** 0 = 未学习, 1..N = 当前艾宾浩斯阶段 */
   stage: number;
   /** 难度调节系数 (0.7 ~ 1.5), 默认 1.0 */
@@ -226,6 +242,8 @@ export interface UserSettings {
   intervalsHours: number[];
   /** 当前学习的词书 ID，'all' 表示全部已选词书混合 */
   activeBookId: string;
+  /** 按词书记录当前选中的单元 ID 列表（缺省或空数组表示整本） */
+  activeBookUnits?: ActiveBookUnitsMap;
   /** 已下载/加入本地 IndexedDB 的词书 ID 列表 */
   installedBookIds: string[];
   /** 词书选用/切换/卸载状态的最后修改时间戳 (ms)，用于跨端同步 LWW */
@@ -287,6 +305,7 @@ export interface SyncPayload {
   reviewLogs: ReviewLog[];
   installedBookIds?: string[];
   activeBookId?: string;
+  activeBookUnits?: ActiveBookUnitsMap;
   bookStateUpdatedAt?: number;
   progressResetAt?: number;
   encryptedAiConfig?: EncryptedAiConfigBlob;

@@ -1,4 +1,5 @@
-import type { ReviewLog, WordItem } from '../../types/vocab';
+import type { ActiveBookUnitsMap, ReviewLog, WordItem } from '../../types/vocab';
+import { isWordInBook } from '../dicts/dictLoader';
 import { buildDailyReviewSummary } from '../learning/dailyReview';
 import { getDateKey, getStudyDayStart } from '../learning/ebbinghaus';
 import { encodeQrMatrix } from './qrMatrix';
@@ -331,6 +332,7 @@ export interface BuildCheckinPosterInput {
   words: WordItem[];
   logs: ReviewLog[];
   activeBookId: string;
+  activeBookUnits?: ActiveBookUnitsMap;
   activeBookName: string;
   dailyLimit?: number;
   now?: number;
@@ -354,7 +356,7 @@ export function buildCheckinPosterData(input: BuildCheckinPosterInput): CheckinP
   const activeWords = input.words.filter((w) => !w.deleted);
   const scopedWords =
     input.activeBookId && input.activeBookId !== 'all'
-      ? activeWords.filter((w) => w.bookIds?.includes(input.activeBookId))
+      ? activeWords.filter((w) => isWordInBook(w, input.activeBookId, input.activeBookUnits))
       : activeWords;
   const progressBase = scopedWords.length > 0 ? scopedWords : activeWords;
   const scopedMastered = progressBase.filter((w) => w.status === 'mastered').length;

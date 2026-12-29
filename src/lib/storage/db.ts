@@ -18,6 +18,7 @@ import {
 import { isValidPlacementResult } from '../placement/placement';
 import { DEFAULT_SHORTCUTS } from '../ui/shortcuts';
 import { mergeSyncData } from './sync';
+import { normalizeActiveBookUnits } from '../dicts/bookUnits';
 import {
   mergeWordRootAnalyses,
   normalizeLookupWord,
@@ -92,6 +93,8 @@ export interface CompactDictEntryRecord {
   rs?: string[];
   e?: string;
   ec?: string;
+  /** 教材所属单元 ID（如 'b1-u1'） */
+  u?: string;
 }
 
 export interface CachedDictRecord {
@@ -225,6 +228,7 @@ async function applyDemoDataInTransaction(): Promise<void> {
         ...saved,
         dailyLimit: resolveDailyLimit(saved),
         activeBookId: 'starter-core',
+        activeBookUnits: {},
         installedBookIds: ['starter-core'],
       },
     });
@@ -462,6 +466,7 @@ export async function exitDemoModeToCleanSeed(): Promise<void> {
         ...saved,
         dailyLimit: resolveDailyLimit(saved),
         activeBookId: 'starter-core',
+        activeBookUnits: {},
         installedBookIds: ['starter-core'],
       },
     });
@@ -547,6 +552,7 @@ export async function loadSettings(): Promise<UserSettings> {
   const merged: UserSettings = {
     ...DEFAULT_SETTINGS,
     ...restSaved,
+    activeBookUnits: normalizeActiveBookUnits(saved.activeBookUnits),
     studyMode,
     dailyLimit: resolveDailyLimit(saved),
     shortcuts: rawShortcuts,
@@ -608,6 +614,7 @@ export async function saveSettings(partial: Partial<UserSettings>): Promise<User
   const next: UserSettings = {
     ...current,
     ...partial,
+    activeBookUnits: normalizeActiveBookUnits(partial.activeBookUnits ?? current.activeBookUnits),
     aiConfig: normalizeAiConfig(partial.aiConfig ?? current.aiConfig),
   };
   const sealedApiKey = await sealAiKeyForStorage(next.aiConfig.apiKey);

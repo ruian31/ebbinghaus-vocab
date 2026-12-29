@@ -1,6 +1,6 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BookMarked, ChevronDown, ListChecks, Undo2 } from 'lucide-react';
+import { BookMarked, ChevronDown, Layers, ListChecks, Undo2 } from 'lucide-react';
 import { GlassButton, GlassCounter } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
 import { useLiquidGlassEnabled } from '../lib/ui/liquidGlassMode';
@@ -77,6 +77,7 @@ interface StudyPageProps {
   showBookHint?: boolean;
   onDismissBookHint?: () => void;
   onOpenBookSelector: () => void;
+  onOpenUnitSelector?: () => void;
   onOpenPlacementTest: (mode: 'quiz' | 'result') => void;
   onTryStarterBook: () => void;
   onOpenDailyReview: () => void;
@@ -96,6 +97,7 @@ export const StudyPage = memo(function StudyPage({
   showBookHint = false,
   onDismissBookHint,
   onOpenBookSelector,
+  onOpenUnitSelector,
   onOpenPlacementTest,
   onTryStarterBook,
   onOpenDailyReview,
@@ -544,11 +546,11 @@ export const StudyPage = memo(function StudyPage({
                 iconPosition="end"
                 onClick={handleOpenBookSelectorWithHintDismiss}
                 title="点击切换学习词书"
-                className="max-w-[220px]"
+                className="max-w-[260px]"
               >
                 <span className="inline-flex items-center gap-1.5 min-w-0">
                   <BookMarked className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate max-w-[140px]">{activeBookName}</span>
+                  <span className="truncate max-w-[180px]">{activeBookName}</span>
                 </span>
               </GlassButton>
               <AnimatePresence>
@@ -560,6 +562,19 @@ export const StudyPage = memo(function StudyPage({
                 )}
               </AnimatePresence>
             </div>
+            {onOpenUnitSelector && (
+              <GlassButton
+                size="sm"
+                material="clear"
+                icon={<Layers />}
+                iconPosition="start"
+                onClick={onOpenUnitSelector}
+                title="按分册 / 单元选择学习范围"
+                className="shrink-0"
+              >
+                选单元
+              </GlassButton>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-3 text-[12.5px]">
             <GlassButton
@@ -607,7 +622,7 @@ export const StudyPage = memo(function StudyPage({
                 className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-medium leading-none text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors cursor-pointer"
               >
                 <BookMarked className="h-3.5 w-3.5 shrink-0" />
-                <span className="text-trim max-w-[150px] truncate py-[3px]">{activeBookName}</span>
+                <span className="text-trim max-w-[190px] truncate py-[3px]">{activeBookName}</span>
                 <ChevronDown className="h-3 w-3 shrink-0 opacity-70" />
               </button>
               <AnimatePresence>
@@ -619,6 +634,17 @@ export const StudyPage = memo(function StudyPage({
                 )}
               </AnimatePresence>
             </div>
+            {onOpenUnitSelector && (
+              <button
+                type="button"
+                onClick={onOpenUnitSelector}
+                title="按分册 / 单元选择学习范围"
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[12px] font-medium leading-none text-[var(--accent)] hover:border-[var(--accent)] transition-colors cursor-pointer"
+              >
+                <Layers className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-trim">选单元</span>
+              </button>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-2.5 text-[12.5px]">
             <button
@@ -675,17 +701,28 @@ export const StudyPage = memo(function StudyPage({
             dragPillVisible ? 'opacity-30 pointer-events-none' : 'opacity-100'
           }`}
         >
-          <div className="relative min-w-0 flex-1">
+          <div className="relative flex min-w-0 flex-1 items-center gap-1.5">
             <button
               type="button"
               onClick={handleOpenBookSelectorWithHintDismiss}
               title="点击切换学习词书"
-              className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-lg pr-1 text-[13px] font-medium text-[var(--text-primary)]/90 active:opacity-65 transition-opacity cursor-pointer"
+              className="inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-lg pr-1 text-[13px] font-medium text-[var(--text-primary)]/90 active:opacity-65 transition-opacity cursor-pointer"
             >
               <BookMarked className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
               <span className="truncate">{activeBookName}</span>
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
             </button>
+            {onOpenUnitSelector && (
+              <button
+                type="button"
+                onClick={onOpenUnitSelector}
+                title="按分册 / 单元选择学习范围"
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-blue-500/10 px-2 text-[11px] font-medium text-blue-600 active:scale-95 transition-transform dark:bg-blue-400/16 dark:text-blue-300 cursor-pointer"
+              >
+                <Layers className="h-3 w-3 shrink-0" />
+                <span>单元</span>
+              </button>
+            )}
             <AnimatePresence>
               {showFloatingBookHint && onDismissBookHint && (
                 <BookSwitchTooltip

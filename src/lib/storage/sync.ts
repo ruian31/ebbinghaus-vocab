@@ -1,4 +1,5 @@
 import type {
+  ActiveBookUnitsMap,
   EncryptedAiConfigBlob,
   PlacementResult,
   ReviewLog,
@@ -10,6 +11,11 @@ import type {
 import { isValidEncryptedAiConfigBlob } from '../ai';
 import { isValidPlacementResult } from '../placement/placement';
 import { mergeWordRootAnalyses } from '../dicts/wordRoots';
+import {
+  mergeWordUnitKeys,
+  normalizeActiveBookUnits,
+  pruneActiveBookUnits,
+} from '../dicts/bookUnits';
 
 export { mergeWordRootAnalyses };
 
@@ -56,12 +62,14 @@ export interface SyncDataSnapshot {
 export interface BookSyncState {
   installedBookIds: string[];
   activeBookId: string;
+  activeBookUnits?: ActiveBookUnitsMap;
   bookStateUpdatedAt: number;
 }
 
 export interface RemoteBookSyncState {
   installedBookIds?: string[];
   activeBookId?: string;
+  activeBookUnits?: ActiveBookUnitsMap;
   bookStateUpdatedAt?: number;
   exportedAt?: number;
 }
@@ -72,6 +80,7 @@ export interface SyncResult {
   syncedAt: number;
   installedBookIds: string[];
   activeBookId: string;
+  activeBookUnits?: ActiveBookUnitsMap;
   bookStateUpdatedAt: number;
   progressResetAt: number;
   encryptedAiConfig?: EncryptedAiConfigBlob | null;
@@ -136,7 +145,8 @@ function normalizeBookIds(ids?: string[]): string[] {
 function normalizeBookState(
   installedBookIds: string[] | undefined,
   activeBookId: string | undefined,
-  bookStateUpdatedAt: number
+  bookStateUpdatedAt: number,
+  activeBookUnits?: ActiveBookUnitsMap
 ): BookSyncState {
   const normalizedInstalled = normalizeBookIds(installedBookIds);
   const rawActive = (activeBookId || '').trim();
@@ -171,9 +181,12 @@ function normalizeBookState(
     }
   }
 
+  const prunedUnits = pruneActiveBookUnits(activeBookUnits, normalizedInstalled);
+
   return {
     installedBookIds: normalizedInstalled,
     activeBookId: normalizedActive,
+    ...(Object.keys(prunedUnits).length > 0 ? { activeBookUnits: prunedUnits } : {}),
     bookStateUpdatedAt: Math.max(0, bookStateUpdatedAt || 0),
   };
 }
@@ -190,7 +203,8 @@ export function mergeBookState(
   const normLocal = normalizeBookState(
     local.installedBookIds,
     local.activeBookId,
-    local.bookStateUpdatedAt
+    local.bookStateUpdatedAt,
+    local.activeBookUnits
   );
 
   if (!remote || (!Array.isArray(remote.installedBookIds) && !remote.activeBookId)) {
@@ -199,10 +213,12 @@ export function mergeBookState(
 
   const remoteInstalled = normalizeBookIds(remote.installedBookIds);
   const remoteActive = (remote.activeBookId || '').trim() || STARTER_BOOK_ID;
+  const remoteUnits = normalizeActiveBookUnits(remote.activeBookUnits);
   const remoteHasChosenBook = remoteActive !== NO_BOOK_ID;
   const remoteHasNonDefault =
     remoteInstalled.some((id) => id !== STARTER_BOOK_ID) ||
-    (remoteHasChosenBook && remoteActive !== STARTER_BOOK_ID);
+    (remoteHasChosenBook && remoteActive !== STARTER_BOOK_ID) ||
+    Object.keys(remoteUnits).length > 0;
 
   const localTs = normLocal.bookStateUpdatedAt;
   const remoteTs =
@@ -213,7 +229,7 @@ export function mergeBookState(
       : 0;
 
   if (remoteTs > localTs) {
-    return normalizeBookState(remoteInstalled, remoteActive, remoteTs);
+    return normalizeBookState(remoteInstalled, remoteActive, remoteTs, remoteUnits);
   }
 
   if (localTs > remoteTs) {
@@ -229,7 +245,11 @@ export function mergeBookState(
         : remoteHasChosenBook
         ? remoteActive
         : normLocal.activeBookId;
-    return normalizeBookState(unionBooks, active, 0);
+    const mergedUnits =
+      Object.keys(normLocal.activeBookUnits || {}).length > 0
+        ? normLocal.activeBookUnits
+        : remoteUnits;
+    return normalizeBookState(unionBooks, active, 0, mergedUnits);
   }
 
   return normLocal;
@@ -273,9 +293,11 @@ export function mergeSyncData(
       const mergedBooks = Array.from(
         new Set([...(existing.bookIds || []), ...(r.bookIds || [])])
       );
+      const mergedUnitIds = mergeWordUnitKeys(existing.unitIds, r.unitIds);
       wordMap.set(r.id, {
         ...winner,
         bookIds: mergedBooks.length > 0 ? mergedBooks : winner.bookIds,
+        ...(mergedUnitIds ? { unitIds: mergedUnitIds } : {}),
       });
     }
   }
@@ -481,12 +503,14 @@ function mergeWithRemotePayload(
     {
       installedBookIds: settings.installedBookIds,
       activeBookId: settings.activeBookId,
+      activeBookUnits: settings.activeBookUnits,
       bookStateUpdatedAt: settings.bookStateUpdatedAt || 0,
     },
     remotePayload && typeof remotePayload === 'object'
       ? {
           installedBookIds: remotePayload.installedBookIds,
           activeBookId: remotePayload.activeBookId,
+          activeBookUnits: remotePayload.activeBookUnits,
           bookStateUpdatedAt: remotePayload.bookStateUpdatedAt,
           exportedAt: remotePayload.exportedAt,
         }
@@ -517,6 +541,9 @@ function mergeWithRemotePayload(
     reviewLogs: merged.reviewLogs,
     installedBookIds: bookState.installedBookIds,
     activeBookId: bookState.activeBookId,
+    ...(bookState.activeBookUnits && Object.keys(bookState.activeBookUnits).length > 0
+      ? { activeBookUnits: bookState.activeBookUnits }
+      : {}),
     bookStateUpdatedAt: bookState.bookStateUpdatedAt,
     progressResetAt: merged.progressResetAt,
     ...(mergedEncryptedAiConfig ? { encryptedAiConfig: mergedEncryptedAiConfig } : {}),

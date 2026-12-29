@@ -70,7 +70,7 @@ export function planReviewReminders(
   words: WordItem[],
   settings: Pick<
     UserSettings,
-    'activeBookId' | 'reminderEnabled' | 'reminderDailyTime'
+    'activeBookId' | 'activeBookUnits' | 'reminderEnabled' | 'reminderDailyTime'
   >,
   now: number = Date.now()
 ): PlannedReminder[] {
@@ -83,7 +83,10 @@ export function planReviewReminders(
   const firstFireAt = computeNextDailyTimestamp(dailyTime, now);
 
   const activeWords = words.filter(
-    (w) => !w.deleted && w.status !== 'new' && isWordInBook(w, settings.activeBookId)
+    (w) =>
+      !w.deleted &&
+      w.status !== 'new' &&
+      isWordInBook(w, settings.activeBookId, settings.activeBookUnits)
   );
 
   return DAILY_REMINDER_IDS.map((id, dayOffset) => {

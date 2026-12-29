@@ -14,6 +14,12 @@ import {
   serializeActiveBookIds,
   uninstallBookFromDB,
 } from '../../lib/dicts/dictLoader';
+import {
+  formatActiveBookScopeName,
+  getBookSelectedUnitIds,
+  getSelectedUnitsWordCount,
+  setBookSelectedUnitIds,
+} from '../../lib/dicts/bookUnits';
 
 export function useDictCatalog(
   settings: UserSettings,
@@ -71,8 +77,18 @@ export function useDictCatalog(
       const matched = selectedIds
         .map((id) => catalog.find((b) => b.id === id))
         .filter((b): b is DictBookMeta => Boolean(b));
-      const firstName = matched[0]?.name || '多本词书';
-      const totalCount = matched.reduce((acc, b) => acc + b.count, 0);
+      const firstBook = matched[0];
+      const firstName = firstBook
+        ? formatActiveBookScopeName(
+            firstBook,
+            getBookSelectedUnitIds(firstBook.id, settings.activeBookUnits)
+          )
+        : '多本词书';
+      const totalCount = matched.reduce(
+        (acc, b) =>
+          acc + getSelectedUnitsWordCount(b, getBookSelectedUnitIds(b.id, settings.activeBookUnits)),
+        0
+      );
       return {
         id: serializeActiveBookIds(selectedIds),
         name: `${firstName} 等 ${selectedIds.length} 本`,
@@ -82,8 +98,17 @@ export function useDictCatalog(
         file: '',
       } as DictBookMeta;
     }
-    return catalog.find((b) => b.id === selectedIds[0]) || STARTER_BOOK;
-  }, [catalog, settings.activeBookId]);
+    const found = catalog.find((b) => b.id === selectedIds[0]) || STARTER_BOOK;
+    const selectedUnits = getBookSelectedUnitIds(found.id, settings.activeBookUnits);
+    if (selectedUnits.length > 0 && found.units && found.units.length > 0) {
+      return {
+        ...found,
+        name: formatActiveBookScopeName(found, selectedUnits),
+        count: getSelectedUnitsWordCount(found, selectedUnits),
+      };
+    }
+    return found;
+  }, [catalog, settings.activeBookId, settings.activeBookUnits]);
 
   // 静默为当前已安装词书回填最新助记与例句（兼容老 IndexedDB 数据）
   useEffect(() => {
@@ -131,8 +156,10 @@ export function useDictCatalog(
       }
 
       const nextInstalled = Array.from(new Set([...installedSet, book.id]));
+      const nextBookUnits = setBookSelectedUnitIds(settings.activeBookUnits, book.id, null);
       await updateSettings({
         activeBookId: book.id,
+        activeBookUnits: nextBookUnits,
         installedBookIds: nextInstalled,
         bookStateUpdatedAt: Date.now(),
       });
@@ -140,7 +167,53 @@ export function useDictCatalog(
       onBookActivated?.();
       return true;
     },
-    [installedSet, updateSettings, onBookActivated]
+    [installedSet, settings.activeBookUnits, updateSettings, onBookActivated]
+  );
+
+  const selectBookUnits = useCallback(
+    async (book: DictBookMeta, unitIds: string[]): Promise<boolean> => {
+      setError(null);
+      if (!book.id || book.id === 'all') return false;
+
+      const alreadyInstalled = installedSet.has(book.id);
+      if (!alreadyInstalled && !book.builtIn) {
+        setLoadingBookId(book.id);
+        try {
+          await installBookIntoDB(book);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : '加载词书失败');
+          setLoadingBookId(null);
+          return false;
+        }
+        setLoadingBookId(null);
+      } else if (alreadyInstalled && !book.builtIn) {
+        // 确保旧版已装词书在切换单元前完成 unitIds 无损回填，避免队列瞬间为空
+        setLoadingBookId(book.id);
+        try {
+          await backfillBookMetadataInDB(book);
+        } finally {
+          setLoadingBookId(null);
+        }
+      }
+
+      const nextInstalled = Array.from(new Set([...installedSet, book.id]));
+      const nextBookUnits = setBookSelectedUnitIds(
+        settings.activeBookUnits,
+        book.id,
+        unitIds,
+        book.units?.length
+      );
+      await updateSettings({
+        activeBookId: book.id,
+        activeBookUnits: nextBookUnits,
+        installedBookIds: nextInstalled,
+        bookStateUpdatedAt: Date.now(),
+      });
+      notifyLocalDataChanged();
+      onBookActivated?.();
+      return true;
+    },
+    [installedSet, settings.activeBookUnits, updateSettings, onBookActivated]
   );
 
   const selectBooks = useCallback(
@@ -212,9 +285,11 @@ export function useDictCatalog(
           const remaining = currentSelected.filter((id) => id !== bookId);
           nextActive = remaining.length > 0 ? serializeActiveBookIds(remaining) : STARTER_BOOK_ID;
         }
+        const nextBookUnits = setBookSelectedUnitIds(settings.activeBookUnits, bookId, null);
         await updateSettings({
           installedBookIds: nextInstalled,
           activeBookId: nextActive,
+          activeBookUnits: nextBookUnits,
           bookStateUpdatedAt: Date.now(),
         });
         notifyLocalDataChanged();
@@ -223,7 +298,7 @@ export function useDictCatalog(
         setLoadingBookId(null);
       }
     },
-    [installedSet, settings.activeBookId, updateSettings, onBookActivated]
+    [installedSet, settings.activeBookId, settings.activeBookUnits, updateSettings, onBookActivated]
   );
 
   return {
@@ -234,6 +309,7 @@ export function useDictCatalog(
     batchProgress,
     error,
     selectBook,
+    selectBookUnits,
     selectBooks,
     removeBook,
   };

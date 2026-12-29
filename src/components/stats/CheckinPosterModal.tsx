@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import { Check, Copy, Download, Share2, X } from 'lucide-react';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
-import type { ReviewLog, WordItem } from '../../types/vocab';
+import type { ActiveBookUnitsMap, ReviewLog, WordItem } from '../../types/vocab';
 import { db } from '../../lib/storage/db';
 import {
   POSTER_THEME_LIST,
@@ -32,6 +32,7 @@ const POSTER_PREFS_STORAGE_KEY = 'ebbinghaus-checkin-poster-prefs-v1';
 
 interface CheckinPosterModalProps {
   activeBookId: string;
+  activeBookUnits?: ActiveBookUnitsMap;
   activeBookName: string;
   dailyLimit: number;
   onClose: () => void;
@@ -81,6 +82,7 @@ function savePosterPrefs(prefs: CheckinPosterOptions): void {
 
 export function CheckinPosterModal({
   activeBookId,
+  activeBookUnits,
   activeBookName,
   dailyLimit,
   onClose,
@@ -108,10 +110,11 @@ export function CheckinPosterModal({
         words,
         logs,
         activeBookId,
+        activeBookUnits,
         activeBookName,
         dailyLimit,
       }),
-    [words, logs, activeBookId, activeBookName, dailyLimit]
+    [words, logs, activeBookId, activeBookUnits, activeBookName, dailyLimit]
   );
 
   useEffect(() => {
