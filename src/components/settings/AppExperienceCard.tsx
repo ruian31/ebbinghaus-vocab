@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bell, Clock, Send } from 'lucide-react';
+import { Bell, ChevronRight, Clock, Send, ShieldCheck } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { GlassDateReel } from '@/components/liquid-glass/glass-date-reel';
 import {
@@ -20,16 +20,27 @@ import { computeCenteredGlassDialogStyle, getRecentModalOrigin } from '../../lib
 import { ModalBackdrop } from '../ui/ModalBackdrop';
 import {
   isNativeApp,
+  subscribeNativeAppStateChange,
   triggerHapticImpact,
   triggerHapticNotification,
 } from '../../lib/platform/native';
 import {
   type ReminderPermissionState,
+  computeNextDailyTimestamp,
   getReminderPermissionStatus,
   requestReminderPermission,
   sendTestReminder,
 } from '../../lib/platform/reminders';
+import {
+  type AndroidReminderKeepAliveStatus,
+  getAndroidReminderKeepAliveStatus,
+  isAutoStartManuallyConfirmed,
+  isKeepAliveRecommendedReady,
+  openAndroidNotificationSettings,
+  setAutoStartManuallyConfirmed,
+} from '../../lib/platform/reminderSettings';
 import { CollapsibleSection, Switch } from '../ui/Controls';
+import { ReminderKeepAliveModal } from './ReminderKeepAliveModal';
 
 interface AppExperienceCardProps {
   settings: UserSettings;
@@ -108,6 +119,13 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
   );
   const [testing, setTesting] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [keepAliveStatus, setKeepAliveStatus] = useState<AndroidReminderKeepAliveStatus | null>(
+    null
+  );
+  const [autoStartConfirmed, setAutoStartConfirmed] = useState(() =>
+    isAutoStartManuallyConfirmed()
+  );
+  const [keepAliveModalOpen, setKeepAliveModalOpen] = useState(false);
   const prevPickerOpenRef = useRef(false);
   const pickerOriginStyleRef = useRef<CSSProperties | undefined>(undefined);
 
@@ -136,10 +154,31 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
     }
   }, [reminderEnabled]);
 
+  const refreshNativeReminderStatuses = useCallback(async () => {
+    if (!nativeApp) return null;
+    const [perm, status] = await Promise.all([
+      getReminderPermissionStatus(),
+      getAndroidReminderKeepAliveStatus(),
+    ]);
+    setPermission(perm);
+    setKeepAliveStatus(status);
+    return status;
+  }, [nativeApp]);
+
   useEffect(() => {
     if (!nativeApp) return;
-    void getReminderPermissionStatus().then(setPermission);
-  }, [nativeApp]);
+    void refreshNativeReminderStatuses();
+  }, [nativeApp, refreshNativeReminderStatuses]);
+
+  // 用户从系统电池/自启动/通知设置页切回 App 时实时刷新状态徽章
+  useEffect(() => {
+    if (!nativeApp) return;
+    return subscribeNativeAppStateChange((isActive) => {
+      if (isActive) {
+        void refreshNativeReminderStatuses();
+      }
+    });
+  }, [nativeApp, refreshNativeReminderStatuses]);
 
   const showFeedback = (message: string, isError = false) => {
     if (isError) {
@@ -162,17 +201,28 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
     triggerHapticImpact('light', settings.hapticsEnabled);
   };
 
+  const formatNextTriggerLabel = (timeStr: string): string => {
+    const now = Date.now();
+    const nextAt = computeNextDailyTimestamp(timeStr, now);
+    const isToday = new Date(nextAt).getDate() === new Date(now).getDate();
+    return `${isToday ? '今天' : '明天'} ${timeStr} 生效`;
+  };
+
   const confirmDraftTime = () => {
     setPickerOpen(false);
     if (draftTime === dailyTime) return;
     setDailyTime(draftTime);
     triggerHapticNotification('success', settings.hapticsEnabled);
     void onUpdate({ reminderDailyTime: draftTime });
+    if (nativeApp) {
+      showFeedback(`已设为每日 ${draftTime}（${formatNextTriggerLabel(draftTime)}）`);
+    }
   };
 
   const handleToggleReminder = async (checked: boolean) => {
     if (!checked) {
       setPickerOpen(false);
+      setKeepAliveModalOpen(false);
       await onUpdate({ reminderEnabled: false });
       showFeedback('已关闭每日复习提醒');
       return;
@@ -197,6 +247,37 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
         ? `已开启每日 ${dailyTime} 复习提醒`
         : '已保存提醒设置（安装 App 后生效）'
     );
+
+    if (nativeApp) {
+      void refreshNativeReminderStatuses();
+    }
+  };
+
+  const handleOpenKeepAliveModal = async () => {
+    if (nativeApp) {
+      const latest = await getAndroidReminderKeepAliveStatus();
+      setKeepAliveStatus(latest);
+    }
+    setKeepAliveModalOpen(true);
+  };
+
+  const handleCloseKeepAliveModal = () => {
+    setKeepAliveModalOpen(false);
+    void refreshNativeReminderStatuses();
+  };
+
+  const handleToggleAutoStartConfirmed = (confirmed: boolean) => {
+    setAutoStartConfirmed(confirmed);
+    setAutoStartManuallyConfirmed(confirmed);
+  };
+
+  const keepAliveReady = isKeepAliveRecommendedReady(keepAliveStatus, autoStartConfirmed);
+
+  const handleOpenNotificationSettings = async () => {
+    const res = await openAndroidNotificationSettings();
+    if (!res.opened) {
+      showFeedback('请前往系统设置 → 应用管理中手动开启通知权限', true);
+    }
   };
 
   const handleSendTest = async () => {
@@ -290,9 +371,18 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
       </div>
 
       {nativeApp && permission === 'denied' && (
-        <p className="mt-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-700 dark:text-amber-300">
-          系统通知权限已关闭，请前往系统设置开启通知权限。
-        </p>
+        <div className="mt-3.5 flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-700 dark:text-amber-300">
+          <span>系统通知权限已关闭，请前往系统设置开启通知权限。</span>
+          {keepAliveStatus?.available && (
+            <button
+              type="button"
+              onClick={() => void handleOpenNotificationSettings()}
+              className="shrink-0 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11.5px] font-medium text-amber-800 dark:text-amber-200 hover:bg-amber-500/25 cursor-pointer"
+            >
+              去开启
+            </button>
+          )}
+        </div>
       )}
 
       <CollapsibleSection open={reminderEnabled} className="-mx-4 sm:-mx-5 md:-mx-6">
@@ -357,6 +447,44 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
                 ))}
             </div>
           </div>
+
+          {keepAliveStatus?.available && (
+            <button
+              type="button"
+              onClick={() => void handleOpenKeepAliveModal()}
+              className="mt-3 flex w-full items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 dark:bg-white/[0.03] px-3 py-2.5 text-left hover:border-[var(--accent)]/45 transition-colors cursor-pointer"
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <ShieldCheck
+                  className={`mt-0.5 h-4 w-4 shrink-0 ${
+                    keepAliveReady
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-amber-600 dark:text-amber-400'
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-medium text-[var(--text-primary)]">
+                    <span>防杀后台设置</span>
+                    <span
+                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                        keepAliveReady
+                          ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-amber-500/14 text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      {keepAliveReady ? '已就绪' : '建议配置'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-snug text-[var(--text-muted)]">
+                    {keepAliveReady
+                      ? '划掉后台也能准时提醒'
+                      : '开启自启动与后台无限制，划掉后台也能提醒'}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+            </button>
+          )}
         </div>
       </CollapsibleSection>
 
@@ -406,6 +534,15 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
           )}
         </AnimatePresence>
       )}
+      {/* Android 防杀后台提醒引导弹窗 */}
+      <ReminderKeepAliveModal
+        open={keepAliveModalOpen}
+        status={keepAliveStatus}
+        autoStartConfirmed={autoStartConfirmed}
+        onToggleAutoStartConfirmed={handleToggleAutoStartConfirmed}
+        onClose={handleCloseKeepAliveModal}
+        onAfterSettingsReturn={() => void refreshNativeReminderStatuses()}
+      />
     </section>
   );
 }
