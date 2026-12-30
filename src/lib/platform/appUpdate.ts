@@ -5,6 +5,7 @@ import {
   canAndroidInstallPackages,
   cancelAndroidApkDownload,
   downloadAndroidApk,
+  getAndroidApkDownloadState,
   getAndroidNativeVersion,
   installAndroidApk,
   isAndroidNativeUpdateAvailable,
@@ -881,30 +882,70 @@ export async function checkForAppUpdate(options?: {
         isAndroidNativeUpdateAvailable() &&
         Boolean(release.matchedAsset?.downloadUrl);
 
+      let restoredStatus: AppUpdateStatus = 'available';
+      let restoredFilePath: string | null = null;
+      let restoredProgress: AppUpdateProgress | null = null;
+
+      if (canNativeAndroid && release.matchedAsset) {
+        const saved = await getAndroidApkDownloadState(
+          release.matchedAsset.name,
+          release.matchedAsset.size
+        );
+        if (saved?.status === 'downloaded' && saved.filePath) {
+          const total = saved.total || release.matchedAsset.size || saved.transferred;
+          restoredStatus = 'downloaded';
+          restoredFilePath = saved.filePath;
+          restoredProgress = {
+            percent: 100,
+            transferred: saved.transferred || total,
+            total,
+            bytesPerSecond: 0,
+          };
+        } else if (saved?.status === 'partial' && saved.transferred > 0) {
+          const total = saved.total || release.matchedAsset.size || 0;
+          restoredProgress = {
+            percent: total > 0 ? Math.min(99.5, (saved.transferred / total) * 100) : 0,
+            transferred: saved.transferred,
+            total,
+            bytesPerSecond: 0,
+          };
+        }
+      }
+
       const shouldNotify =
         !manual &&
-        lastNotifiedAvailableVersion !== release.version &&
+        (restoredStatus === 'downloaded'
+          ? lastNotifiedDownloadedVersion !== release.version
+          : lastNotifiedAvailableVersion !== release.version) &&
         shouldAutoPresentUpdate({
           version: release.version,
           skippedVersion: readSkippedVersion(),
           remindLaterUntil: readRemindLaterUntil(),
         });
       if (shouldNotify) {
-        lastNotifiedAvailableVersion = release.version;
+        if (restoredStatus === 'downloaded') {
+          lastNotifiedDownloadedVersion = release.version;
+        } else {
+          lastNotifiedAvailableVersion = release.version;
+        }
       }
 
       return emit({
         currentVersion,
-        status: 'available',
+        status: restoredStatus,
         mode: canNativeAndroid ? 'android-native' : 'external',
         release,
-        progress: null,
-        downloadedFilePath: null,
+        progress: restoredProgress,
+        downloadedFilePath: restoredFilePath,
         errorMessage: null,
         lastCheckedAt: Date.now(),
         modalOpen: manual,
         pendingNotice: shouldNotify
-          ? { kind: 'available', version: release.version, nonce: Date.now() }
+          ? {
+              kind: restoredStatus === 'downloaded' ? 'downloaded' : 'available',
+              version: release.version,
+              nonce: Date.now(),
+            }
           : snapshot.pendingNotice,
       });
     } catch (err) {
@@ -932,12 +973,19 @@ export async function runStartupAppUpdateCheck(): Promise<void> {
 export async function startAppUpdateDownload(): Promise<void> {
   if (!snapshot.supported || !snapshot.release) return;
 
-  // Electron 主进程下载（electron-updater 或主进程直链下载）
+  // Electron 主进程下载（支持 HTTP Range 断点续传）
   if (snapshot.platform === 'electron' && window.ebbinghausDesktop?.updater) {
     emit({
       status: 'downloading',
       errorMessage: null,
-      progress: { percent: 0, transferred: 0, total: snapshot.release.matchedAsset?.size || 0, bytesPerSecond: 0 },
+      progress: snapshot.progress
+        ? { ...snapshot.progress, bytesPerSecond: 0 }
+        : {
+            percent: 0,
+            transferred: 0,
+            total: snapshot.release.matchedAsset?.size || 0,
+            bytesPerSecond: 0,
+          },
     });
     try {
       const nextState = await window.ebbinghausDesktop.updater.download();
@@ -951,7 +999,7 @@ export async function startAppUpdateDownload(): Promise<void> {
     return;
   }
 
-  // Android 原生下载 APK 并自动调起系统安装
+  // Android 原生下载 APK（支持 HTTP Range 断点续传）并自动调起系统安装
   if (snapshot.platform === 'android' && snapshot.mode === 'android-native') {
     const asset = snapshot.release.matchedAsset;
     if (!asset?.downloadUrl) {
@@ -963,16 +1011,23 @@ export async function startAppUpdateDownload(): Promise<void> {
       status: 'downloading',
       errorMessage: null,
       needsInstallPermission: false,
-      progress: {
-        percent: 0,
-        transferred: 0,
-        total: asset.size || 0,
-        bytesPerSecond: 0,
-      },
+      progress: snapshot.progress
+        ? { ...snapshot.progress, bytesPerSecond: 0 }
+        : {
+            percent: 0,
+            transferred: 0,
+            total: asset.size || 0,
+            bytesPerSecond: 0,
+          },
     });
 
     try {
-      const result = await downloadAndroidApk(asset.downloadUrl, asset.name);
+      const result = await downloadAndroidApk(
+        asset.downloadUrl,
+        asset.name,
+        asset.size,
+        snapshot.release.version
+      );
       const notifyInBackground =
         !snapshot.modalOpen && lastNotifiedDownloadedVersion !== snapshot.release.version;
       if (notifyInBackground) {
@@ -1004,17 +1059,34 @@ export async function startAppUpdateDownload(): Promise<void> {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'APK 下载失败，请重试或前往浏览器下载';
-      // 主动取消不作为错误提示
-      if (/cancel|取消/i.test(msg)) {
+      const saved = await getAndroidApkDownloadState(asset.name, asset.size);
+      const preservedProgress: AppUpdateProgress | null =
+        saved?.status === 'partial' && saved.transferred > 0
+          ? {
+              percent:
+                (saved.total || asset.size) > 0
+                  ? Math.min(99.5, (saved.transferred / (saved.total || asset.size)) * 100)
+                  : snapshot.progress?.percent ?? 0,
+              transferred: saved.transferred,
+              total: saved.total || asset.size || snapshot.progress?.total || 0,
+              bytesPerSecond: 0,
+            }
+          : snapshot.progress && snapshot.progress.transferred > 0
+          ? { ...snapshot.progress, bytesPerSecond: 0 }
+          : null;
+
+      // 主动暂停/取消不作为错误提示，保留断点进度
+      if (/cancel|取消|暂停/i.test(msg)) {
         emit({
           status: 'available',
-          progress: null,
+          progress: preservedProgress,
           errorMessage: null,
         });
         return;
       }
       emit({
         status: 'error',
+        progress: preservedProgress,
         errorMessage: msg,
       });
     }
@@ -1038,10 +1110,35 @@ export async function cancelAppUpdateDownload(): Promise<void> {
   }
   if (snapshot.platform === 'android') {
     await cancelAndroidApkDownload();
+    const asset = snapshot.release?.matchedAsset;
+    const saved = asset ? await getAndroidApkDownloadState(asset.name, asset.size) : null;
+    const preserved: AppUpdateProgress | null =
+      saved?.status === 'partial' && saved.transferred > 0
+        ? {
+            percent:
+              (saved.total || asset?.size || 0) > 0
+                ? Math.min(99.5, (saved.transferred / (saved.total || asset?.size || 1)) * 100)
+                : snapshot.progress?.percent ?? 0,
+            transferred: saved.transferred,
+            total: saved.total || asset?.size || snapshot.progress?.total || 0,
+            bytesPerSecond: 0,
+          }
+        : snapshot.progress && snapshot.progress.transferred > 0
+        ? { ...snapshot.progress, bytesPerSecond: 0 }
+        : null;
+    emit({
+      status: 'available',
+      progress: preserved,
+      errorMessage: null,
+    });
+    return;
   }
   emit({
     status: 'available',
-    progress: null,
+    progress:
+      snapshot.progress && snapshot.progress.transferred > 0
+        ? { ...snapshot.progress, bytesPerSecond: 0 }
+        : null,
     errorMessage: null,
   });
 }

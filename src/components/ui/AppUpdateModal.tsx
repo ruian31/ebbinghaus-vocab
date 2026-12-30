@@ -167,6 +167,9 @@ export function AppUpdateModal({
   const isDownloaded = status === 'downloaded';
   const isInstalling = status === 'installing';
   const isError = status === 'error';
+  const hasPausedProgress = Boolean(
+    !isDownloading && !isDownloaded && progress && progress.transferred > 0
+  );
 
   const percent = Math.max(0, Math.min(100, Math.round(progress?.percent ?? 0)));
   const speedText = progress?.bytesPerSecond ? formatTransferSpeed(progress.bytesPerSecond) : '';
@@ -186,14 +189,15 @@ export function AppUpdateModal({
       ? '正在打开...'
       : '立即安装';
 
-  const primaryDownloadLabel =
-    platform === 'electron'
-      ? mode === 'electron-auto'
-        ? '立即更新'
-        : '下载更新'
-      : mode === 'android-native'
+  const primaryDownloadLabel = hasPausedProgress
+    ? '继续下载'
+    : platform === 'electron'
+    ? mode === 'electron-auto'
       ? '立即更新'
-      : '前往下载';
+      : '下载更新'
+    : mode === 'android-native'
+    ? '立即更新'
+    : '前往下载';
 
   const secondaryBtnClass = `inline-flex h-9 shrink-0 items-center justify-center gap-1.5 px-3.5 text-[13px] font-medium text-[var(--text-primary)] active:scale-[0.97] transition-[background-color,transform] cursor-pointer ${
     glass
@@ -425,25 +429,27 @@ export function AppUpdateModal({
 
       {/* Status Strip + Action Footer */}
       <div className="shrink-0">
-        {isDownloading && (
+        {(isDownloading || (hasPausedProgress && !isError)) && (
           <div className="px-5 pt-2 pb-1 sm:px-6">
             <div className="rounded-2xl bg-black/[0.035] dark:bg-white/[0.055] px-3.5 py-3 space-y-2">
               <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
                 <span className="font-medium text-[var(--text-primary)] tabular-nums">
                   {progress && progress.total > 0
-                    ? `${formatByteSize(progress.transferred)} / ${formatByteSize(progress.total)}`
+                    ? `${isDownloading ? '' : '已暂停 · '}${formatByteSize(progress.transferred)} / ${formatByteSize(progress.total)}`
                     : progress && progress.transferred > 0
-                    ? `已下载 ${formatByteSize(progress.transferred)}`
+                    ? `${isDownloading ? '已下载' : '已暂停 · 已缓存'} ${formatByteSize(progress.transferred)}`
                     : '正在连接下载节点...'}
                 </span>
                 <span className="font-mono text-[12px] font-semibold tabular-nums text-[var(--accent)]">
-                  {percent}%{speedText ? ` · ${speedText}` : ''}
+                  {percent}%{isDownloading && speedText ? ` · ${speedText}` : ''}
                 </span>
               </div>
 
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.12]">
                 <motion.div
-                  className="h-full rounded-full bg-[var(--accent)]"
+                  className={`h-full rounded-full ${
+                    isDownloading ? 'bg-[var(--accent)]' : 'bg-[var(--accent)]/60'
+                  }`}
                   initial={false}
                   animate={{ width: `${Math.max(percent, 3)}%` }}
                   transition={{ duration: 0.2, ease: 'easeOut' }}
@@ -538,9 +544,9 @@ export function AppUpdateModal({
               <button
                 type="button"
                 onClick={onCancelDownload}
-                className="rounded-full px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--text-muted)] hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                className="rounded-full px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--text-muted)] hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
               >
-                取消下载
+                暂停下载
               </button>
 
               {useWebGL ? (
@@ -575,8 +581,8 @@ export function AppUpdateModal({
                 )}
 
                 {renderPrimaryButton({
-                  label: isError ? '重试' : primaryDownloadLabel,
-                  icon: isError ? <RefreshCw /> : <Download />,
+                  label: isError ? (hasPausedProgress ? '继续下载' : '重试') : primaryDownloadLabel,
+                  icon: isError && !hasPausedProgress ? <RefreshCw /> : <Download />,
                   onClick: onStartDownload,
                 })}
               </div>
