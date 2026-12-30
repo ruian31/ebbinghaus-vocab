@@ -8,11 +8,27 @@ export interface AndroidApkDownloadProgressEvent {
   bytesPerSecond: number;
 }
 
+export interface AndroidApkDownloadState {
+  status: 'none' | 'partial' | 'downloaded';
+  filePath: string;
+  transferred: number;
+  total: number;
+}
+
 export interface AndroidAppUpdatePlugin {
   getAppVersion(): Promise<{ versionName: string; versionCode: number }>;
   canInstallPackages(): Promise<{ granted: boolean }>;
   openInstallPermissionSettings(): Promise<{ opened: boolean }>;
-  downloadApk(options: { url: string; filename?: string }): Promise<{ filePath: string; size: number }>;
+  getDownloadState(options: {
+    filename?: string;
+    expectedSize?: number;
+  }): Promise<AndroidApkDownloadState>;
+  downloadApk(options: {
+    url: string;
+    filename?: string;
+    expectedSize?: number;
+    version?: string;
+  }): Promise<{ filePath: string; size: number }>;
   cancelDownload(): Promise<{ cancelled: boolean }>;
   installApk(options: { filePath: string }): Promise<{ launched: boolean; needsPermission?: boolean }>;
   addListener(
@@ -43,6 +59,26 @@ export async function getAndroidNativeVersion(): Promise<string | null> {
   }
 }
 
+export async function getAndroidApkDownloadState(
+  filename?: string,
+  expectedSize?: number
+): Promise<AndroidApkDownloadState | null> {
+  if (!isAndroidNativeUpdateAvailable()) return null;
+  try {
+    const res = await AndroidAppUpdate.getDownloadState({ filename, expectedSize });
+    if (!res || typeof res.status !== 'string') return null;
+    return {
+      status:
+        res.status === 'downloaded' || res.status === 'partial' ? res.status : 'none',
+      filePath: typeof res.filePath === 'string' ? res.filePath : '',
+      transferred: Math.max(0, Number(res.transferred) || 0),
+      total: Math.max(0, Number(res.total) || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function subscribeAndroidDownloadProgress(
   listener: (event: AndroidApkDownloadProgressEvent) => void
 ): Promise<() => void> {
@@ -59,12 +95,14 @@ export async function subscribeAndroidDownloadProgress(
 
 export async function downloadAndroidApk(
   url: string,
-  filename?: string
+  filename?: string,
+  expectedSize?: number,
+  version?: string
 ): Promise<{ filePath: string; size: number }> {
   if (!isAndroidNativeUpdateAvailable()) {
     throw new Error('当前 Android 客户端版本暂不支持应用内下载，请前往浏览器下载安装包');
   }
-  return AndroidAppUpdate.downloadApk({ url, filename });
+  return AndroidAppUpdate.downloadApk({ url, filename, expectedSize, version });
 }
 
 export async function cancelAndroidApkDownload(): Promise<void> {
