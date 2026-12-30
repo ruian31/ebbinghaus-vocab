@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildDesktopReleaseDownloads,
   compareSemver,
   formatByteSize,
   formatTransferSpeed,
@@ -12,6 +13,7 @@ import {
   shouldAutoPresentUpdate,
   splitReleaseBullet,
 } from '../platform/appUpdate';
+import { GITHUB_RELEASES_URL } from '../platform/appInstall';
 
 describe('appUpdate semver & comparison', () => {
   it('parses standard, v-prefixed, prerelease, and android -debug versions', () => {
@@ -97,6 +99,47 @@ describe('appUpdate release normalization & asset matching', () => {
     expect(fromGitHub?.version).toBe('1.2.0');
     expect(fromGitHub?.tagName).toBe('v1.2.0');
     expect(fromGitHub?.matchedAsset?.name).toBe('ebbinghaus-vocab-v1.2.0.apk');
+  });
+
+  it('builds desktop release downloads prioritized by current OS with Releases fallback', () => {
+    const linuxFirst = buildDesktopReleaseDownloads(
+      {
+        assets: sampleAssets,
+        htmlUrl: 'https://github.com/ruian31/ebbinghaus-vocab/releases/tag/v1.2.0',
+      },
+      'linux'
+    );
+    expect(linuxFirst.map((item) => item.os)).toEqual(['linux', 'windows']);
+    expect(linuxFirst[0]).toMatchObject({
+      os: 'linux',
+      formatLabel: '.deb',
+      isDirectDownload: true,
+      recommended: true,
+      fileName: 'ebbinghaus-vocab_1.2.0_amd64.deb',
+      sizeBytes: 76_000_000,
+    });
+    expect(linuxFirst[1]).toMatchObject({
+      os: 'windows',
+      formatLabel: '.exe',
+      isDirectDownload: true,
+      recommended: false,
+      fileName: 'ebbinghaus-vocab-1.2.0-win-x64-setup.exe',
+    });
+
+    const fallback = buildDesktopReleaseDownloads(null, 'windows');
+    expect(fallback.map((item) => item.os)).toEqual(['windows', 'linux']);
+    expect(fallback[0]).toMatchObject({
+      os: 'windows',
+      url: GITHUB_RELEASES_URL,
+      isDirectDownload: false,
+      recommended: true,
+    });
+    expect(fallback[1]).toMatchObject({
+      os: 'linux',
+      url: GITHUB_RELEASES_URL,
+      isDirectDownload: false,
+      recommended: false,
+    });
   });
 });
 

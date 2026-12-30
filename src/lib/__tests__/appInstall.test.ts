@@ -144,7 +144,49 @@ describe('appInstall helpers', () => {
           'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ebbinghaus-vocab/1.0.0 Chrome/134.0.0.0 Electron/35.0.0 Safari/537.36',
       });
       expect(electronEnv.isDesktopApp).toBe(true);
+      expect(electronEnv.desktopOs).toBe('linux');
       expect(getPwaInstallStrategy({ env: electronEnv, hasDeferredPrompt: true })).toBe('native');
+    });
+
+    it('detects desktop OS accurately while keeping mobile browsers as unknown', () => {
+      const winEnv = detectInstallEnvironment({
+        userAgent:
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+        platform: 'Win32',
+      });
+      expect(winEnv.desktopOs).toBe('windows');
+
+      const linuxEnv = detectInstallEnvironment({
+        userAgent:
+          'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0',
+        platform: 'Linux x86_64',
+      });
+      expect(linuxEnv.desktopOs).toBe('linux');
+
+      const macEnv = detectInstallEnvironment({
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',
+        platform: 'MacIntel',
+        maxTouchPoints: 0,
+      });
+      expect(macEnv.desktopOs).toBe('macos');
+
+      const ipadEnv = detectInstallEnvironment({
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15',
+        platform: 'MacIntel',
+        maxTouchPoints: 5,
+      });
+      expect(ipadEnv.isIos).toBe(true);
+      expect(ipadEnv.desktopOs).toBe('unknown');
+
+      const androidEnv = detectInstallEnvironment({
+        userAgent:
+          'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',
+        platform: 'Linux armv8l',
+      });
+      expect(androidEnv.isAndroid).toBe(true);
+      expect(androidEnv.desktopOs).toBe('unknown');
     });
   });
 });

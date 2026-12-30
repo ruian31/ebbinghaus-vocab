@@ -74,17 +74,40 @@ export function AppInstallAboutCard() {
     }
   };
 
-  const pwaDescription = isInstalled
+  const isDesktopBrowser = !isNative && !isDesktopApp && !env.isMobileBrowser;
+  const showDesktopReleaseRow = isDesktopBrowser && env.desktopOs !== 'macos';
+
+  const webClientTitle = showDesktopReleaseRow
+    ? '下载桌面客户端'
+    : isDesktopBrowser
+    ? '安装桌面应用'
+    : '添加到主屏幕';
+
+  const webClientDescription = showDesktopReleaseRow
+    ? env.desktopOs === 'windows'
+      ? '提供 Windows (.exe) 安装包，支持系统托盘、全局快捷键与自动更新'
+      : env.desktopOs === 'linux'
+      ? '提供 Linux (.deb) 安装包，支持系统托盘、全局快捷键与自动更新'
+      : '支持 Windows / Linux 原生安装，具备系统托盘、全局快捷键与自动更新'
+    : isDesktopBrowser
+    ? isInstalled
+      ? '当前已作为独立桌面应用运行，支持断网离线背词'
+      : canOneClickInstall
+      ? '免下载安装包，独立窗口运行并支持离线缓存'
+      : '将网页安装为独立桌面窗口，自动保持最新并支持离线背词'
+    : isInstalled
     ? '当前已作为独立应用运行，支持断网离线背词'
     : canOneClickInstall
-    ? '免下载安装包，独立全屏窗口运行并支持离线缓存'
+    ? '免下载安装包，独立全屏运行并支持离线缓存'
     : strategy === 'ios-safari'
     ? '通过 Safari 添加到主屏幕，获得全屏离线背词体验'
     : strategy === 'in-app-browser'
     ? '在系统浏览器中打开后即可一键添加到主屏幕'
-    : '将网页安装为独立桌面或手机应用，自动保持最新';
+    : '将网页添加到主屏幕，独立全屏运行并自动保持最新';
 
-  const pwaActionLabel = canOneClickInstall
+  const webClientActionLabel = showDesktopReleaseRow
+    ? '下载客户端'
+    : canOneClickInstall
     ? prompting
       ? '安装中...'
       : '一键安装'
@@ -228,17 +251,27 @@ export function AppInstallAboutCard() {
             </div>
           )}
 
-          {/* Web 端显示 PWA 安装入口（Desktop 端已为独立客户端，不展示多余托盘说明行） */}
+          {/* Web 端显示桌面客户端下载或 PWA 安装入口（Desktop 端已为独立客户端，不展示多余托盘说明行） */}
           {showPwaInstallRow && (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
-                  安装到桌面 / 主屏幕
-                </h4>
-                <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">{pwaDescription}</p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
+                    {webClientTitle}
+                  </h4>
+                  {showDesktopReleaseRow && isInstalled && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10.5px] font-medium text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
+                      <span className="text-trim">网页版已安装</span>
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                  {webClientDescription}
+                </p>
               </div>
 
-              {isInstalled ? (
+              {!showDesktopReleaseRow && isInstalled ? (
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/12 px-3 py-1 text-[12px] font-medium text-emerald-600 dark:text-emerald-400">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                   <span>已安装</span>
@@ -249,37 +282,37 @@ export function AppInstallAboutCard() {
                   material="clear"
                   icon={<Download />}
                   iconPosition="start"
-                  disabled={prompting}
+                  disabled={!showDesktopReleaseRow && prompting}
                   onClick={() => {
-                    if (canOneClickInstall) {
+                    if (!showDesktopReleaseRow && canOneClickInstall) {
                       void handleOneClickInstall();
                     } else {
                       setGuideOpen(true);
                     }
                   }}
                 >
-                  {pwaActionLabel}
+                  {webClientActionLabel}
                 </GlassButton>
               ) : (
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.96 }}
-                  disabled={prompting}
+                  disabled={!showDesktopReleaseRow && prompting}
                   onClick={() => {
-                    if (canOneClickInstall) {
+                    if (!showDesktopReleaseRow && canOneClickInstall) {
                       void handleOneClickInstall();
                     } else {
                       setGuideOpen(true);
                     }
                   }}
                   className={
-                    canOneClickInstall
+                    !showDesktopReleaseRow && canOneClickInstall
                       ? 'inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-[12.5px] font-medium text-white hover:opacity-92 disabled:opacity-60 cursor-pointer'
                       : 'inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer'
                   }
                 >
                   <Download className="h-3.5 w-3.5 shrink-0" />
-                  <span className="text-trim">{pwaActionLabel}</span>
+                  <span className="text-trim">{webClientActionLabel}</span>
                 </motion.button>
               )}
             </div>
@@ -409,6 +442,8 @@ export function AppInstallAboutCard() {
           strategy={strategy}
           isIos={env.isIos}
           isMobileBrowser={env.isMobileBrowser}
+          desktopOs={env.desktopOs}
+          isInstalled={isInstalled}
           prompting={prompting}
           apkDownload={apkDownload}
           onOneClickInstall={handleOneClickInstall}

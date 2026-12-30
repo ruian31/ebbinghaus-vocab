@@ -150,9 +150,20 @@ export function AppShell({
     }
   };
 
-  const installEntryTitle = pwaInstall.canOneClickInstall
+  const isDesktopReleaseWeb =
+    !pwaInstall.env.isMobileBrowser && pwaInstall.env.desktopOs !== 'macos';
+
+  const installEntryTitle = isDesktopReleaseWeb
+    ? '下载桌面客户端或安装网页版'
+    : pwaInstall.canOneClickInstall
     ? '安装到桌面 / 下载客户端'
-    : '获取桌面与手机客户端';
+    : '获取客户端';
+
+  const installEntryLabel = isDesktopReleaseWeb
+    ? '下载桌面端'
+    : pwaInstall.canOneClickInstall
+    ? '安装应用'
+    : '获取客户端';
 
   const installModal = pwaInstall.showWebInstallEntry ? (
     <InstallAppGuideModal
@@ -161,6 +172,8 @@ export function AppShell({
       strategy={pwaInstall.strategy}
       isIos={pwaInstall.env.isIos}
       isMobileBrowser={pwaInstall.env.isMobileBrowser}
+      desktopOs={pwaInstall.env.desktopOs}
+      isInstalled={pwaInstall.isInstalled}
       prompting={pwaInstall.prompting}
       apkDownload={pwaInstall.apkDownload}
       onOneClickInstall={handleOneClickInstallFromShell}
@@ -337,9 +350,7 @@ export function AppShell({
                 className="flex w-full items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)]/40 hover:text-[var(--accent)] transition-colors cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                <span className="truncate text-trim">
-                  {pwaInstall.canOneClickInstall ? '安装应用' : '获取客户端'}
-                </span>
+                <span className="truncate text-trim">{installEntryLabel}</span>
               </button>
             </div>
           )}
@@ -658,7 +669,7 @@ export function AppShell({
               title={installEntryTitle}
               className="w-full justify-start !px-3 text-[12.5px] font-medium"
             >
-              {pwaInstall.canOneClickInstall ? '安装应用' : '获取客户端'}
+              {installEntryLabel}
             </GlassButton>
           </div>
         )}

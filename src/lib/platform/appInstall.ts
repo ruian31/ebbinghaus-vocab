@@ -13,6 +13,8 @@ export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
 }
 
+export type DesktopOs = 'windows' | 'linux' | 'macos' | 'unknown';
+
 export interface InstallEnvironment {
   isNative: boolean;
   isDesktopApp: boolean;
@@ -22,6 +24,7 @@ export interface InstallEnvironment {
   isAndroid: boolean;
   isInAppBrowser: boolean;
   isMobileBrowser: boolean;
+  desktopOs: DesktopOs;
 }
 
 export type PwaInstallStrategy =
@@ -120,6 +123,17 @@ export function detectInstallEnvironment(input: {
   const isIosSafari = isIos && isSafariEngine && !isInAppBrowser;
   const isMobileBrowser = isIos || isAndroid || /Mobile|Tablet/i.test(ua);
 
+  let desktopOs: DesktopOs = 'unknown';
+  if (!isMobileBrowser) {
+    if (/Windows/i.test(ua) || /^Win/i.test(platform)) {
+      desktopOs = 'windows';
+    } else if (/Macintosh|Mac OS X/i.test(ua) || /^Mac/i.test(platform)) {
+      desktopOs = 'macos';
+    } else if (/Linux|X11/i.test(ua) || /Linux/i.test(platform)) {
+      desktopOs = 'linux';
+    }
+  }
+
   return {
     isNative,
     isDesktopApp,
@@ -129,6 +143,7 @@ export function detectInstallEnvironment(input: {
     isAndroid,
     isInAppBrowser,
     isMobileBrowser,
+    desktopOs,
   };
 }
 

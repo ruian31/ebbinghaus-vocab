@@ -206,6 +206,7 @@ export default defineConfig(({ mode }) => {
           // 仅预缓存应用壳层，不把几十本词书与社交分享封面图打包进首屏预缓存
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
           globIgnores: ['og-cover.png'],
+          maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           navigateFallbackDenylist: [/^\/api\//],
           // 配合手动注册策略（injectRegister: false），确保新版本 SW 立即接管而非永久停留在 waiting
           skipWaiting: true,

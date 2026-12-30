@@ -1,5 +1,5 @@
 import { App as CapacitorApp } from '@capacitor/app';
-import { APP_VERSION, GITHUB_RELEASES_URL, GITHUB_REPO_URL } from './appInstall';
+import { APP_VERSION, GITHUB_RELEASES_URL, GITHUB_REPO_URL, type DesktopOs } from './appInstall';
 import { isElectronApp, isNativeApp } from './native';
 import {
   canAndroidInstallPackages,
@@ -40,6 +40,18 @@ export interface ReleaseAssetInfo {
   size: number;
   downloadUrl: string;
   contentType?: string;
+}
+
+export interface DesktopDownloadOption {
+  os: 'windows' | 'linux';
+  label: string;
+  subtitle: string;
+  formatLabel: string;
+  url: string;
+  isDirectDownload: boolean;
+  fileName: string | null;
+  sizeBytes: number;
+  recommended: boolean;
 }
 
 export interface AppReleaseInfo {
@@ -226,6 +238,49 @@ export function selectPlatformReleaseAsset(
   }
 
   return null;
+}
+
+/**
+ * 组装桌面端 Release 下载选项（自动按当前系统排序并绑定直链，未加载或缺失产物时平滑回退到 Releases 页面）
+ */
+export function buildDesktopReleaseDownloads(
+  release: Pick<AppReleaseInfo, 'assets' | 'htmlUrl'> | null | undefined,
+  preferredOs: DesktopOs = 'unknown'
+): DesktopDownloadOption[] {
+  const assets = release?.assets ?? [];
+  const fallbackUrl = release?.htmlUrl || GITHUB_RELEASES_URL;
+  const winAsset = selectPlatformReleaseAsset(assets, 'win32');
+  const linuxAsset = selectPlatformReleaseAsset(assets, 'linux');
+
+  const items: DesktopDownloadOption[] = [
+    {
+      os: 'windows',
+      label: 'Windows 客户端',
+      subtitle: 'Windows 10 / 11 (x64)',
+      formatLabel: '.exe',
+      url: winAsset?.downloadUrl || fallbackUrl,
+      isDirectDownload: Boolean(winAsset?.downloadUrl),
+      fileName: winAsset?.name || null,
+      sizeBytes: winAsset?.size || 0,
+      recommended: preferredOs === 'windows',
+    },
+    {
+      os: 'linux',
+      label: 'Linux 客户端',
+      subtitle: 'Ubuntu / Debian (amd64)',
+      formatLabel: '.deb',
+      url: linuxAsset?.downloadUrl || fallbackUrl,
+      isDirectDownload: Boolean(linuxAsset?.downloadUrl),
+      fileName: linuxAsset?.name || null,
+      sizeBytes: linuxAsset?.size || 0,
+      recommended: preferredOs === 'linux',
+    },
+  ];
+
+  if (preferredOs === 'linux') {
+    return [items[1], items[0]];
+  }
+  return items;
 }
 
 export function normalizeReleasePayload(
@@ -759,9 +814,15 @@ export function initAppUpdateRuntime(): void {
 
 async function fetchLatestRelease(
   assetTarget: 'android' | 'win32' | 'linux' | 'darwin',
-  forceRefresh: boolean
+  forceRefresh: boolean,
+  extraUrls: string[] = []
 ): Promise<AppReleaseInfo> {
-  const urls = resolveReleaseCheckUrls(import.meta.env?.VITE_SITE_URL, forceRefresh);
+  const urls = Array.from(
+    new Set([
+      ...extraUrls,
+      ...resolveReleaseCheckUrls(import.meta.env?.VITE_SITE_URL, forceRefresh),
+    ])
+  );
   let lastError: Error | null = null;
 
   for (const url of urls) {
@@ -801,6 +862,40 @@ async function fetchLatestRelease(
   }
 
   throw lastError || new Error('检查更新失败，请稍后重试');
+}
+
+const PUBLIC_RELEASE_CACHE_TTL_MS = 5 * 60 * 1000;
+let cachedPublicRelease: { data: AppReleaseInfo; fetchedAt: number } | null = null;
+let publicReleaseInFlight: Promise<AppReleaseInfo | null> | null = null;
+
+/**
+ * 供 Web 端下载弹窗懒加载最新 Release 资产直链（带 5 分钟内存缓存，失败静默返回 null 以回退到 GitHub Releases 页面）
+ */
+export async function fetchLatestPublicRelease(): Promise<AppReleaseInfo | null> {
+  const now = Date.now();
+  if (cachedPublicRelease && now - cachedPublicRelease.fetchedAt < PUBLIC_RELEASE_CACHE_TTL_MS) {
+    return cachedPublicRelease.data;
+  }
+  if (publicReleaseInFlight) {
+    return publicReleaseInFlight;
+  }
+
+  const sameOriginUrls: string[] = [];
+  if (typeof window !== 'undefined' && /^https?:$/i.test(window.location.protocol)) {
+    sameOriginUrls.push(`${window.location.origin.replace(/\/+$/, '')}/api/releases/latest`);
+  }
+
+  publicReleaseInFlight = fetchLatestRelease('win32', false, sameOriginUrls)
+    .then((release) => {
+      cachedPublicRelease = { data: release, fetchedAt: Date.now() };
+      return release;
+    })
+    .catch(() => null)
+    .finally(() => {
+      publicReleaseInFlight = null;
+    });
+
+  return publicReleaseInFlight;
 }
 
 export async function checkForAppUpdate(options?: {
