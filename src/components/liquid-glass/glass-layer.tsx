@@ -1086,7 +1086,10 @@ export function GlassLayer({
                   const aged = now - page.at > (live ? 12 : 120)
                   const carried = rides && byScroll
                   const themeSync = recoloured || Boolean(document.documentElement.dataset.themeTransition)
-                  const again = !!page.ctx && (page.stale || themeSync || (!holds && ((moved && !rides) || (aged && !carried))))
+                  // Hold the resting-center backdrop snapshot while an anchored modal is flying in/out,
+                  // preventing mid-flight repaints from capturing an off-center background that later snaps.
+                  const modalAnimating = Boolean(page.size && host.closest('[data-modal-animating]'))
+                  const again = !modalAnimating && !!page.ctx && (page.stale || themeSync || (!holds && ((moved && !rides) || (aged && !carried))))
                   clearTimeout(page.timer)
                   page.timer = 0
                   if (page.ctx && again) {
@@ -1156,7 +1159,7 @@ export function GlassLayer({
                   // where it rests. One glass at a time (SETTLE). A scroll is no reason for glass with
                   // room in its picture (the page is still by its own word); other glass that a scroll
                   // carried along takes one picture after it.
-                  if (kept ? !rides || (!byScroll && now - page.at > SETTLE.after) : carried && aged && !again) {
+                  if (!modalAnimating && (kept ? !rides || (!byScroll && now - page.at > SETTLE.after) : carried && aged && !again)) {
                     whenSettled(
                       (timer) => (page.timer = timer),
                       () => {

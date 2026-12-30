@@ -134,8 +134,11 @@ export function useAnchoredModal({
       const toTransform = 'translate3d(0px, 0px, 0) scale(1)';
 
       // Clear any pre-ready inline opacity so WAAPI owns the animation cleanly.
+      // Mark the modal as animating so WebGL2 GlassCard/GlassLayer keeps its resting-center
+      // backdrop snapshot intact during off-center flight instead of re-snapshotting mid-flight.
       el.style.opacity = '';
       el.style.transform = '';
+      el.dataset.modalAnimating = '1';
 
       const transformAnim = el.animate(
         [{ transform: fromTransform }, { transform: toTransform }],
@@ -158,11 +161,12 @@ export function useAnchoredModal({
       void Promise.all([transformAnim.finished, opacityAnim.finished])
         .then(() => {
           if (cancelled || !isPresentRef.current) return;
-          el.style.opacity = '';
-          el.style.transform = '';
           transformAnim.cancel();
           opacityAnim.cancel();
           activeAnimsRef.current = [];
+          el.style.opacity = '';
+          el.style.transform = '';
+          delete el.dataset.modalAnimating;
           onEnteredRef.current?.();
         })
         .catch(() => {});
@@ -172,6 +176,7 @@ export function useAnchoredModal({
       cancelled = true;
       cancelActive();
       hasEnteredRef.current = false;
+      delete el.dataset.modalAnimating;
       el.style.opacity = '';
       el.style.transform = '';
     };
@@ -197,6 +202,7 @@ export function useAnchoredModal({
     const finish = () => {
       if (removed) return;
       removed = true;
+      delete el.dataset.modalAnimating;
       safeToRemove();
     };
 
@@ -215,6 +221,8 @@ export function useAnchoredModal({
     const geom = geometryRef.current;
     const reduced = prefersReducedMotion();
     const safetyTimer = window.setTimeout(finish, 320);
+
+    el.dataset.modalAnimating = '1';
 
     if (reduced || !geom) {
       const fade = el.animate([{ opacity: liveOpacity }, { opacity: 0 }], {
@@ -251,6 +259,7 @@ export function useAnchoredModal({
 
     return () => {
       window.clearTimeout(safetyTimer);
+      delete el.dataset.modalAnimating;
       cancelActive();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
