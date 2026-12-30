@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -100,6 +101,204 @@ export function pickDesktopAsset(assets, platform = process.platform) {
     );
   }
   return null;
+}
+
+export function parseContentRangeTotal(contentRange) {
+  if (!contentRange || typeof contentRange !== 'string') return 0;
+  const match = /\/(\d+)\s*$/.exec(contentRange.trim());
+  if (!match) return 0;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+/**
+ * 通用 HTTP Range 断点续传下载器（供桌面端自动更新预缓存与直链安装包下载复用）
+ */
+export async function downloadFileResumable({
+  url,
+  targetPath,
+  expectedSize = 0,
+  signal,
+  fetchImpl = fetch,
+  onProgress,
+}) {
+  const dir = path.dirname(targetPath);
+  const tempPath = `${targetPath}.part`;
+  fs.mkdirSync(dir, { recursive: true });
+
+  // 若目标文件已存在且长度匹配，直接复用
+  if (fs.existsSync(targetPath)) {
+    const existingFinal = fs.statSync(targetPath).size;
+    if (existingFinal > 0 && (expectedSize <= 0 || existingFinal === expectedSize)) {
+      onProgress?.({
+        percent: 100,
+        transferred: existingFinal,
+        total: existingFinal,
+        bytesPerSecond: 0,
+      });
+      return { filePath: targetPath, size: existingFinal, resumed: false, cached: true };
+    }
+  }
+
+  let existingBytes = fs.existsSync(tempPath) ? fs.statSync(tempPath).size : 0;
+  if (expectedSize > 0 && existingBytes >= expectedSize) {
+    try {
+      fs.unlinkSync(tempPath);
+    } catch {
+      // ignore
+    }
+    existingBytes = 0;
+  }
+
+  const doRequest = (rangeStart) =>
+    fetchImpl(url, {
+      method: 'GET',
+      redirect: 'follow',
+      headers: {
+        'User-Agent': 'ebbinghaus-vocab-desktop/1.0',
+        ...(rangeStart > 0 ? { Range: `bytes=${rangeStart}-` } : {}),
+      },
+      signal,
+    });
+
+  let response = await doRequest(existingBytes);
+  // 416 Range Not Satisfiable：本地 .part 长度越界，清空后从头重下一次
+  if (response.status === 416 && existingBytes > 0) {
+    try {
+      fs.unlinkSync(tempPath);
+    } catch {
+      // ignore
+    }
+    existingBytes = 0;
+    response = await doRequest(0);
+  }
+
+  if ((response.status !== 200 && response.status !== 206) || !response.body) {
+    throw new Error(`下载安装包失败（HTTP ${response.status}）`);
+  }
+
+  const isResume = response.status === 206 && existingBytes > 0;
+  const startOffset = isResume ? existingBytes : 0;
+  const contentLength = Number(response.headers.get('content-length') || '0');
+  let total = 0;
+  if (isResume) {
+    const rangeTotal = parseContentRangeTotal(response.headers.get('content-range'));
+    if (rangeTotal > 0) {
+      total = rangeTotal;
+    } else if (Number.isFinite(contentLength) && contentLength > 0) {
+      total = startOffset + contentLength;
+    } else {
+      total = expectedSize;
+    }
+  } else {
+    total = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : expectedSize;
+  }
+
+  const startTime = Date.now();
+  let lastEmitAt = 0;
+  let transferred = startOffset;
+  let sessionTransferred = 0;
+
+  if (startOffset > 0 && total > 0) {
+    onProgress?.({
+      percent: Math.min(99.5, (startOffset / total) * 100),
+      transferred: startOffset,
+      total,
+      bytesPerSecond: 0,
+    });
+  }
+
+  const fileStream = fs.createWriteStream(tempPath, {
+    flags: isResume ? 'a' : 'w',
+  });
+  const nodeReadable = Readable.fromWeb(response.body);
+
+  try {
+    await new Promise((resolve, reject) => {
+      const handleAbort = () => {
+        nodeReadable.destroy();
+        fileStream.end(() => {
+          const abortErr = new Error('下载已暂停');
+          abortErr.name = 'AbortError';
+          reject(abortErr);
+        });
+      };
+
+      if (signal) {
+        if (signal.aborted) {
+          handleAbort();
+          return;
+        }
+        signal.addEventListener('abort', handleAbort, { once: true });
+      }
+
+      const cleanupListeners = () => {
+        if (signal) {
+          signal.removeEventListener('abort', handleAbort);
+        }
+      };
+
+      nodeReadable.on('data', (chunk) => {
+        transferred += chunk.length;
+        sessionTransferred += chunk.length;
+        const now = Date.now();
+        if (now - lastEmitAt >= PROGRESS_EMIT_INTERVAL_MS) {
+          lastEmitAt = now;
+          const elapsedSec = Math.max(0.2, (now - startTime) / 1000);
+          const percent = total > 0 ? Math.min(99.5, (transferred / total) * 100) : 0;
+          onProgress?.({
+            percent,
+            transferred,
+            total,
+            bytesPerSecond: Math.round(sessionTransferred / elapsedSec),
+          });
+        }
+      });
+
+      nodeReadable.on('error', (err) => {
+        cleanupListeners();
+        fileStream.end(() => reject(err));
+      });
+      fileStream.on('error', (err) => {
+        cleanupListeners();
+        reject(err);
+      });
+      fileStream.on('finish', () => {
+        cleanupListeners();
+        resolve();
+      });
+
+      nodeReadable.pipe(fileStream);
+    });
+  } catch (err) {
+    // 刻意保留 tempPath（.part），支持暂停/断网后继续从断点续传
+    throw err;
+  }
+
+  if (fs.existsSync(targetPath)) {
+    fs.unlinkSync(targetPath);
+  }
+  fs.renameSync(tempPath, targetPath);
+
+  const finalSize = fs.statSync(targetPath).size;
+  onProgress?.({
+    percent: 100,
+    transferred: finalSize,
+    total: finalSize,
+    bytesPerSecond: 0,
+  });
+
+  return { filePath: targetPath, size: finalSize, resumed: isResume, cached: false };
+}
+
+function computeFileSha512Base64(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha512');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('base64')));
+  });
 }
 
 function normalizeMetadata(raw, platform) {
@@ -234,8 +433,8 @@ async function fetchReleaseMetadata(platform, forceRefresh = false) {
 
 /**
  * 创建 Electron 桌面端更新管理器：
- * - 优先使用 electron-updater（Windows NSIS / 已上传 yml 的 Linux .deb）实现应用内下载 + 自动安装重启；
- * - 若 Release 缺少 yml 元数据或运行于开发环境，自动降级为内置直链进度下载 + 一键打开安装包。
+ * - 优先使用 electron-updater（Windows NSIS / 已上传 yml 的 Linux .deb）实现自动校验、安装与重启；
+ * - 两种模式均采用 HTTP Range 断点续传，暂停/断网/重启 App 后再次点击均可从上次进度继续下载。
  */
 export function createDesktopUpdater({
   app,
@@ -263,7 +462,8 @@ export function createDesktopUpdater({
   };
 
   let activeCancellationToken = null;
-  let directAbortController = null;
+  let activeAbortController = null;
+  let autoUpdateContext = null; // { fileName, sha512, size, isAdminRightsRequired, downloadUrl }
   let lastProgressEmitAt = 0;
 
   function broadcastState() {
@@ -277,6 +477,64 @@ export function createDesktopUpdater({
     state = { ...state, ...patch };
     broadcastState();
     return state;
+  }
+
+  function resolveDirectTargetPath(release) {
+    const defaultExt = platform === 'win32' ? '.exe' : platform === 'darwin' ? '.dmg' : '.deb';
+    const filename = sanitizeFilename(
+      release?.assetName,
+      `ebbinghaus-vocab-${release?.version || 'latest'}${defaultExt}`
+    );
+    return path.join(app.getPath('downloads'), filename);
+  }
+
+  function resolveAutoStagingPath(fileName) {
+    const stagingDir = path.join(app.getPath('userData'), 'update-downloads');
+    return path.join(stagingDir, sanitizeFilename(fileName, 'update-installer'));
+  }
+
+  function cleanupStaleStagingFiles(stagingDir, keepBaseName) {
+    try {
+      if (!fs.existsSync(stagingDir)) return;
+      const keepPart = `${keepBaseName}.part`;
+      for (const name of fs.readdirSync(stagingDir)) {
+        if (name === keepBaseName || name === keepPart) continue;
+        try {
+          fs.unlinkSync(path.join(stagingDir, name));
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  function readSavedProgressForTarget(targetPath, expectedSize = 0) {
+    const tempPath = `${targetPath}.part`;
+    if (fs.existsSync(targetPath)) {
+      const size = fs.statSync(targetPath).size;
+      if (size > 0 && (expectedSize <= 0 || size === expectedSize)) {
+        return {
+          kind: 'downloaded',
+          filePath: targetPath,
+          progress: { percent: 100, transferred: size, total: size, bytesPerSecond: 0 },
+        };
+      }
+    }
+    if (fs.existsSync(tempPath)) {
+      const partialSize = fs.statSync(tempPath).size;
+      if (partialSize > 0 && (expectedSize <= 0 || partialSize < expectedSize)) {
+        const total = expectedSize > 0 ? expectedSize : 0;
+        const percent = total > 0 ? Math.min(99.5, (partialSize / total) * 100) : 0;
+        return {
+          kind: 'partial',
+          filePath: null,
+          progress: { percent, transferred: partialSize, total, bytesPerSecond: 0 },
+        };
+      }
+    }
+    return { kind: 'none', filePath: null, progress: null };
   }
 
   if (autoUpdater) {
@@ -330,7 +588,6 @@ export function createDesktopUpdater({
       if (/cancel/i.test(msg)) {
         setState({
           status: 'available',
-          progress: null,
           errorMessage: null,
         });
         return;
@@ -367,6 +624,7 @@ export function createDesktopUpdater({
     }
 
     if (metadata && compareDesktopSemver(metadata.version, currentVersion) <= 0) {
+      autoUpdateContext = null;
       return setState({
         status: 'not-available',
         currentVersion,
@@ -386,32 +644,64 @@ export function createDesktopUpdater({
 
         if (autoVersion && compareDesktopSemver(autoVersion, currentVersion) > 0) {
           const fallbackNotes = extractReleaseNotesText(updateInfo?.releaseNotes);
+          const primaryFile = Array.isArray(updateInfo?.files) ? updateInfo.files[0] : null;
+          const fileName = path.basename(String(primaryFile?.url || metadata?.assetName || ''));
+          const tag = metadata?.tagName || `v${autoVersion}`;
+          const resolvedAssetUrl =
+            metadata?.assetUrl ||
+            (fileName
+              ? `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(fileName)}`
+              : undefined);
+          const expectedSize = Number(primaryFile?.size) || metadata?.assetSize || 0;
+
+          autoUpdateContext =
+            fileName && resolvedAssetUrl
+              ? {
+                  fileName,
+                  sha512: typeof primaryFile?.sha512 === 'string' ? primaryFile.sha512 : '',
+                  size: expectedSize,
+                  isAdminRightsRequired: primaryFile?.isAdminRightsRequired === true,
+                  downloadUrl: resolvedAssetUrl,
+                }
+              : null;
+
           const mergedRelease = {
             version: autoVersion,
-            tagName: metadata?.tagName || `v${autoVersion}`,
-            name: metadata?.name || updateInfo?.releaseName || `v${autoVersion}`,
+            tagName: tag,
+            name: metadata?.name || updateInfo?.releaseName || tag,
             notes: metadata?.notes || fallbackNotes,
             publishedAt: metadata?.publishedAt || updateInfo?.releaseDate || '',
             htmlUrl:
               metadata?.htmlUrl ||
-              `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/v${encodeURIComponent(autoVersion)}`,
-            assetName: metadata?.assetName || updateInfo?.files?.[0]?.url,
-            assetSize: metadata?.assetSize || updateInfo?.files?.[0]?.size || 0,
-            assetUrl: metadata?.assetUrl,
+              `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/${encodeURIComponent(tag)}`,
+            assetName: fileName || metadata?.assetName,
+            assetSize: expectedSize,
+            assetUrl: resolvedAssetUrl,
           };
+
+          // 检查本地断点续传缓存进度
+          let savedProgress = null;
+          if (autoUpdateContext) {
+            const stagingPath = resolveAutoStagingPath(autoUpdateContext.fileName);
+            const saved = readSavedProgressForTarget(stagingPath, expectedSize);
+            if (saved.kind === 'partial') {
+              savedProgress = saved.progress;
+            }
+          }
 
           return setState({
             status: 'available',
             mode: 'electron-auto',
             currentVersion,
             release: mergedRelease,
-            progress: null,
+            progress: savedProgress,
             downloadedFilePath: null,
             errorMessage: null,
           });
         }
 
         if (!metadata) {
+          autoUpdateContext = null;
           return setState({
             status: 'not-available',
             currentVersion,
@@ -421,18 +711,33 @@ export function createDesktopUpdater({
           });
         }
       } catch {
+        autoUpdateContext = null;
         // 若 Release 未附带 latest.yml / latest-linux.yml，继续降级到直链进度下载模式
       }
     }
 
-    // 3. 降级模式：发现新版本但无法走 electron-updater，改用主进程内置进度下载
+    // 3. 降级模式：发现新版本但无法走 electron-updater，改用主进程内置断点续传下载
     if (metadata && compareDesktopSemver(metadata.version, currentVersion) > 0) {
+      autoUpdateContext = null;
+      const directPath = resolveDirectTargetPath(metadata);
+      const saved = readSavedProgressForTarget(directPath, metadata.assetSize || 0);
+      if (saved.kind === 'downloaded') {
+        return setState({
+          status: 'downloaded',
+          mode: 'electron-direct',
+          currentVersion,
+          release: metadata,
+          progress: saved.progress,
+          downloadedFilePath: saved.filePath,
+          errorMessage: null,
+        });
+      }
       return setState({
         status: 'available',
         mode: 'electron-direct',
         currentVersion,
         release: metadata,
-        progress: null,
+        progress: saved.kind === 'partial' ? saved.progress : null,
         downloadedFilePath: null,
         errorMessage: null,
       });
@@ -447,6 +752,55 @@ export function createDesktopUpdater({
     });
   }
 
+  async function handoffResumedFileToAutoUpdater(stagedFilePath, ctx) {
+    if (!autoUpdater || !ctx?.sha512) {
+      return false;
+    }
+    const actualSha512 = await computeFileSha512Base64(stagedFilePath);
+    if (actualSha512 !== ctx.sha512) {
+      // 文件校验失败，删除损坏缓存并报错以便重新下载
+      try {
+        fs.unlinkSync(stagedFilePath);
+      } catch {
+        // ignore
+      }
+      throw new Error('安装包完整性校验失败，请重新下载');
+    }
+
+    if (typeof autoUpdater.getOrCreateDownloadHelper !== 'function') {
+      return false;
+    }
+
+    const helper = await autoUpdater.getOrCreateDownloadHelper();
+    const pendingDir = helper?.cacheDirForPendingUpdate;
+    if (!pendingDir) {
+      return false;
+    }
+
+    fs.mkdirSync(pendingDir, { recursive: true });
+    const pendingFile = path.join(pendingDir, ctx.fileName);
+    fs.copyFileSync(stagedFilePath, pendingFile);
+    fs.writeFileSync(
+      path.join(pendingDir, 'update-info.json'),
+      JSON.stringify({
+        fileName: ctx.fileName,
+        sha512: ctx.sha512,
+        isAdminRightsRequired: Boolean(ctx.isAdminRightsRequired),
+      }),
+      'utf8'
+    );
+
+    // 清理暂存文件，交由 electron-updater 直接通过校验命中 pending 缓存并触发 update-downloaded
+    try {
+      fs.unlinkSync(stagedFilePath);
+    } catch {
+      // ignore
+    }
+
+    await autoUpdater.downloadUpdate();
+    return true;
+  }
+
   async function downloadViaDirectUrl() {
     const release = state.release;
     const downloadUrl = release?.assetUrl;
@@ -457,25 +811,16 @@ export function createDesktopUpdater({
       });
     }
 
-    const defaultExt = platform === 'win32' ? '.exe' : platform === 'darwin' ? '.dmg' : '.deb';
-    const filename = sanitizeFilename(
-      release.assetName,
-      `ebbinghaus-vocab-${release.version}${defaultExt}`
-    );
-    const downloadsDir = app.getPath('downloads');
-    const targetPath = path.join(downloadsDir, filename);
-    const tempPath = `${targetPath}.part`;
-
-    directAbortController = new AbortController();
-    const startTime = Date.now();
-    lastProgressEmitAt = 0;
+    const targetPath = resolveDirectTargetPath(release);
+    const savedBefore = readSavedProgressForTarget(targetPath, release.assetSize || 0);
+    activeAbortController = new AbortController();
 
     setState({
       status: 'downloading',
       mode: 'electron-direct',
       downloadedFilePath: null,
       errorMessage: null,
-      progress: {
+      progress: savedBefore.progress || {
         percent: 0,
         transferred: 0,
         total: release.assetSize || 0,
@@ -484,91 +829,50 @@ export function createDesktopUpdater({
     });
 
     try {
-      const response = await fetch(downloadUrl, {
-        method: 'GET',
-        redirect: 'follow',
-        headers: { 'User-Agent': 'ebbinghaus-vocab-desktop/1.0' },
-        signal: directAbortController.signal,
+      const res = await downloadFileResumable({
+        url: downloadUrl,
+        targetPath,
+        expectedSize: release.assetSize || 0,
+        signal: activeAbortController.signal,
+        onProgress: (progress) => {
+          setState({
+            status: 'downloading',
+            mode: 'electron-direct',
+            progress,
+            errorMessage: null,
+          });
+        },
       });
 
-      if (!response.ok || !response.body) {
-        throw new Error(`下载安装包失败（HTTP ${response.status}）`);
-      }
-
-      const contentLength = Number(response.headers.get('content-length') || '0');
-      const total =
-        Number.isFinite(contentLength) && contentLength > 0
-          ? contentLength
-          : release.assetSize || 0;
-
-      fs.mkdirSync(downloadsDir, { recursive: true });
-      const fileStream = fs.createWriteStream(tempPath);
-      const nodeReadable = Readable.fromWeb(response.body);
-
-      let transferred = 0;
-      await new Promise((resolve, reject) => {
-        nodeReadable.on('data', (chunk) => {
-          transferred += chunk.length;
-          const now = Date.now();
-          if (now - lastProgressEmitAt >= PROGRESS_EMIT_INTERVAL_MS) {
-            lastProgressEmitAt = now;
-            const elapsedSec = Math.max(0.2, (now - startTime) / 1000);
-            const percent =
-              total > 0 ? Math.min(99.5, (transferred / total) * 100) : 0;
-            setState({
-              status: 'downloading',
-              progress: {
-                percent,
-                transferred,
-                total,
-                bytesPerSecond: Math.round(transferred / elapsedSec),
-              },
-            });
-          }
-        });
-        nodeReadable.on('error', reject);
-        fileStream.on('error', reject);
-        fileStream.on('finish', resolve);
-        nodeReadable.pipe(fileStream);
-      });
-
-      if (fs.existsSync(targetPath)) {
-        fs.unlinkSync(targetPath);
-      }
-      fs.renameSync(tempPath, targetPath);
-
-      directAbortController = null;
+      activeAbortController = null;
       return setState({
         status: 'downloaded',
         mode: 'electron-direct',
-        downloadedFilePath: targetPath,
+        downloadedFilePath: res.filePath,
         progress: {
           percent: 100,
-          transferred: transferred || total,
-          total: transferred || total,
+          transferred: res.size,
+          total: res.size,
           bytesPerSecond: 0,
         },
         errorMessage: null,
       });
     } catch (err) {
-      directAbortController = null;
-      try {
-        if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
-      } catch {
-        // ignore cleanup failure
-      }
+      activeAbortController = null;
+      const savedAfter = readSavedProgressForTarget(targetPath, release.assetSize || 0);
       const isAbort = err && typeof err === 'object' && err.name === 'AbortError';
       if (isAbort) {
         return setState({
           status: 'available',
-          progress: null,
+          progress: savedAfter.progress,
           errorMessage: null,
         });
       }
       return setState({
         status: 'error',
+        progress: savedAfter.progress,
         errorMessage:
-          err instanceof Error ? err.message : '安装包下载中断，请重试或前往浏览器下载',
+          err instanceof Error ? err.message : '安装包下载中断，可点击重试继续从断点下载',
       });
     }
   }
@@ -583,6 +887,67 @@ export function createDesktopUpdater({
     }
 
     if (state.mode === 'electron-auto' && autoUpdater) {
+      // 优先使用支持 HTTP Range 断点续传的暂存下载 + SHA-512 校验移交 electron-updater
+      if (autoUpdateContext?.downloadUrl && autoUpdateContext?.sha512) {
+        const stagingPath = resolveAutoStagingPath(autoUpdateContext.fileName);
+        cleanupStaleStagingFiles(path.dirname(stagingPath), path.basename(stagingPath));
+        const savedBefore = readSavedProgressForTarget(stagingPath, autoUpdateContext.size);
+        activeAbortController = new AbortController();
+
+        setState({
+          status: 'downloading',
+          mode: 'electron-auto',
+          errorMessage: null,
+          progress: savedBefore.progress || {
+            percent: 0,
+            transferred: 0,
+            total: autoUpdateContext.size || state.release.assetSize || 0,
+            bytesPerSecond: 0,
+          },
+        });
+
+        try {
+          const res = await downloadFileResumable({
+            url: autoUpdateContext.downloadUrl,
+            targetPath: stagingPath,
+            expectedSize: autoUpdateContext.size,
+            signal: activeAbortController.signal,
+            onProgress: (progress) => {
+              setState({
+                status: 'downloading',
+                mode: 'electron-auto',
+                progress,
+                errorMessage: null,
+              });
+            },
+          });
+          activeAbortController = null;
+
+          const handedOff = await handoffResumedFileToAutoUpdater(res.filePath, autoUpdateContext);
+          if (handedOff) {
+            return state;
+          }
+        } catch (err) {
+          activeAbortController = null;
+          const savedAfter = readSavedProgressForTarget(stagingPath, autoUpdateContext.size);
+          const isAbort = err && typeof err === 'object' && err.name === 'AbortError';
+          if (isAbort) {
+            return setState({
+              status: 'available',
+              progress: savedAfter.progress,
+              errorMessage: null,
+            });
+          }
+          return setState({
+            status: 'error',
+            progress: savedAfter.progress,
+            errorMessage:
+              err instanceof Error ? err.message : '自动更新下载中断，可点击重试继续下载',
+          });
+        }
+      }
+
+      // 兜底：直接调用 electron-updater 内置下载
       setState({
         status: 'downloading',
         errorMessage: null,
@@ -607,7 +972,6 @@ export function createDesktopUpdater({
             errorMessage: null,
           });
         }
-        // 若自动更新包下载异常且有明确直链附件，保留报错供用户重试或切换
         return setState({
           status: 'error',
           errorMessage: `自动更新下载失败：${msg}`,
@@ -627,17 +991,34 @@ export function createDesktopUpdater({
       }
       activeCancellationToken = null;
     }
-    if (directAbortController) {
+    if (activeAbortController) {
       try {
-        directAbortController.abort();
+        activeAbortController.abort();
       } catch {
         // ignore
       }
-      directAbortController = null;
+      activeAbortController = null;
     }
+
+    // 暂停后立即同步磁盘上实际落盘的断点进度
+    let savedProgress = state.progress;
+    if (state.release) {
+      if (state.mode === 'electron-auto' && autoUpdateContext) {
+        savedProgress = readSavedProgressForTarget(
+          resolveAutoStagingPath(autoUpdateContext.fileName),
+          autoUpdateContext.size
+        ).progress;
+      } else {
+        savedProgress = readSavedProgressForTarget(
+          resolveDirectTargetPath(state.release),
+          state.release.assetSize || 0
+        ).progress;
+      }
+    }
+
     return setState({
       status: state.release ? 'available' : 'idle',
-      progress: null,
+      progress: savedProgress,
       errorMessage: null,
     });
   }
