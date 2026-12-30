@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeAnchoredModalGeometry } from '../ui/modalOrigin';
+import { computeAnchoredModalGeometry, parseCssTranslatePx } from '../ui/modalOrigin';
 
 describe('computeAnchoredModalGeometry', () => {
   const viewport = { width: 1440, height: 900 };
@@ -75,5 +75,24 @@ describe('computeAnchoredModalGeometry', () => {
     );
     expect(largeTrigger.fromScale).toBe(0.56);
     expect(largeTrigger.exitScale).toBeLessThanOrEqual(0.64);
+  });
+});
+
+describe('parseCssTranslatePx', () => {
+  it('returns [0, 0] for empty or none values', () => {
+    expect(parseCssTranslatePx(undefined)).toEqual([0, 0]);
+    expect(parseCssTranslatePx(null)).toEqual([0, 0]);
+    expect(parseCssTranslatePx('')).toEqual([0, 0]);
+    expect(parseCssTranslatePx('none')).toEqual([0, 0]);
+  });
+
+  it('parses 1D, 2D, and 3D pixel translate values', () => {
+    expect(parseCssTranslatePx('142px')).toEqual([142, 0]);
+    expect(parseCssTranslatePx('142.5px -68.25px')).toEqual([142.5, -68.25]);
+    expect(parseCssTranslatePx('-30px 45px 0px')).toEqual([-30, 45]);
+  });
+
+  it('resolves percentage translate values against element dimensions', () => {
+    expect(parseCssTranslatePx('-50% 25%', 320, 400)).toEqual([-160, 100]);
   });
 });

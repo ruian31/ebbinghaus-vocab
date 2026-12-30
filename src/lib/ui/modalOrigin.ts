@@ -232,3 +232,23 @@ export function computeCenteredGlassDialogStyle(
     '--modal-exit-scale': String(geom.exitScale),
   } as CSSProperties;
 }
+
+/**
+ * Parses a computed CSS `translate` value (e.g. `"none"`, `"140px"`, `"140px -60px"`,
+ * `"140px -60px 0px"`, `"-50% 25%"`) into `[tx, ty]` pixel offsets.
+ */
+export function parseCssTranslatePx(
+  raw: string | null | undefined,
+  width = 0,
+  height = 0
+): [number, number] {
+  if (!raw || raw === 'none') return [0, 0];
+  const parts = raw.trim().split(/\s+/);
+  const parseAxis = (token: string | undefined, size: number): number => {
+    if (!token) return 0;
+    const value = Number.parseFloat(token);
+    if (!Number.isFinite(value)) return 0;
+    return token.endsWith('%') ? (value / 100) * size : value;
+  };
+  return [parseAxis(parts[0], width), parseAxis(parts[1], height)];
+}

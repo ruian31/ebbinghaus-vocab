@@ -44,6 +44,7 @@
 
 import { isValidElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 
+import { parseCssTranslatePx } from '../../lib/ui/modalOrigin'
 import { drawAround, drawDom } from './dom-snapshot'
 import {
   BUD,
@@ -1006,7 +1007,15 @@ export function GlassLayer({
             live,
             paint: (around, reach) => {
               const r = host.getBoundingClientRect()
-              const box = { left: r.left + (r.width - w) / 2 - padX, top: r.top + (r.height - h) / 2 - padTop, width: w + 2 * padX + spare, height: h + padTop + padBottom }
+              const [tx, ty] = host.classList.contains('glass-dialog-anchored')
+                ? parseCssTranslatePx(getComputedStyle(host).translate, w, h)
+                : [0, 0]
+              const box = {
+                left: r.left + (r.width - w) / 2 - tx - padX,
+                top: r.top + (r.height - h) / 2 - ty - padTop,
+                width: w + 2 * padX + spare,
+                height: h + padTop + padBottom,
+              }
               const root = (backdrop ? host.closest(backdrop) : null) ?? host.parentElement?.closest('[data-glass-host]') ?? document.body
               drawAround(around, root, box, reach, {
                 skip: (el) => el === host || el.hasAttribute('data-glass-skip') || (!!except && el.matches(except)),
@@ -1025,8 +1034,13 @@ export function GlassLayer({
                   back.fillRect(-padX, -padTop, w + 2 * padX + spare, h + padTop + padBottom)
                   const root = (backdrop ? host.closest(backdrop) : null) ?? host.parentElement?.closest('[data-glass-host]') ?? document.body
                   const r = host.getBoundingClientRect()
-                  const lx = r.left + (r.width - w) / 2
-                  const ly = r.top + (r.height - h) / 2
+                  // Anchored GlassDialog animates CSS `translate` from/to the trigger button while resting at `0 0`.
+                  // Subtract the live `translate` offset so even the very first snapshot captures the resting center.
+                  const [tx, ty] = host.classList.contains('glass-dialog-anchored')
+                    ? parseCssTranslatePx(getComputedStyle(host).translate, w, h)
+                    : [0, 0]
+                  const lx = r.left + (r.width - w) / 2 - tx
+                  const ly = r.top + (r.height - h) / 2 - ty
                   const target = back.canvas
                   const key = `${target.width}:${target.height}:${Math.round(lx * 2)}:${Math.round(ly * 2)}:${Math.round(scrollX)}:${Math.round(scrollY)}`
                   const now = performance.now()
@@ -1088,7 +1102,12 @@ export function GlassLayer({
                   const themeSync = recoloured || Boolean(document.documentElement.dataset.themeTransition)
                   // Hold the resting-center backdrop snapshot while an anchored modal is flying in/out,
                   // preventing mid-flight repaints from capturing an off-center background that later snaps.
-                  const modalAnimating = Boolean(page.size && host.closest('[data-modal-animating]'))
+                  const modalAnimating = Boolean(
+                    page.size &&
+                      host.closest(
+                        '[data-modal-animating], .glass-dialog-anchored[data-ending-style], .glass-dialog-anchored[data-closed]'
+                      )
+                  )
                   const again = !modalAnimating && !!page.ctx && (page.stale || themeSync || (!holds && ((moved && !rides) || (aged && !carried))))
                   clearTimeout(page.timer)
                   page.timer = 0

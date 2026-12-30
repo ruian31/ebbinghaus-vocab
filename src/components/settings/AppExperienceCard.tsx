@@ -308,13 +308,13 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
               key={preset}
               type="button"
               onClick={() => updateDraftTime(preset)}
-              className={`rounded-full px-3 py-1 font-mono text-[12px] font-medium tabular-nums transition-colors cursor-pointer ${
+              className={`inline-flex h-7 items-center justify-center rounded-full px-3 font-mono text-[12px] font-medium tabular-nums transition-colors cursor-pointer ${
                 active
                   ? 'bg-[var(--accent)] text-white shadow-xs'
                   : 'bg-current/[0.07] opacity-75 hover:bg-current/[0.12] hover:opacity-100'
               }`}
             >
-              {preset}
+              <span className="text-trim">{preset}</span>
             </button>
           );
         })}
@@ -416,7 +416,7 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
                   className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 font-mono text-[13px] font-semibold tabular-nums text-[var(--text-primary)] hover:border-[var(--accent)]/60 transition-colors cursor-pointer"
                 >
                   <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                  <span>{dailyTime}</span>
+                  <span className="text-trim">{dailyTime}</span>
                 </motion.button>
               )}
 
