@@ -11,7 +11,7 @@
 - `capacitor.config.ts`：Capacitor 应用 ID（`app.ebbinghaus.vocab`）、插件与开发热重载配置
 - `src/lib/platform/native.ts`：平台判断、状态栏、启动屏、触觉反馈、Android 物理返回键拦截
 - `src/lib/platform/speech.ts`：跨端发音引擎（原生端优先 `@capacitor-community/text-to-speech`，Web 端优先在线真人发音 + LRU 缓存/超时/熔断 + WebView 解锁，异常回退 Web Speech API）
-- `src/lib/platform/reminders.ts` & `src/hooks/platform/useReminders.ts`：未来 7 天每日本地通知规划与权限管理
+- `src/lib/platform/reminders.ts`、`src/lib/platform/reminderSettings.ts`、`src/hooks/platform/useReminders.ts` & `android/app/src/main/java/app/ebbinghaus/vocab/ReminderSettingsPlugin.java`：未来 7 天每日本地通知规划、权限检测与 Android 厂商防杀后台（忽略电池优化/自启动/精确闹钟）引导跳转
 - `scripts/android-env.mjs`：Android SDK / JDK 自动探测、ADB 设备/转发封装、局域网 IP 探测与调试壳状态指纹
 - `scripts/android-dev.mjs`：真机 Live Reload 一键脚本（支持 USB `adb reverse` 与局域网 Wi-Fi 模式，自动复用已安装调试壳）
 - `scripts/android-build.mjs`：离线 APK 构建脚本（自动剥离 `CAP_SERVER_URL`、执行前端构建、`cap sync`、Gradle 打包与 `adb` 安装）

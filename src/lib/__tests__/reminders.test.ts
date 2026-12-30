@@ -3,9 +3,16 @@ import type { WordItem } from '../../types/vocab';
 import { DEFAULT_SETTINGS, HOUR_MS } from '../learning/ebbinghaus';
 import {
   DAILY_REMINDER_IDS,
+  buildReminderPlanFingerprint,
   parseTimeHHMM,
   planReviewReminders,
 } from '../platform/reminders';
+import {
+  type AndroidReminderKeepAliveStatus,
+  getVendorKeepAliveGuide,
+  isKeepAliveRecommendedReady,
+  normalizeAndroidVendor,
+} from '../platform/reminderSettings';
 
 function makeWord(
   id: string,
@@ -117,5 +124,113 @@ describe('daily review reminder scheduling', () => {
     expect(first.getMinutes()).toBe(30);
     expect(plan[0].wordCount).toBe(0);
     expect(plan[0].body).toContain('到点背单词啦');
+  });
+
+  it('schedules for today even when the chosen minute is less than 60 seconds away', () => {
+    const now = new Date(2026, 11, 30, 16, 34, 45, 0).getTime();
+
+    const plan = planReviewReminders(
+      [],
+      {
+        ...DEFAULT_SETTINGS,
+        activeBookId: 'starter-core',
+        reminderEnabled: true,
+        reminderDailyTime: '16:35',
+      },
+      now
+    );
+
+    const first = new Date(plan[0].at);
+    expect(first.getFullYear()).toBe(2026);
+    expect(first.getMonth()).toBe(11);
+    expect(first.getDate()).toBe(30);
+    expect(first.getHours()).toBe(16);
+    expect(first.getMinutes()).toBe(35);
+    expect(first.getSeconds()).toBe(0);
+  });
+
+  it('includes exact alarm mode in schedule fingerprint so permission upgrade triggers reschedule', () => {
+    const now = new Date(2026, 11, 21, 10, 0, 0, 0).getTime();
+    const plan = planReviewReminders(
+      [],
+      {
+        ...DEFAULT_SETTINGS,
+        reminderEnabled: true,
+        reminderDailyTime: '20:30',
+      },
+      now
+    );
+    const inexactFp = buildReminderPlanFingerprint(plan, false);
+    const exactFp = buildReminderPlanFingerprint(plan, true);
+    expect(inexactFp).not.toBe(exactFp);
+    expect(exactFp.startsWith('exact#')).toBe(true);
+    expect(inexactFp.startsWith('inexact#')).toBe(true);
+  });
+});
+
+describe('android keep-alive reminder guidance helpers', () => {
+  const baseStatus: AndroidReminderKeepAliveStatus = {
+    available: true,
+    manufacturer: 'xiaomi',
+    apiLevel: 34,
+    notificationsGranted: true,
+    batteryOptimizationIgnored: false,
+    exactAlarmGranted: false,
+    exactAlarmSupported: true,
+    autoStartState: 'denied',
+    channelHighImportance: true,
+    channelLockscreenVisible: true,
+    hasAutoStartPage: true,
+    hasVendorBatteryPage: true,
+  };
+
+  it('normalizes vendor strings across common Android OEM brands', () => {
+    expect(normalizeAndroidVendor('Xiaomi')).toBe('xiaomi');
+    expect(normalizeAndroidVendor('Redmi')).toBe('xiaomi');
+    expect(normalizeAndroidVendor('HUAWEI')).toBe('huawei');
+    expect(normalizeAndroidVendor('HONOR')).toBe('honor');
+    expect(normalizeAndroidVendor('OnePlus')).toBe('oppo');
+    expect(normalizeAndroidVendor('realme')).toBe('oppo');
+    expect(normalizeAndroidVendor('iQOO')).toBe('vivo');
+    expect(normalizeAndroidVendor('Meizu')).toBe('meizu');
+    expect(normalizeAndroidVendor('samsung')).toBe('samsung');
+    expect(normalizeAndroidVendor('Google')).toBe('generic');
+    expect(normalizeAndroidVendor(undefined)).toBe('generic');
+  });
+
+  it('provides vendor-specific battery and auto-start guidance copy', () => {
+    expect(getVendorKeepAliveGuide('xiaomi').batteryTitle).toContain('无限制');
+    expect(getVendorKeepAliveGuide('huawei').autoStartTitle).toContain('手动管理');
+    expect(getVendorKeepAliveGuide('oppo').batteryHint).toContain('允许完全后台行为');
+    expect(getVendorKeepAliveGuide('vivo').autoStartTitle).toContain('自启动');
+    expect(getVendorKeepAliveGuide('generic').vendorLabel).toBe('Android');
+  });
+
+  it('evaluates recommended readiness accurately across auto-detected and manual-confirmed vendors', () => {
+    expect(isKeepAliveRecommendedReady(baseStatus)).toBe(false);
+
+    // 小米支持真实检测自启动：未开启时即便手动传 true 也仍为 false
+    const xiaomiNoAutoStart: AndroidReminderKeepAliveStatus = {
+      ...baseStatus,
+      batteryOptimizationIgnored: true,
+      autoStartState: 'denied',
+    };
+    expect(isKeepAliveRecommendedReady(xiaomiNoAutoStart, true)).toBe(false);
+
+    const readyXiaomi: AndroidReminderKeepAliveStatus = {
+      ...xiaomiNoAutoStart,
+      autoStartState: 'granted',
+    };
+    expect(isKeepAliveRecommendedReady(readyXiaomi)).toBe(true);
+
+    // 一加/OPPO 等无法自动读取自启动：未确认时 false，用户确认后 true
+    const colorOsStatus: AndroidReminderKeepAliveStatus = {
+      ...readyXiaomi,
+      manufacturer: 'oppo',
+      autoStartState: 'unknown',
+    };
+    expect(isKeepAliveRecommendedReady(colorOsStatus, false)).toBe(false);
+    expect(isKeepAliveRecommendedReady(colorOsStatus, true)).toBe(true);
+    expect(isKeepAliveRecommendedReady(null)).toBe(true);
   });
 });

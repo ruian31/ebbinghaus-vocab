@@ -73,12 +73,12 @@ export function useReminders(settings: UserSettings, options: UseRemindersOption
     };
   }, [options.enabled, settings.reminderEnabled, rescheduleNow]);
 
-  // 3. App 切到后台时立即落盘最新排期；点击通知时直达学习页
+  // 3. App 切到后台时落盘最新排期；从系统设置切回前台时检查精确闹钟权限是否升级；点击通知直达学习页
   useEffect(() => {
     if (!options.enabled || !isNativeApp()) return;
 
-    const unsubAppState = subscribeNativeAppStateChange((isActive) => {
-      if (!isActive && settingsRef.current.reminderEnabled) {
+    const unsubAppState = subscribeNativeAppStateChange((_isActive) => {
+      if (settingsRef.current.reminderEnabled) {
         void rescheduleNow();
       }
     });

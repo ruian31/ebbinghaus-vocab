@@ -16,8 +16,6 @@ export const MANAGED_REMINDER_IDS: number[] = [
   ...DAILY_REMINDER_IDS,
 ];
 
-const MIN_LEAD_MS = 60 * 1000;
-
 export interface PlannedReminder {
   id: number;
   kind: 'daily';
@@ -30,6 +28,22 @@ export interface PlannedReminder {
 export type ReminderPermissionState = 'granted' | 'denied' | 'prompt' | 'unsupported';
 
 let channelCreated = false;
+let legacyRemindersCleared = false;
+let lastSyncedFingerprint: string | null = null;
+let syncQueue: Promise<void> = Promise.resolve();
+
+export function buildReminderPlanFingerprint(
+  planned: PlannedReminder[],
+  exactGranted: boolean
+): string {
+  const mode = exactGranted ? 'exact' : 'inexact';
+  return `${mode}#${planned.map((item) => `${item.id}:${item.at}:${item.body}`).join('|')}`;
+}
+
+export function resetReminderSyncCache(): void {
+  lastSyncedFingerprint = null;
+  legacyRemindersCleared = false;
+}
 
 export function parseTimeHHMM(
   raw: string | undefined,
@@ -51,11 +65,11 @@ export function parseTimeHHMM(
   return { hour, minute };
 }
 
-function computeNextDailyTimestamp(dailyTime: string, now: number): number {
+export function computeNextDailyTimestamp(dailyTime: string, now: number = Date.now()): number {
   const { hour, minute } = parseTimeHHMM(dailyTime, 20, 30);
   const candidate = new Date(now);
   candidate.setHours(hour, minute, 0, 0);
-  if (candidate.getTime() <= now + MIN_LEAD_MS) {
+  if (candidate.getTime() <= now) {
     candidate.setDate(candidate.getDate() + 1);
     candidate.setHours(hour, minute, 0, 0);
   }
@@ -164,6 +178,7 @@ export async function requestReminderPermission(): Promise<ReminderPermissionSta
 }
 
 export async function cancelManagedReminders(): Promise<void> {
+  lastSyncedFingerprint = null;
   if (!isNativeApp()) return;
   try {
     await LocalNotifications.cancel({
@@ -175,7 +190,9 @@ export async function cancelManagedReminders(): Promise<void> {
 }
 
 /**
- * 将最新规划的艾宾浩斯提醒队列同步写入系统本地通知调度器（Android / iOS 通用）
+ * 将最新规划的艾宾浩斯提醒队列同步写入系统本地通知调度器（Android / iOS 通用）：
+ * - 串行化调度并比对排期指纹（含精确闹钟权限状态），切后台或无变更时不重复改写；
+ * - 排期非空时直接按同 ID 原子覆盖，严禁先 cancel 再 schedule，避免划掉后台瞬间清掉 7 天闹钟。
  */
 export async function syncScheduledReminders(
   words: WordItem[],
@@ -187,48 +204,73 @@ export async function syncScheduledReminders(
     return planned;
   }
 
-  await cancelManagedReminders();
-  if (planned.length === 0) {
-    return [];
-  }
-
-  const perm = await getReminderPermissionStatus();
-  if (perm !== 'granted') {
-    return [];
-  }
-
-  await ensureReminderChannel();
-
-  const isAndroid = Capacitor.getPlatform() === 'android';
-  let exactGranted = false;
-  if (isAndroid) {
-    try {
-      const exact = await LocalNotifications.checkExactNotificationSetting();
-      exactGranted = exact.exact_alarm === 'granted';
-    } catch {
-      exactGranted = false;
+  const run = async (): Promise<PlannedReminder[]> => {
+    if (planned.length === 0) {
+      await cancelManagedReminders();
+      return [];
     }
-  }
 
-  await LocalNotifications.schedule({
-    notifications: planned.map((item) => ({
-      id: item.id,
-      title: item.title,
-      body: item.body,
-      channelId: isAndroid ? REMINDER_CHANNEL_ID : undefined,
-      isExactNotification: isAndroid ? exactGranted : undefined,
-      schedule: {
-        at: new Date(item.at),
-        allowWhileIdle: true,
-      },
-      extra: {
-        route: 'study',
-        kind: item.kind,
-      },
-    })),
+    const perm = await getReminderPermissionStatus();
+    if (perm !== 'granted') {
+      return [];
+    }
+
+    await ensureReminderChannel();
+
+    const isAndroid = Capacitor.getPlatform() === 'android';
+    let exactGranted = false;
+    if (isAndroid) {
+      try {
+        const exact = await LocalNotifications.checkExactNotificationSetting();
+        exactGranted = exact.exact_alarm === 'granted';
+      } catch {
+        exactGranted = false;
+      }
+    }
+
+    const nextFingerprint = buildReminderPlanFingerprint(planned, exactGranted);
+    if (nextFingerprint === lastSyncedFingerprint) {
+      return planned;
+    }
+
+    await LocalNotifications.schedule({
+      notifications: planned.map((item) => ({
+        id: item.id,
+        title: item.title,
+        body: item.body,
+        channelId: isAndroid ? REMINDER_CHANNEL_ID : undefined,
+        foreground: true,
+        isExactNotification: isAndroid ? exactGranted : undefined,
+        schedule: {
+          at: new Date(item.at),
+          allowWhileIdle: true,
+        },
+        extra: {
+          route: 'study',
+          kind: item.kind,
+        },
+      })),
+    });
+
+    lastSyncedFingerprint = nextFingerprint;
+
+    if (!legacyRemindersCleared) {
+      legacyRemindersCleared = true;
+      void LocalNotifications.cancel({
+        notifications: LEGACY_WINDOW_REMINDER_IDS.map((id) => ({ id })),
+      }).catch(() => {});
+    }
+
+    return planned;
+  };
+
+  let result: PlannedReminder[] = planned;
+  const queued = syncQueue.then(async () => {
+    result = await run();
   });
-
-  return planned;
+  syncQueue = queued.catch(() => {});
+  await queued;
+  return result;
 }
 
 /**
@@ -286,24 +328,27 @@ export async function sendTestReminder(): Promise<{ ok: boolean; message: string
         {
           ...notificationPayload,
           schedule: {
-            at: new Date(Date.now() + 3000),
+            at: new Date(Date.now() + 5000),
             allowWhileIdle: true,
           },
         },
       ],
     });
   } else {
-    // Android 12+ 未单独授精确闹钟权限时，3 秒后直接即时下发测试横幅，避免跳转系统设置页打断体验
+    // Android 12+ 未单独授精确闹钟权限时，5 秒后直接即时下发测试横幅，避免跳转系统设置页打断体验
     window.setTimeout(() => {
       void LocalNotifications.schedule({
         notifications: [notificationPayload],
       }).catch(() => {});
-    }, 3000);
+    }, 5000);
   }
 
   return {
     ok: true,
-    message: '已预约测试通知，3 秒后弹出横幅提醒',
+    message:
+      !isAndroid || exactGranted
+        ? '已预约测试通知，5 秒后弹出（现在可切回桌面或划掉后台验证）'
+        : '已预约测试通知，5 秒后弹出（建议在「防杀后台提醒设置」中开启闹钟权限）',
   };
 }
 
