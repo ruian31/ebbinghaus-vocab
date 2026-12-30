@@ -47,6 +47,7 @@
     "@ui-sdk/react": "^0.1.0-beta.13",
     "dexie": "^4.0.11",
     "dexie-react-hooks": "^4.2.0",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^0.511.0",
     "motion": "^12.15.0",
     "react": "^19.1.0",

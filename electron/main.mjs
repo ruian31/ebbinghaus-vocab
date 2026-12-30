@@ -17,6 +17,8 @@ import {
 } from 'electron';
 import { handleAiProxyRequest } from '../worker/ai-proxy.mjs';
 import { handleTtsProxyRequest } from '../worker/tts-proxy.mjs';
+import { handleReleaseProxyRequest } from '../worker/release-proxy.mjs';
+import { createDesktopUpdater } from './updater.mjs';
 import {
   APP_HOST,
   APP_ORIGIN,
@@ -58,6 +60,7 @@ let tray = null;
 let isQuitting = false;
 let desktopPrefs = { ...DEFAULT_DESKTOP_PREFS };
 let saveBoundsTimer = null;
+let desktopUpdater = null;
 
 function getWindowStatePath() {
   return path.join(app.getPath('userData'), 'window-state.json');
@@ -204,6 +207,13 @@ function rebuildTrayMenu() {
     {
       label: '开始背词',
       click: () => navigateWindow('/'),
+    },
+    {
+      label: '检查更新',
+      click: () => {
+        showAndFocusWindow();
+        void desktopUpdater?.check({ forceRefresh: true, userInitiated: true });
+      },
     },
     { type: 'separator' },
     {
@@ -406,6 +416,21 @@ function registerIpcHandlers() {
   });
   ipcMain.handle('desktop:show-window', () => showAndFocusWindow());
   ipcMain.handle('desktop:hide-to-tray', () => hideWindowToTray());
+  ipcMain.handle('desktop:update-get-state', () => desktopUpdater?.getState() ?? null);
+  ipcMain.handle('desktop:update-check', (_event, options) =>
+    desktopUpdater?.check(options) ?? null
+  );
+  ipcMain.handle('desktop:update-download', () => desktopUpdater?.download() ?? null);
+  ipcMain.handle('desktop:update-cancel', () => desktopUpdater?.cancelDownload() ?? null);
+  ipcMain.handle('desktop:update-install', () =>
+    desktopUpdater?.installAndRestart() ?? { ok: false, error: '更新服务未就绪' }
+  );
+  ipcMain.handle('desktop:update-open-file', () =>
+    desktopUpdater?.openDownloadedFile() ?? { ok: false, error: '更新服务未就绪' }
+  );
+  ipcMain.handle('desktop:update-show-folder', () =>
+    desktopUpdater?.showDownloadedInFolder() ?? { ok: false }
+  );
 }
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -446,9 +471,19 @@ if (!gotSingleInstanceLock) {
           distDir: DIST_DIR,
           handleAiProxy: handleAiProxyRequest,
           handleTtsProxy: handleTtsProxyRequest,
+          handleReleaseProxy: handleReleaseProxyRequest,
         })
       );
     }
+
+    desktopUpdater = createDesktopUpdater({
+      app,
+      shell,
+      getMainWindow: () => mainWindow,
+      onBeforeQuitForUpdate: () => {
+        isQuitting = true;
+      },
+    });
 
     registerIpcHandlers();
     setupTray();

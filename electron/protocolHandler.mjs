@@ -86,10 +86,15 @@ export async function resolveStaticAssetPath(distDir, rawPathname) {
 
 /**
  * 创建 Electron 自定义协议处理器：
- * - /api/ai-proxy 与 /api/tts 直接复用 worker 模块
+ * - /api/ai-proxy、/api/tts 与 /api/releases/latest 直接复用 worker 模块
  * - 其余静态资源与 SPA 路由从 distDir 安全提供
  */
-export function createAppProtocolHandler({ distDir, handleAiProxy, handleTtsProxy }) {
+export function createAppProtocolHandler({
+  distDir,
+  handleAiProxy,
+  handleTtsProxy,
+  handleReleaseProxy,
+}) {
   return async (request) => {
     let url;
     try {
@@ -135,6 +140,13 @@ export function createAppProtocolHandler({ distDir, handleAiProxy, handleTtsProx
       });
 
       return handleTtsProxy(forwardedReq, { allowLocalhost: true });
+    }
+
+    if (url.pathname === '/api/releases/latest' && typeof handleReleaseProxy === 'function') {
+      const forwardedReq = new Request(`http://localhost/api/releases/latest${url.search}`, {
+        method: request.method || 'GET',
+      });
+      return handleReleaseProxy(forwardedReq, { allowLocalhost: true });
     }
 
     const filePath = await resolveStaticAssetPath(distDir, url.pathname);

@@ -10,4 +10,23 @@ contextBridge.exposeInMainWorld('ebbinghausDesktop', {
   updatePrefs: (partial) => ipcRenderer.invoke('desktop:update-prefs', partial),
   showWindow: () => ipcRenderer.invoke('desktop:show-window'),
   hideToTray: () => ipcRenderer.invoke('desktop:hide-to-tray'),
+  updater: {
+    getState: () => ipcRenderer.invoke('desktop:update-get-state'),
+    check: (options) => ipcRenderer.invoke('desktop:update-check', options),
+    download: () => ipcRenderer.invoke('desktop:update-download'),
+    cancelDownload: () => ipcRenderer.invoke('desktop:update-cancel'),
+    installAndRestart: () => ipcRenderer.invoke('desktop:update-install'),
+    openDownloadedFile: () => ipcRenderer.invoke('desktop:update-open-file'),
+    showDownloadedInFolder: () => ipcRenderer.invoke('desktop:update-show-folder'),
+    onStateChange: (listener) => {
+      if (typeof listener !== 'function') return () => {};
+      const handler = (_event, nextState) => {
+        listener(nextState);
+      };
+      ipcRenderer.on('desktop:update-state', handler);
+      return () => {
+        ipcRenderer.removeListener('desktop:update-state', handler);
+      };
+    },
+  },
 });
