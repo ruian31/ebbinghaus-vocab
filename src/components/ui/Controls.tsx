@@ -270,13 +270,13 @@ export function CollapsibleSection({
           setSettledOpen(true);
         }
       }}
-      className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+      className={`grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
         expanded
           ? 'grid-rows-[1fr] opacity-100'
           : 'grid-rows-[0fr] opacity-0 pointer-events-none'
       } ${className}`}
     >
-      <div className={`min-h-0 ${settledOpen && open ? 'overflow-visible' : 'overflow-hidden'}`}>
+      <div className={`min-h-0 min-w-0 ${settledOpen && open ? 'overflow-visible' : 'overflow-hidden'}`}>
         {children}
       </div>
     </div>
