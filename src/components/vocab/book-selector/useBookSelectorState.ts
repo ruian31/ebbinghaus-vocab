@@ -1,8 +1,12 @@
-import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import type { DictBookMeta } from '../../../types/vocab';
 import { parseActiveBookIds } from '../../../lib/dicts/dictLoader';
 import { useBackInterceptor } from '../../../hooks/ui/useBackInterceptor';
-import type { BookCategorySection, BookSelectorController } from './types';
+import {
+  MY_BOOKS_NAV_ID,
+  type BookCategorySection,
+  type BookSelectorController,
+} from './types';
 
 function matchesBookQuery(book: DictBookMeta, normalizedQuery: string): boolean {
   if (!normalizedQuery) return true;
@@ -36,7 +40,6 @@ export function useBookSelectorState({
   onSelectBooks,
   onClose,
 }: UseBookSelectorStateParams): BookSelectorController {
-  const [category, setCategory] = useState<string>('全部');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [previewBook, setPreviewBook] = useState<DictBookMeta | null>(() => {
@@ -56,36 +59,11 @@ export function useBookSelectorState({
     return !parsed || parsed.length > 1;
   }, [activeBookId]);
 
-  const [multiSelectMode, setMultiSelectMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(activeBookSet));
-  const [submittingMulti, setSubmittingMulti] = useState(false);
-
-  useBackInterceptor(true, onClose);
-  useBackInterceptor(Boolean(previewBook), () => setPreviewBook(null));
-
-  const categories = useMemo(() => {
-    const uniq = Array.from(new Set(catalog.map((b) => b.category)));
-    return ['全部', ...uniq];
-  }, [catalog]);
-
-  const normalizedQuery = deferredQuery.trim().toLowerCase();
-
-  const filtered = useMemo(
-    () =>
-      catalog.filter((book) => {
-        if (category !== '全部' && book.category !== category) return false;
-        return matchesBookQuery(book, normalizedQuery);
-      }),
-    [catalog, category, normalizedQuery]
-  );
-
-  // 移动端按分类分组（无「全部」标签；搜索时自动过滤并隐藏空分类）
   const sections = useMemo<BookCategorySection[]>(() => {
     const order: string[] = [];
     const map = new Map<string, DictBookMeta[]>();
 
     for (const book of catalog) {
-      if (!matchesBookQuery(book, normalizedQuery)) continue;
       if (!map.has(book.category)) {
         order.push(book.category);
         map.set(book.category, []);
@@ -97,16 +75,74 @@ export function useBookSelectorState({
       category: cat,
       books: map.get(cat)!,
     }));
+  }, [catalog]);
+
+  const catalogCategories = useMemo(
+    () => sections.map((s) => s.category),
+    [sections]
+  );
+
+  // 已离线词书：当前在学置顶，其余按词库目录顺序
+  const installedBooks = useMemo(() => {
+    const list = catalog.filter((b) => installedSet.has(b.id));
+    return list.sort((a, b) => {
+      const aActive = activeBookSet.has(a.id) ? 0 : 1;
+      const bActive = activeBookSet.has(b.id) ? 0 : 1;
+      return aActive - bActive;
+    });
+  }, [catalog, installedSet, activeBookSet]);
+
+  const [activeNav, setActiveNav] = useState<string>(() => {
+    if (installedSet.size > 0) return MY_BOOKS_NAV_ID;
+    return catalog[0]?.category ?? MY_BOOKS_NAV_ID;
+  });
+
+  // 若分类列表变化且当前导航无效，安全回退
+  useEffect(() => {
+    if (activeNav === MY_BOOKS_NAV_ID) return;
+    if (catalogCategories.length > 0 && !catalogCategories.includes(activeNav)) {
+      setActiveNav(installedBooks.length > 0 ? MY_BOOKS_NAV_ID : catalogCategories[0]);
+    }
+  }, [activeNav, catalogCategories, installedBooks.length]);
+
+  const activeCategories = useMemo(() => {
+    const set = new Set<string>();
+    for (const book of catalog) {
+      if (activeBookSet.has(book.id)) {
+        set.add(book.category);
+      }
+    }
+    return set;
+  }, [catalog, activeBookSet]);
+
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(activeBookSet));
+  const [submittingMulti, setSubmittingMulti] = useState(false);
+
+  useBackInterceptor(true, onClose);
+  useBackInterceptor(Boolean(previewBook), () => setPreviewBook(null));
+
+  const normalizedQuery = deferredQuery.trim().toLowerCase();
+
+  const searchResults = useMemo(() => {
+    if (!normalizedQuery) return [];
+    return catalog.filter((book) => matchesBookQuery(book, normalizedQuery));
   }, [catalog, normalizedQuery]);
+
+  const visibleBooks = useMemo(() => {
+    if (normalizedQuery) return searchResults;
+    if (activeNav === MY_BOOKS_NAV_ID) return installedBooks;
+    return sections.find((s) => s.category === activeNav)?.books ?? [];
+  }, [normalizedQuery, searchResults, activeNav, installedBooks, sections]);
 
   const allCatalogSelected = useMemo(
     () => catalog.length > 0 && catalog.every((b) => selectedIds.has(b.id)),
     [catalog, selectedIds]
   );
 
-  const allFilteredSelected = useMemo(
-    () => filtered.length > 0 && filtered.every((b) => selectedIds.has(b.id)),
-    [filtered, selectedIds]
+  const allVisibleSelected = useMemo(
+    () => visibleBooks.length > 0 && visibleBooks.every((b) => selectedIds.has(b.id)),
+    [visibleBooks, selectedIds]
   );
 
   const toggleMultiMode = useCallback(() => {
@@ -191,12 +227,16 @@ export function useBookSelectorState({
 
   return {
     query,
+    normalizedQuery,
     setQuery,
-    category,
-    setCategory,
-    categories,
-    filtered,
+    activeNav,
+    setActiveNav,
+    catalogCategories,
     sections,
+    installedBooks,
+    searchResults,
+    visibleBooks,
+    activeCategories,
     previewBook,
     setPreviewBook,
     activeBookSet,
@@ -206,7 +246,7 @@ export function useBookSelectorState({
     submittingMulti,
     busy: submittingMulti || Boolean(loadingBookId),
     allCatalogSelected,
-    allFilteredSelected,
+    allVisibleSelected,
     toggleMultiMode,
     toggleBookSelection,
     toggleAllCatalog,

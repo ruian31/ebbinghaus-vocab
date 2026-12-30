@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, CheckSquare, Compass, Loader2, Search, Trash2, X } from 'lucide-react';
+import { Check, Layers, Loader2, Search, Trash2, X } from 'lucide-react';
 import type {
   AccentType,
   ActiveBookUnitsMap,
@@ -8,17 +8,18 @@ import type {
   PlacementResult,
 } from '../../../types/vocab';
 import { STARTER_BOOK_ID } from '../../../lib/dicts/dictLoader';
-import {
-  formatSelectedUnitsChip,
-  getBookSelectedUnitIds,
-  getBookUnitsBadgeText,
-  hasBookUnits,
-} from '../../../lib/dicts/bookUnits';
+import { getBookSelectedUnitIds, hasBookUnits } from '../../../lib/dicts/bookUnits';
 import { SHEET_EXIT_TRANSITION } from '../../../lib/ui/motion';
 import { useMobileResizableSheet } from '../../../hooks/ui/useMobileResizableSheet';
 import { ModalBackdrop } from '../../ui/ModalBackdrop';
 import { BookPreviewView } from '../BookPreviewView';
-import { getCategoryVisual, type BookSelectorController } from './types';
+import { BookListGroup, BookListItem } from './BookListItem';
+import { MobilePlacementPill } from './PlacementLadderWidget';
+import {
+  MY_BOOKS_NAV_ID,
+  getCategoryShortLabel,
+  type BookSelectorController,
+} from './types';
 
 interface MobileBookSelectorSheetProps {
   glass: boolean;
@@ -37,7 +38,7 @@ interface MobileBookSelectorSheetProps {
 }
 
 /**
- * 移动端词书选择抽屉（左侧竖排分类栏 + 双向滚动自动切换 + 多选词书 + 可调高度记住偏好）
+ * 移动端词书选择抽屉（极简顶栏 + 左侧「我的 / 分类」栏 + iOS 内嵌分组列表 + 可调高度记住偏好）
  */
 export function MobileBookSelectorSheet({
   glass,
@@ -64,18 +65,22 @@ export function MobileBookSelectorSheet({
     onClose,
   });
 
-  const { sections, previewBook, multiSelectMode, selectedIds, activeBookSet } = controller;
+  const {
+    sections,
+    previewBook,
+    multiSelectMode,
+    selectedIds,
+    activeBookSet,
+    activeNav,
+    normalizedQuery,
+    visibleBooks,
+    installedBooks,
+    activeCategories,
+  } = controller;
 
-  const [activeCategory, setActiveCategory] = useState<string>(
-    () => sections[0]?.category || ''
-  );
-
-  useEffect(() => {
-    if (sections.length === 0) return;
-    if (!sections.some((s) => s.category === activeCategory)) {
-      setActiveCategory(sections[0].category);
-    }
-  }, [sections, activeCategory]);
+  const isSearching = Boolean(normalizedQuery);
+  const isMyBooks = !isSearching && activeNav === MY_BOOKS_NAV_ID;
+  const firstCategory = controller.catalogCategories[0];
 
   const showPreviewRemoveFooter = Boolean(
     previewBook &&
@@ -86,22 +91,19 @@ export function MobileBookSelectorSheet({
   const listBottomScrollPad = sheet.bottomScrollPad + (multiSelectMode ? 76 : 0);
   const previewBottomScrollPad = sheet.bottomScrollPad + (showPreviewRemoveFooter ? 68 : 0);
 
-  // Scroll-Spy 双向联动 refs
   const listRef = useRef<HTMLDivElement | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);
-  const sectionRefs = useRef<Map<string, HTMLElement>>(new Map());
   const railItemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
-  const scrollLockUntilRef = useRef<number>(0);
   const hasMountedRef = useRef(false);
 
-  // 仅在 railRef 内部按相对坐标平滑滚动，避免 scrollIntoView 连带滚动抽屉外层遮罩
+  // 切换分类时，保持左侧栏选中项可见，且右侧列表回到顶部
   useEffect(() => {
     if (!hasMountedRef.current) {
       hasMountedRef.current = true;
       return;
     }
     const railEl = railRef.current;
-    const btn = railItemRefs.current.get(activeCategory);
+    const btn = railItemRefs.current.get(activeNav);
     if (!railEl || !btn) return;
 
     const itemTop = btn.offsetTop;
@@ -114,46 +116,18 @@ export function MobileBookSelectorSheet({
     } else if (itemBottom > viewBottom) {
       railEl.scrollTo({ top: itemBottom - visibleHeight + 6, behavior: 'smooth' });
     }
-  }, [activeCategory, listBottomScrollPad]);
+  }, [activeNav, listBottomScrollPad]);
 
-  const handleRailSelect = useCallback((cat: string) => {
-    setActiveCategory(cat);
-    const listEl = listRef.current;
-    const sectionEl = sectionRefs.current.get(cat);
-    if (!listEl || !sectionEl) return;
-
-    scrollLockUntilRef.current = performance.now() + 520;
-    const listTop = listEl.getBoundingClientRect().top;
-    const secTop = sectionEl.getBoundingClientRect().top;
-    const targetTop = Math.max(0, listEl.scrollTop + (secTop - listTop));
-    listEl.scrollTo({ top: targetTop, behavior: 'smooth' });
-  }, []);
-
-  const handleListScroll = useCallback(() => {
-    if (performance.now() < scrollLockUntilRef.current) return;
-    const listEl = listRef.current;
-    if (!listEl || sections.length === 0) return;
-
-    const remaining = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight;
-    if (remaining <= 16) {
-      const lastCat = sections[sections.length - 1].category;
-      setActiveCategory((prev) => (prev === lastCat ? prev : lastCat));
-      return;
+  const handleRailSelect = (navId: string) => {
+    controller.setActiveNav(navId);
+    if (listRef.current) {
+      listRef.current.scrollTop = 0;
     }
+  };
 
-    const listTop = listEl.getBoundingClientRect().top;
-    let current = sections[0].category;
-    for (const sec of sections) {
-      const el = sectionRefs.current.get(sec.category);
-      if (!el) continue;
-      if (el.getBoundingClientRect().top - listTop <= 36) {
-        current = sec.category;
-      } else {
-        break;
-      }
-    }
-    setActiveCategory((prev) => (prev === current ? prev : current));
-  }, [sections]);
+  const selectedInMine = multiSelectMode
+    ? installedBooks.filter((b) => selectedIds.has(b.id)).length
+    : 0;
 
   return (
     <div
@@ -184,7 +158,7 @@ export function MobileBookSelectorSheet({
       >
         {!previewBook && (
           <div className="col-start-1 row-start-1 z-10 flex h-full w-full flex-col overflow-hidden">
-            {/* Draggable Grab Handle + Compact Header Zone */}
+            {/* Draggable Grab Handle + Clean Header */}
             <div
               {...sheet.dragHandlers}
               className="shrink-0 touch-none cursor-grab active:cursor-grabbing select-none"
@@ -204,58 +178,24 @@ export function MobileBookSelectorSheet({
               </div>
 
               <div className="flex items-center justify-between gap-2 px-4 pt-1 pb-2.5">
-                <div className="flex min-w-0 items-baseline gap-1.5">
-                  <h3 className="text-[17px] font-bold tracking-tight text-[var(--text-primary)]">
-                    选择词书
-                  </h3>
-                  <span className="text-[12px] tabular-nums text-[var(--text-muted)]">
-                    {catalog.length} 本
-                  </span>
-                </div>
+                <h3 className="text-[17px] font-bold tracking-tight text-[var(--text-primary)]">
+                  选择词书
+                </h3>
 
                 <div className="flex shrink-0 items-center gap-1.5">
                   {onOpenPlacementTest && !multiSelectMode && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenPlacementTest(placementResult ? 'result' : 'quiz');
-                      }}
-                      className="inline-flex h-7.5 items-center gap-1 rounded-full bg-black/[0.05] px-2.5 text-[12px] font-medium text-[var(--text-primary)] active:scale-95 transition-[background-color,color,transform] dark:bg-white/[0.09] cursor-pointer"
-                    >
-                      <Compass className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                      <span>{placementResult ? '看推荐' : '测水平'}</span>
-                    </button>
+                    <MobilePlacementPill
+                      glass={glass}
+                      placementResult={placementResult}
+                      onOpen={onOpenPlacementTest}
+                    />
                   )}
-
-                  <button
-                    type="button"
-                    onClick={controller.toggleMultiMode}
-                    className={`inline-flex h-7.5 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium active:scale-95 transition-[background-color,color,transform] cursor-pointer ${
-                      multiSelectMode
-                        ? glass
-                          ? 'bg-blue-600 text-white shadow-[0_3px_10px_rgba(37,99,235,0.28)]'
-                          : 'bg-[var(--accent)] text-white'
-                        : controller.isMultiActive
-                        ? 'bg-blue-500/12 text-blue-600 dark:bg-blue-400/18 dark:text-blue-300'
-                        : 'bg-black/[0.05] text-[var(--text-secondary)] dark:bg-white/[0.08]'
-                    }`}
-                  >
-                    <CheckSquare className="h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      {multiSelectMode
-                        ? '取消多选'
-                        : controller.isMultiActive
-                        ? `多选 · ${activeBookSet.size}本`
-                        : '多选'}
-                    </span>
-                  </button>
 
                   <button
                     type="button"
                     onClick={onClose}
                     aria-label="关闭"
-                    className="flex h-7.5 w-7.5 items-center justify-center rounded-full bg-black/[0.05] text-[var(--text-secondary)] active:scale-90 transition-transform dark:bg-white/[0.08] cursor-pointer"
+                    className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-black/[0.05] text-[var(--text-secondary)] active:scale-90 transition-transform dark:bg-white/[0.08] cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -296,14 +236,10 @@ export function MobileBookSelectorSheet({
               </div>
             )}
 
-            {/* Split Directory: Left Vertical Category Rail + Right Scroll-Spy Grouped List */}
-            {sections.length === 0 ? (
-              <div className="flex-1 py-16 text-center text-[13px] text-[var(--text-muted)]">
-                没有找到匹配的词书
-              </div>
-            ) : (
-              <div className="flex min-h-0 flex-1 overflow-hidden border-t border-black/[0.06] dark:border-white/[0.07]">
-                {/* Left Vertical Rail */}
+            {/* Split Directory: Left Vertical Rail + Right Inset-Grouped List */}
+            <div className="flex min-h-0 flex-1 overflow-hidden border-t border-black/[0.06] dark:border-white/[0.07]">
+              {/* Left Vertical Rail (hidden while searching for full-width search results) */}
+              {!isSearching && (
                 <div
                   ref={railRef}
                   role="tablist"
@@ -311,11 +247,52 @@ export function MobileBookSelectorSheet({
                   style={{
                     paddingBottom: `calc(${listBottomScrollPad}px + max(0.75rem, env(safe-area-inset-bottom)))`,
                   }}
-                  className="no-scrollbar relative w-[78px] shrink-0 overflow-y-auto overscroll-contain border-r border-black/[0.06] bg-black/[0.025] py-1 select-none dark:border-white/[0.07] dark:bg-white/[0.025]"
+                  className="no-scrollbar relative w-[78px] shrink-0 overflow-y-auto overscroll-contain border-r border-black/[0.06] bg-black/[0.025] py-1.5 select-none dark:border-white/[0.07] dark:bg-white/[0.025]"
                 >
+                  {/* 我的词书 */}
+                  <button
+                    ref={(el) => {
+                      if (el) railItemRefs.current.set(MY_BOOKS_NAV_ID, el);
+                      else railItemRefs.current.delete(MY_BOOKS_NAV_ID);
+                    }}
+                    type="button"
+                    role="tab"
+                    aria-selected={isMyBooks}
+                    onClick={() => handleRailSelect(MY_BOOKS_NAV_ID)}
+                    className={`relative flex w-full flex-col items-center justify-center px-1.5 py-2.5 text-[12px] leading-tight transition-colors cursor-pointer ${
+                      isMyBooks
+                        ? glass
+                          ? 'bg-blue-500/[0.08] font-semibold text-blue-600 dark:bg-blue-400/[0.12] dark:text-blue-400'
+                          : 'bg-[var(--bg-surface)] font-semibold text-[var(--accent)]'
+                        : 'text-[var(--text-secondary)] active:bg-black/[0.04] dark:active:bg-white/[0.05]'
+                    }`}
+                  >
+                    {isMyBooks && (
+                      <span
+                        className={`absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-r-full ${
+                          glass ? 'bg-blue-600 dark:bg-blue-400' : 'bg-[var(--accent)]'
+                        }`}
+                      />
+                    )}
+                    <span>我的</span>
+                    {selectedInMine > 0 && (
+                      <span
+                        className={`mt-0.5 rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
+                          glass
+                            ? 'bg-blue-500/15 text-blue-600 dark:bg-blue-400/20 dark:text-blue-300'
+                            : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        }`}
+                      >
+                        {selectedInMine}
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="mx-3 my-1.5 border-t border-black/[0.06] dark:border-white/[0.08]" />
+
                   {sections.map(({ category: cat, books }) => {
-                    const active = activeCategory === cat;
-                    const visual = getCategoryVisual(cat);
+                    const active = activeNav === cat;
+                    const hasActiveBook = activeCategories.has(cat);
                     const selectedInCat = multiSelectMode
                       ? books.filter((b) => selectedIds.has(b.id)).length
                       : 0;
@@ -336,7 +313,7 @@ export function MobileBookSelectorSheet({
                         className={`relative flex w-full flex-col items-center justify-center px-1.5 py-2.5 text-[12px] leading-tight transition-colors cursor-pointer ${
                           active
                             ? glass
-                              ? 'bg-[#fbfcfe] font-semibold text-blue-600 dark:bg-[#141923] dark:text-blue-400'
+                              ? 'bg-blue-500/[0.08] font-semibold text-blue-600 dark:bg-blue-400/[0.12] dark:text-blue-400'
                               : 'bg-[var(--bg-surface)] font-semibold text-[var(--accent)]'
                             : 'text-[var(--text-secondary)] active:bg-black/[0.04] dark:active:bg-white/[0.05]'
                         }`}
@@ -348,7 +325,16 @@ export function MobileBookSelectorSheet({
                             }`}
                           />
                         )}
-                        <span className="truncate max-w-full">{visual.railLabel}</span>
+                        <span className="inline-flex max-w-full items-center gap-1">
+                          <span className="truncate">{getCategoryShortLabel(cat)}</span>
+                          {!multiSelectMode && hasActiveBook && (
+                            <span
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                glass ? 'bg-blue-500 dark:bg-blue-400' : 'bg-[var(--accent)]'
+                              }`}
+                            />
+                          )}
+                        </span>
                         {selectedInCat > 0 && (
                           <span
                             className={`mt-0.5 rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
@@ -366,203 +352,115 @@ export function MobileBookSelectorSheet({
                     );
                   })}
                 </div>
+              )}
 
-                {/* Right Grouped Book List */}
-                <div
-                  ref={listRef}
-                  onScroll={handleListScroll}
-                  style={{
-                    paddingBottom: `calc(${listBottomScrollPad}px + max(1.25rem, env(safe-area-inset-bottom)))`,
-                    contain: 'layout style',
-                  }}
-                  className="scroll-stable min-h-0 flex-1 overflow-y-auto overscroll-contain"
-                >
-                  {sections.map(({ category: cat, books }) => {
-                    const visual = getCategoryVisual(cat);
-                    const selectedInSection = multiSelectMode
-                      ? books.filter((b) => selectedIds.has(b.id)).length
-                      : 0;
-                    const allInSectionSelected =
-                      books.length > 0 && selectedInSection === books.length;
+              {/* Right Inset-Grouped Book List */}
+              <div
+                ref={listRef}
+                style={{
+                  paddingBottom: `calc(${listBottomScrollPad}px + max(1.25rem, env(safe-area-inset-bottom)))`,
+                  contain: 'layout style',
+                }}
+                className={`scroll-stable min-h-0 flex-1 overflow-y-auto overscroll-contain ${
+                  glass
+                    ? 'bg-black/[0.015] dark:bg-white/[0.01]'
+                    : 'bg-[var(--bg-canvas)]/45'
+                }`}
+              >
+                <div className="p-2.5 space-y-2">
+                  {/* 上下文小标题栏（含多书联学入口） */}
+                  <div className="flex items-center justify-between gap-2 px-1.5 pt-0.5 text-[12px]">
+                    <span className="truncate text-[var(--text-muted)]">
+                      {isSearching ? (
+                        <>搜索结果 · {visibleBooks.length} 本</>
+                      ) : isMyBooks ? (
+                        <>已离线 · {installedBooks.length} 本</>
+                      ) : (
+                        <>
+                          <strong className="font-medium text-[var(--text-primary)]">
+                            {activeNav}
+                          </strong>{' '}
+                          · {visibleBooks.length}
+                        </>
+                      )}
+                    </span>
 
-                    return (
-                      <section
-                        key={cat}
-                        ref={(el) => {
-                          if (el) sectionRefs.current.set(cat, el);
-                          else sectionRefs.current.delete(cat);
-                        }}
-                        aria-label={cat}
-                      >
-                        <div
-                          className={`sticky top-0 z-10 flex items-center justify-between gap-2 px-3 py-1.5 text-[11.5px] font-semibold backdrop-blur-md ${
-                            glass
-                              ? 'bg-[#fbfcfe]/92 text-[var(--text-secondary)] dark:bg-[#141923]/92'
-                              : 'bg-[var(--bg-surface)]/95 text-[var(--text-secondary)]'
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      {!isSearching && multiSelectMode && visibleBooks.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => controller.toggleBookGroup(visibleBooks)}
+                          className="font-medium text-[var(--accent)] active:opacity-70 cursor-pointer"
+                        >
+                          {controller.allVisibleSelected ? '取消本组' : '全选本组'}
+                        </button>
+                      )}
+                      {!isSearching && (
+                        <button
+                          type="button"
+                          onClick={controller.toggleMultiMode}
+                          className={`inline-flex items-center gap-1 font-medium active:opacity-70 cursor-pointer ${
+                            multiSelectMode || controller.isMultiActive
+                              ? 'text-[var(--accent)]'
+                              : 'text-[var(--text-secondary)]'
                           }`}
                         >
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${visual.dot}`} />
-                            <span className="truncate">{cat}</span>
-                            {multiSelectMode && (
-                              <span className="shrink-0 font-normal tabular-nums text-[var(--text-muted)]">
-                                {selectedInSection}/{books.length}
-                              </span>
-                            )}
+                          <Layers className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            {multiSelectMode
+                              ? '退出'
+                              : controller.isMultiActive
+                              ? `联学·${activeBookSet.size}`
+                              : isMyBooks
+                              ? '多书联学'
+                              : '联学'}
                           </span>
-                          {multiSelectMode ? (
-                            <button
-                              type="button"
-                              onClick={() => controller.toggleBookGroup(books)}
-                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium active:scale-95 transition-[background-color,color,transform] cursor-pointer ${
-                                allInSectionSelected
-                                  ? 'bg-black/[0.06] text-[var(--text-secondary)] dark:bg-white/[0.1]'
-                                  : glass
-                                  ? 'bg-blue-500/12 text-blue-600 dark:bg-blue-400/18 dark:text-blue-300'
-                                  : 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                              }`}
-                            >
-                              {allInSectionSelected ? '取消全选' : '全选'}
-                            </button>
-                          ) : (
-                            <span className="shrink-0 font-normal tabular-nums text-[var(--text-muted)]">
-                              {books.length}
-                            </span>
-                          )}
-                        </div>
+                        </button>
+                      )}
+                    </div>
+                  </div>
 
-                        <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
-                          {books.map((book) => {
-                            const isActive = activeBookSet.has(book.id);
-                            const isChecked = selectedIds.has(book.id);
-                            const isInstalled = installedSet.has(book.id);
-                            const isLoading = loadingBookId === book.id;
-                            const unitsBadge = getBookUnitsBadgeText(book);
-                            const bookSelectedUnits = getBookSelectedUnitIds(book.id, activeBookUnits);
-                            const selectedUnitChip = isActive
-                              ? formatSelectedUnitsChip(book, bookSelectedUnits)
-                              : null;
-
-                            return (
-                              <div
-                                key={book.id}
-                                onClick={() => {
-                                  if (multiSelectMode) controller.toggleBookSelection(book.id);
-                                  else controller.setPreviewBook(book);
-                                }}
-                                role="button"
-                                tabIndex={0}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    if (multiSelectMode) controller.toggleBookSelection(book.id);
-                                    else controller.setPreviewBook(book);
-                                  }
-                                }}
-                                className={`flex items-center gap-2.5 px-3 py-2.5 transition-colors cursor-pointer ${
-                                  multiSelectMode && isChecked
-                                    ? 'bg-blue-500/[0.07] dark:bg-blue-400/[0.09]'
-                                    : 'active:bg-black/[0.04] dark:active:bg-white/[0.05]'
-                                }`}
-                              >
-                                {multiSelectMode && (
-                                  <span
-                                    aria-hidden="true"
-                                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                                      isChecked
-                                        ? glass
-                                          ? 'border-blue-600 bg-blue-600 text-white'
-                                          : 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                                        : 'border-black/20 bg-transparent dark:border-white/25'
-                                    }`}
-                                  >
-                                    {isChecked && <Check className="h-3 w-3" strokeWidth={2.8} />}
-                                  </span>
-                                )}
-
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <h4 className="truncate text-[13.5px] font-semibold leading-snug text-[var(--text-primary)]">
-                                      {book.name}
-                                    </h4>
-                                    {selectedUnitChip ? (
-                                      <span className="shrink-0 rounded-full bg-blue-600 px-1.5 py-0.2 text-[10px] font-semibold text-white">
-                                        {selectedUnitChip}
-                                      </span>
-                                    ) : unitsBadge ? (
-                                      <span className="shrink-0 rounded-full bg-blue-500/12 px-1.5 py-0.2 text-[10px] font-medium text-blue-600 dark:bg-blue-400/18 dark:text-blue-300">
-                                        分单元
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <p className="mt-0.5 flex items-center gap-1 text-[11.5px] leading-snug text-[var(--text-muted)]">
-                                    <span className="shrink-0 tabular-nums">
-                                      {book.count.toLocaleString()}词
-                                    </span>
-                                    <span aria-hidden>·</span>
-                                    <span className="truncate">
-                                      {unitsBadge ? `${unitsBadge} · ${book.description}` : book.description}
-                                    </span>
-                                  </p>
-                                </div>
-
-                                {multiSelectMode ? (
-                                  <span className="shrink-0 text-[11px] text-[var(--text-muted)]">
-                                    {isLoading ? (
-                                      <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-500" />
-                                    ) : isInstalled ? (
-                                      '已离线'
-                                    ) : (
-                                      '云端'
-                                    )}
-                                  </span>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    disabled={isLoading}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      void controller.handleChoose(book);
-                                    }}
-                                    className={`inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold leading-none active:scale-95 transition-[background-color,opacity,transform] cursor-pointer ${
-                                      isActive
-                                        ? glass
-                                          ? 'bg-blue-600 text-white'
-                                          : 'bg-[var(--accent)] text-white'
-                                        : isInstalled
-                                        ? 'border border-black/10 bg-white text-[var(--text-primary)] shadow-2xs dark:border-white/14 dark:bg-white/[0.1]'
-                                        : glass
-                                        ? 'bg-blue-500/12 text-blue-600 dark:bg-blue-400/18 dark:text-blue-300'
-                                        : 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                                    }`}
-                                  >
-                                    {isLoading ? (
-                                      <>
-                                        <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
-                                        <span>导入</span>
-                                      </>
-                                    ) : isActive ? (
-                                      <>
-                                        <Check className="h-3 w-3 shrink-0" strokeWidth={2.6} />
-                                        <span>在学</span>
-                                      </>
-                                    ) : isInstalled ? (
-                                      <span>切换</span>
-                                    ) : (
-                                      <span>获取</span>
-                                    )}
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </section>
-                    );
-                  })}
+                  {visibleBooks.length === 0 ? (
+                    <div className="py-12 px-4 text-center">
+                      <p className="text-[13px] font-medium text-[var(--text-primary)]">
+                        {isSearching ? '没有找到匹配的词书' : '还没有已离线词书'}
+                      </p>
+                      {!isSearching && firstCategory && (
+                        <button
+                          type="button"
+                          onClick={() => handleRailSelect(firstCategory)}
+                          className="mt-3 inline-flex h-7.5 items-center rounded-full bg-blue-500/12 px-3 text-[12px] font-medium text-blue-600 dark:bg-blue-400/18 dark:text-blue-300 cursor-pointer"
+                        >
+                          去词库挑一本
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <BookListGroup glass={glass}>
+                      {visibleBooks.map((book) => (
+                        <BookListItem
+                          key={book.id}
+                          book={book}
+                          glass={glass}
+                          compact
+                          multiSelectMode={multiSelectMode}
+                          isActive={activeBookSet.has(book.id)}
+                          activeUnitIds={getBookSelectedUnitIds(book.id, activeBookUnits)}
+                          isChecked={selectedIds.has(book.id)}
+                          isInstalled={installedSet.has(book.id)}
+                          isLoading={loadingBookId === book.id}
+                          onRowClick={() => {
+                            if (multiSelectMode) controller.toggleBookSelection(book.id);
+                            else controller.setPreviewBook(book);
+                          }}
+                          onChoose={() => void controller.handleChoose(book)}
+                        />
+                      ))}
+                    </BookListGroup>
+                  )}
                 </div>
               </div>
-            )}
+            </div>
           </div>
         )}
 
@@ -628,7 +526,9 @@ export function MobileBookSelectorSheet({
                         : 'border-black/22 bg-transparent dark:border-white/28'
                     }`}
                   >
-                    {controller.allCatalogSelected && <Check className="h-2.5 w-2.5" strokeWidth={3} />}
+                    {controller.allCatalogSelected && (
+                      <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                    )}
                   </span>
                   <span className="text-[12.5px] font-medium text-[var(--text-primary)]">
                     {controller.allCatalogSelected ? '全不选' : '全选'}

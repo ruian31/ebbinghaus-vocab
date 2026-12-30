@@ -62,7 +62,6 @@ export function BookSelectorModal({
     <DesktopBookSelectorModal
       glass={glass}
       catalog={catalog}
-      activeBookId={activeBookId}
       activeBookUnits={activeBookUnits}
       accent={accent}
       installedSet={installedSet}
