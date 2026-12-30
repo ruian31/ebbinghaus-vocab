@@ -1,4 +1,5 @@
 import { handleTtsProxyRequest } from './tts-proxy.mjs';
+import { handleReleaseProxyRequest } from './release-proxy.mjs';
 
 const MAX_REQUEST_BYTES = 64 * 1024;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
@@ -543,6 +544,13 @@ export default {
       return handleTtsProxyRequest(request, {
         allowLocalhost: false,
         allowedOrigins: env?.AI_PROXY_ALLOWED_ORIGINS,
+        ctx,
+      });
+    }
+    if (url.pathname === '/api/releases/latest') {
+      return handleReleaseProxyRequest(request, {
+        allowLocalhost: false,
+        githubToken: env?.GITHUB_RELEASE_TOKEN,
         ctx,
       });
     }
