@@ -15,8 +15,10 @@
 - `scripts/android-env.mjs`：Android SDK / JDK 自动探测、ADB 设备/转发封装、局域网 IP 探测与调试壳状态指纹
 - `scripts/android-dev.mjs`：真机 Live Reload 一键脚本（支持 USB `adb reverse` 与局域网 Wi-Fi 模式，自动复用已安装调试壳）
 - `scripts/android-build.mjs`：离线 APK 构建脚本（自动剥离 `CAP_SERVER_URL`、执行前端构建、`cap sync`、Gradle 打包与 `adb` 安装）
-- `cloudflare.config.ts`、`worker/ai-proxy.mjs`、`scripts/build-cf-worker.mjs`：Cloudflare Workers 静态 SPA + 无状态 `/api/ai-proxy` 跨域转发部署配置
-- `src/lib/__tests__/reminders.test.ts`、`src/lib/__tests__/speech.test.ts`：提醒排期与跨端发音兜底单元测试
+- `cloudflare.config.ts`、`worker/ai-proxy.mjs`、`worker/tts-proxy.mjs`、`worker/release-proxy.mjs`、`scripts/build-cf-worker.mjs`：Cloudflare Workers 静态 SPA + 无状态 `/api/ai-proxy` 跨域转发、`/api/tts` 语音代理与 `/api/releases/latest` 边缘缓存版本检查接口
+- `src/lib/platform/appUpdate.ts`、`src/lib/platform/androidUpdate.ts`、`src/hooks/platform/useAppUpdate.ts`、`src/components/ui/AppUpdateModal.tsx`：仅面向 Electron 桌面端与 Android 原生端的应用内更新检查、进度下载与安装弹窗（Web/PWA 端不展示）
+- `electron/updater.mjs` & `android/app/src/main/java/app/ebbinghaus/vocab/AppUpdatePlugin.java`：Electron `electron-updater` 自动更新（含缺失 yml 时直链进度下载降级）与 Android 原生 APK 进度下载 + FileProvider 调起系统安装插件
+- `src/lib/__tests__/reminders.test.ts`、`src/lib/__tests__/speech.test.ts`、`src/lib/__tests__/appUpdate.test.ts`、`src/lib/__tests__/releaseProxy.test.ts`、`electron/__tests__/updater.test.mjs`：提醒排期、跨端发音与客户端更新单元测试
 
 ---
 
@@ -69,14 +71,14 @@
 
 ## Electron 桌面端（`electron/` & `electron-builder.yml`）
 
-- 关键文件：`electron/main.mjs`（主进程、单实例锁、系统托盘、`Alt+Shift+E` 全局唤起、Linux XDG / Windows 开机自启）、`electron/preload.cjs`（安全 `contextBridge` 暴露 `window.ebbinghausDesktop`）、`electron/protocolHandler.mjs`（注册持久化安全源 `app://ebbinghaus.local` 并直接复用 `worker/ai-proxy.mjs` 与 `worker/tts-proxy.mjs`）、`electron/windowState.mjs`（多屏安全窗口记忆）、`scripts/electron-after-pack.mjs`（裁剪冗余 Chromium 语言包）、`build/icon.ico`（Windows 多分辨率图标）。
+- 关键文件：`electron/main.mjs`（主进程、单实例锁、系统托盘、`Alt+Shift+E` 全局唤起、Linux XDG / Windows 开机自启）、`electron/updater.mjs`（基于 `electron-updater` 的应用内进度下载与重启安装，缺失 `latest.yml` / `latest-linux.yml` 时自动降级为主进程直链进度下载 + 打开安装包）、`electron/preload.cjs`（安全 `contextBridge` 暴露 `window.ebbinghausDesktop` 与 `updater` API）、`electron/protocolHandler.mjs`（注册持久化安全源 `app://ebbinghaus.local` 并直接复用 `worker/ai-proxy.mjs`、`worker/tts-proxy.mjs` 与 `worker/release-proxy.mjs`）、`electron/windowState.mjs`（多屏安全窗口记忆）、`scripts/electron-after-pack.mjs`（裁剪冗余 Chromium 语言包）、`build/icon.ico`（Windows 多分辨率图标）。
 - 常用命令：
   ```bash
   npm run desktop:dev   # 热重载调试桌面窗口
   npm run desktop:deb   # 生产构建并产出 release/ebbinghaus-vocab_<ver>_amd64.deb
   npm run desktop:win   # 在 Windows 环境构建 NSIS 安装版 release/ebbinghaus-vocab-<ver>-win-x64-setup.exe
   ```
-- **Windows 自动打包与发布**：`.github/workflows/release-windows.yml` 监听 `release: published` 或手动 `workflow_dispatch`，在 `windows-latest` 构建 NSIS 安装版 `.exe` 并自动上传到对应 GitHub Release。
+- **Windows 自动打包与发布**：`.github/workflows/release-windows.yml` 监听 `release: published` 或手动 `workflow_dispatch`，在 `windows-latest` 构建 NSIS 安装版 `.exe` 并连同 `latest.yml` 与 `*.blockmap` 一并上传到对应 GitHub Release，供 `electron-updater` 自动更新与差量校验使用。
 - 若直连 GitHub 下载 Electron 二进制受限，可附加 `ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/" ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-builder-binaries/"`。
 
 ---

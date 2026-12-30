@@ -4,8 +4,10 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  Loader2,
   MessageSquareText,
   MonitorSmartphone,
+  RefreshCw,
   Smartphone,
 } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
@@ -16,6 +18,7 @@ import {
   GITHUB_REPO_URL,
 } from '../../lib/platform/appInstall';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
+import { useAppUpdate } from '../../hooks/platform/useAppUpdate';
 import { usePwaInstall } from '../../hooks/platform/usePwaInstall';
 import { InstallAppGuideModal } from './InstallAppGuideModal';
 
@@ -32,7 +35,27 @@ export function AppInstallAboutCard() {
     canOneClickInstall,
     triggerPrompt,
   } = usePwaInstall();
+  const appUpdate = useAppUpdate();
   const [guideOpen, setGuideOpen] = useState(false);
+
+  const displayVersion = appUpdate.supported ? appUpdate.currentVersion : APP_VERSION;
+
+  const handleManualUpdateAction = async () => {
+    if (
+      appUpdate.status === 'available' ||
+      appUpdate.status === 'downloading' ||
+      appUpdate.status === 'downloaded'
+    ) {
+      appUpdate.openModal();
+      return;
+    }
+    const result = await appUpdate.checkForUpdate({ manual: true, silent: false });
+    if (result.status === 'up-to-date') {
+      toast.success(`当前已是最新版本（v${result.currentVersion}）`);
+    } else if (result.status === 'error' && result.errorMessage) {
+      toast.error(result.errorMessage);
+    }
+  };
 
   const handleOneClickInstall = async () => {
     const outcome = await triggerPrompt();
@@ -78,12 +101,122 @@ export function AppInstallAboutCard() {
           </h3>
           <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--text-muted)]">
             {isNative
-              ? `Android v${APP_VERSION}`
+              ? `Android v${displayVersion}`
               : isDesktopApp
-              ? `Desktop v${APP_VERSION}`
-              : `v${APP_VERSION}`}
+              ? `Desktop v${displayVersion}`
+              : `v${displayVersion}`}
           </span>
         </div>
+
+        {/* 仅 Electron 桌面端与 Android 原生端显示应用更新检查与进度入口 */}
+        {appUpdate.supported && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/65 dark:bg-white/[0.03] px-3.5 py-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
+                  应用版本更新
+                </h4>
+                {appUpdate.status === 'available' && appUpdate.release && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--accent)]">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
+                    <span>新版本 v{appUpdate.release.version}</span>
+                  </span>
+                )}
+                {appUpdate.status === 'downloading' && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums text-[var(--accent)]">
+                    <span>下载中 {Math.round(appUpdate.progress?.percent ?? 0)}%</span>
+                  </span>
+                )}
+                {appUpdate.status === 'downloaded' && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span>已就绪</span>
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                {appUpdate.status === 'checking'
+                  ? '正在检查最新版本...'
+                  : appUpdate.status === 'downloading'
+                  ? '更新包正在后台下载，点击查看实时进度'
+                  : appUpdate.status === 'downloaded'
+                  ? isDesktopApp && appUpdate.mode === 'electron-auto'
+                    ? '新版本已下载完成，点击即可重启并自动安装'
+                    : '安装包已下载完成，点击即可立即安装'
+                  : appUpdate.status === 'available' && appUpdate.release
+                  ? `检测到 v${appUpdate.release.version}，支持应用内直接下载更新`
+                  : appUpdate.status === 'up-to-date'
+                  ? `当前 v${displayVersion} 已是最新版本`
+                  : isDesktopApp
+                  ? '自动检测新版本并支持应用内进度下载与安装升级'
+                  : '自动检测新版本并在应用内下载 APK 调起安装'}
+              </p>
+            </div>
+
+            {glass ? (
+              <GlassButton
+                size="sm"
+                material="clear"
+                disabled={appUpdate.status === 'checking'}
+                icon={
+                  appUpdate.status === 'checking' ? (
+                    <Loader2 className="animate-spin" />
+                  ) : appUpdate.status === 'available' ||
+                    appUpdate.status === 'downloading' ||
+                    appUpdate.status === 'downloaded' ? (
+                    <Download />
+                  ) : (
+                    <RefreshCw />
+                  )
+                }
+                iconPosition="start"
+                onClick={() => void handleManualUpdateAction()}
+              >
+                {appUpdate.status === 'checking'
+                  ? '检查中'
+                  : appUpdate.status === 'downloading'
+                  ? '查看进度'
+                  : appUpdate.status === 'downloaded'
+                  ? '立即安装'
+                  : appUpdate.status === 'available'
+                  ? '查看更新'
+                  : '检查更新'}
+              </GlassButton>
+            ) : (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                disabled={appUpdate.status === 'checking'}
+                onClick={() => void handleManualUpdateAction()}
+                className={
+                  appUpdate.status === 'available' || appUpdate.status === 'downloaded'
+                    ? 'inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-[12.5px] font-medium text-white hover:opacity-92 disabled:opacity-60 cursor-pointer'
+                    : 'inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-60 cursor-pointer'
+                }
+              >
+                {appUpdate.status === 'checking' ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                ) : appUpdate.status === 'available' ||
+                  appUpdate.status === 'downloading' ||
+                  appUpdate.status === 'downloaded' ? (
+                  <Download className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span className="text-trim">
+                  {appUpdate.status === 'checking'
+                    ? '检查中'
+                    : appUpdate.status === 'downloading'
+                    ? '查看进度'
+                    : appUpdate.status === 'downloaded'
+                    ? '立即安装'
+                    : appUpdate.status === 'available'
+                    ? '查看更新'
+                    : '检查更新'}
+                </span>
+              </motion.button>
+            )}
+          </div>
+        )}
 
         {/* Web / Desktop 端：Web 端显示 PWA 安装，Desktop 端显示托盘说明；两者均保留 Android APK 下载 */}
         {!isNative && (

@@ -32,6 +32,7 @@ import { useSettings } from './hooks/account/useSettings';
 import { useIsMobile } from './hooks/ui/useIsMobile';
 import { useTheme } from './hooks/platform/useTheme';
 import { useReminders } from './hooks/platform/useReminders';
+import { useAppUpdate } from './hooks/platform/useAppUpdate';
 import { useSupabaseAuth } from './hooks/account/useSupabaseAuth';
 import { useSync } from './hooks/account/useSync';
 import { useStudySession } from './hooks/study/useStudySession';
@@ -51,6 +52,7 @@ import { DailyReviewModal } from './components/study/DailyReviewModal';
 import { WordRootSheet, type WordLookupTarget } from './components/study/word-root';
 import { CheckinPosterModal } from './components/stats/CheckinPosterModal';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
+import { AppUpdateModal } from './components/ui/AppUpdateModal';
 import { StudyPage } from './pages/StudyPage';
 import { VocabPage, type VocabLapsedPreset, type VocabRestorePreset } from './pages/VocabPage';
 import { StatsPage, type StatsRestorePreset } from './pages/StatsPage';
@@ -168,6 +170,41 @@ function TabReadyFrame({
 
 export function App() {
   const [ready, setReady] = useState(false);
+  const appUpdate = useAppUpdate({ enableStartupCheck: ready });
+
+  useEffect(() => {
+    const notice = appUpdate.pendingNotice;
+    if (!notice) return;
+    appUpdate.clearPendingNotice();
+
+    if (notice.kind === 'available') {
+      const toastId = toast.info(`发现新版本 v${notice.version}`, {
+        description: '可在设置中升级，或点击右侧直接查看更新',
+        duration: 8000,
+        action: {
+          label: '查看更新',
+          onAction: () => {
+            toast.dismiss(toastId);
+            appUpdate.openModal();
+          },
+        },
+      });
+    } else if (notice.kind === 'downloaded') {
+      const toastId = toast.success(`新版本 v${notice.version} 已下载完成`, {
+        description: '点击右侧按钮即可开始安装升级',
+        duration: 10000,
+        action: {
+          label: '立即安装',
+          onAction: () => {
+            toast.dismiss(toastId);
+            appUpdate.openModal();
+          },
+        },
+      });
+    } else if (notice.kind === 'up-to-date') {
+      toast.success(`当前已是最新版本（v${notice.version}）`);
+    }
+  }, [appUpdate]);
   const lastBackPressRef = useRef(0);
   const handleFirstReady = useCallback(() => {
     dismissBootSplash();
@@ -786,7 +823,8 @@ export function App() {
                       !showBookModal &&
                       !showGlobalSearch &&
                       !placementModalState.open &&
-                      !lookupTarget
+                      !lookupTarget &&
+                      !appUpdate.modalOpen
                     }
                   />
                 )}
@@ -940,6 +978,29 @@ export function App() {
                 onWordAdded={handleWordAdded}
                 onOpenAiSettings={handleOpenAiSettings}
                 onClose={closeWordLookup}
+              />
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
+            {appUpdate.supported && appUpdate.modalOpen && appUpdate.release && (
+              <AppUpdateModal
+                platform={appUpdate.platform}
+                electronPlatform={appUpdate.electronPlatform}
+                currentVersion={appUpdate.currentVersion}
+                status={appUpdate.status}
+                mode={appUpdate.mode}
+                release={appUpdate.release}
+                progress={appUpdate.progress}
+                errorMessage={appUpdate.errorMessage}
+                needsInstallPermission={appUpdate.needsInstallPermission}
+                onStartDownload={() => void appUpdate.startDownload()}
+                onCancelDownload={() => void appUpdate.cancelDownload()}
+                onInstallUpdate={() => void appUpdate.installUpdate()}
+                onRevealDownloadedFile={() => void appUpdate.revealDownloadedFile()}
+                onOpenReleasePage={appUpdate.openReleasePage}
+                onRemindLater={appUpdate.remindLater}
+                onSkipVersion={appUpdate.skipVersion}
+                onClose={appUpdate.closeModal}
               />
             )}
           </AnimatePresence>
