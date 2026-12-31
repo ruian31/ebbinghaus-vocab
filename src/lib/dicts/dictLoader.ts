@@ -1,6 +1,6 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import type { ActiveBookUnitsMap, DictBookMeta, WordItem } from '../../types/vocab';
-import { type CompactDictEntryRecord, db } from '../storage/db';
+import { type CompactDictEntryRecord, db, subscribeWordsTableCleared } from '../storage/db';
 import { createSeedData } from '../../data/seedWords';
 import { getWordMnemonics, mergeMnemonicCandidates } from '../learning/mnemonics';
 import {
@@ -56,6 +56,15 @@ const backfilledBooks = new Set<string>();
 const backfillInFlight = new Map<string, Promise<number>>();
 const installingBooks = new Map<string, Promise<{ added: number; linked: number }>>();
 let remoteRefreshInFlight: Promise<MergedCatalogResult | null> | null = null;
+let subscribedToWordsClear = false;
+
+function ensureBackfillResetSubscription(): void {
+  if (subscribedToWordsClear) return;
+  subscribedToWordsClear = true;
+  subscribeWordsTableCleared(() => {
+    backfilledBooks.clear();
+  });
+}
 
 function getEnvRemoteDictBaseUrl(): string {
   // 云端词库热更仅用于原生 App（离线内置包对齐线上最新词库）；
@@ -684,6 +693,7 @@ export async function installBookIntoDB(
     if (toPut.length > 0) {
       await db.words.bulkPut(toPut);
     }
+    ensureBackfillResetSubscription();
     backfilledBooks.add(book.id);
     await markBookMaterialized(book.id);
 
@@ -702,6 +712,7 @@ export async function installBookIntoDB(
  * 为本地已安装的词书静默回填多条候选助记与双语例句（含云端热更版本增量回填，绝不改动学习进度与用户已选助记）
  */
 export async function backfillBookMetadataInDB(book: DictBookMeta): Promise<number> {
+  ensureBackfillResetSubscription();
   const backfillKey = `${book.id}::${book.version || 'bundled'}`;
   if (backfilledBooks.has(backfillKey)) return 0;
   const inflight = backfillInFlight.get(backfillKey);

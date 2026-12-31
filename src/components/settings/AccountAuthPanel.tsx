@@ -110,7 +110,7 @@ export function AccountAuthPanel({
               <GlassButton
                 size="sm"
                 material="tinted"
-                disabled={syncStatus === 'syncing'}
+                disabled={syncStatus === 'syncing' || auth.submitting}
                 icon={
                   <RefreshCw
                     className={syncStatus === 'syncing' ? 'animate-spin' : ''}
@@ -130,7 +130,7 @@ export function AccountAuthPanel({
                 iconPosition="start"
                 onClick={() => void auth.signOut()}
               >
-                退出
+                {auth.submitting ? '退出中...' : '退出'}
               </GlassButton>
             </div>
           ) : (
@@ -138,7 +138,7 @@ export function AccountAuthPanel({
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.96 }}
-                disabled={syncStatus === 'syncing'}
+                disabled={syncStatus === 'syncing' || auth.submitting}
                 onClick={() => void onTriggerSync()}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-[13px] font-medium text-white hover:opacity-92 disabled:opacity-55 cursor-pointer"
               >
@@ -155,11 +155,17 @@ export function AccountAuthPanel({
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
               >
                 <LogOut className="h-3.5 w-3.5 shrink-0" />
-                <span className="text-trim">退出</span>
+                <span className="text-trim">{auth.submitting ? '退出中...' : '退出'}</span>
               </motion.button>
             </div>
           )}
         </div>
+
+        {auth.error && (
+          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-[12.5px] text-rose-600 dark:text-rose-400">
+            {auth.error}
+          </div>
+        )}
 
         {auth.notice && (
           <div className="flex items-center gap-1.5 text-[12px] text-emerald-600 dark:text-emerald-400">

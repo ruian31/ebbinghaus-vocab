@@ -1,15 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ReviewLog, WordItem } from '../../types/vocab';
+import type { ReviewLog, SyncPayload, UserSettings, WordItem } from '../../types/vocab';
+import { DEFAULT_SETTINGS } from '../learning/ebbinghaus';
 import {
   buildSupabaseHeaders,
   extractSyncableWords,
   fetchWithTimeout,
   generateSyncPassphrase,
+  hasRemoteAccountData,
   mergeBookState,
   mergeEncryptedAiConfig,
   mergePlacementResult,
   mergeSyncData,
   MIN_SYNC_KEY_LENGTH,
+  resolveAccountSyncStrategy,
+  syncWithSupabaseAccount,
 } from '../storage/sync';
 
 function word(id: string, updatedAt: number, stage: number, deleted = false): WordItem {
@@ -380,5 +384,216 @@ describe('fetchWithTimeout', () => {
     await expect(fetchWithTimeout('https://example.supabase.co/rest/v1/test')).rejects.toThrow(
       /网络连接失败/
     );
+  });
+});
+
+describe('account sync isolation strategy (sign-out clean slate & cloud takeover)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('detects whether a remote account payload contains real data vs empty shell', () => {
+    expect(hasRemoteAccountData(null)).toBe(false);
+    expect(hasRemoteAccountData(undefined)).toBe(false);
+    expect(
+      hasRemoteAccountData({
+        version: 1,
+        exportedAt: 1000,
+        words: [],
+        reviewLogs: [],
+        installedBookIds: ['starter-core'],
+        activeBookId: 'none',
+        bookStateUpdatedAt: 0,
+        progressResetAt: 0,
+      })
+    ).toBe(false);
+
+    expect(
+      hasRemoteAccountData({
+        version: 1,
+        exportedAt: 1000,
+        words: [word('dict-apple', 1000, 1)],
+        reviewLogs: [],
+      })
+    ).toBe(true);
+
+    expect(
+      hasRemoteAccountData({
+        version: 1,
+        exportedAt: 1000,
+        words: [],
+        reviewLogs: [],
+        installedBookIds: ['starter-core', 'cet4-core'],
+        activeBookId: 'cet4-core',
+        bookStateUpdatedAt: 2000,
+      })
+    ).toBe(true);
+  });
+
+  it('chooses the right strategy across guest signup, existing account login, same account merge, and legacy upgrade', () => {
+    // 1. 游客本地试背 -> 注册新账号（云端为空）=> 认领本地进度
+    expect(
+      resolveAccountSyncStrategy({
+        localOwnerKey: null,
+        targetOwnerKey: 'account:user-a',
+        hasRemoteData: false,
+        isExistingSessionBootstrap: false,
+        hasPreviousSync: false,
+      })
+    ).toBe('claim-local');
+
+    // 2. 退出登录（localOwnerKey=null）且本地有试背残留 -> 登录已有数据的老账号 B => 云端直接接管本地
+    expect(
+      resolveAccountSyncStrategy({
+        localOwnerKey: null,
+        targetOwnerKey: 'account:user-b',
+        hasRemoteData: true,
+        isExistingSessionBootstrap: false,
+        hasPreviousSync: false,
+      })
+    ).toBe('replace-from-remote');
+
+    // 3. 同一账号多端正常持续同步 => 双向 LWW 合并
+    expect(
+      resolveAccountSyncStrategy({
+        localOwnerKey: 'account:user-a',
+        targetOwnerKey: 'account:user-a',
+        hasRemoteData: true,
+        isExistingSessionBootstrap: true,
+        hasPreviousSync: true,
+      })
+    ).toBe('merge');
+
+    // 4. 旧版升级已登录老用户（尚无 localOwnerKey，但冷启动恢复已有会话且有 lastSyncedAt）=> 双向合并保护离线进度
+    expect(
+      resolveAccountSyncStrategy({
+        localOwnerKey: null,
+        targetOwnerKey: 'account:legacy-user',
+        hasRemoteData: true,
+        isExistingSessionBootstrap: true,
+        hasPreviousSync: true,
+      })
+    ).toBe('merge');
+
+    // 5. 异常残留账号 A 本地数据却直接登录全新空账号 B => 清空防串账，绝不把 A 带进 B
+    expect(
+      resolveAccountSyncStrategy({
+        localOwnerKey: 'account:user-a',
+        targetOwnerKey: 'account:user-b',
+        hasRemoteData: false,
+        isExistingSessionBootstrap: false,
+        hasPreviousSync: true,
+      })
+    ).toBe('reset-empty-remote');
+  });
+
+  it('takes over local state from remote without pushing local guest residue when signing into an existing account', async () => {
+    const remoteWord = word('dict-remote-b', 5000, 3);
+    const remoteLog: ReviewLog = {
+      id: 'log-b-1',
+      wordId: 'dict-remote-b',
+      rating: 3,
+      prevStage: 2,
+      nextStage: 3,
+      reviewedAt: 5000,
+      dateKey: '2026-12-30',
+    };
+    const remotePayload: SyncPayload = {
+      version: 1,
+      exportedAt: 5000,
+      words: [remoteWord],
+      reviewLogs: [remoteLog],
+      installedBookIds: ['starter-core', 'cet6-core'],
+      activeBookId: 'cet6-core',
+      bookStateUpdatedAt: 5000,
+      progressResetAt: 0,
+    };
+
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify([{ payload: remotePayload }]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const settings: UserSettings = {
+      ...DEFAULT_SETTINGS,
+      syncProvider: 'supabase',
+      supabaseAuthMode: 'account',
+      supabaseUrl: 'https://demo.supabase.co',
+      supabaseAnonKey: 'sb_publishable_demo',
+      installedBookIds: ['starter-core', 'cet4-core'],
+      activeBookId: 'cet4-core',
+      bookStateUpdatedAt: 9000,
+      lastSyncedAt: null,
+    };
+
+    const guestWord = word('dict-guest-residue', 9000, 2);
+    const guestLog: ReviewLog = {
+      id: 'log-guest-1',
+      wordId: 'dict-guest-residue',
+      rating: 3,
+      prevStage: 1,
+      nextStage: 2,
+      reviewedAt: 9000,
+      dateKey: '2026-12-31',
+    };
+
+    const result = await syncWithSupabaseAccount(
+      settings,
+      { words: [guestWord], reviewLogs: [guestLog] },
+      { accessToken: 'token-b', userId: 'user-b' },
+      { localOwnerKey: null, isExistingSessionBootstrap: false }
+    );
+
+    // 仅发起一次 GET，绝不 POST 污染账号 B 的云端数据
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.replacedLocal).toBe(true);
+    expect(result.strategy).toBe('replace-from-remote');
+    expect(result.words.map((w) => w.id)).toEqual(['dict-remote-b']);
+    expect(result.reviewLogs.map((l) => l.id)).toEqual(['log-b-1']);
+    expect(result.activeBookId).toBe('cet6-core');
+    expect(result.installedBookIds).toEqual(['starter-core', 'cet6-core']);
+  });
+
+  it('claims local guest progress and pushes it to cloud when signing up / signing into an empty new account', async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return new Response('', { status: 201 });
+      }
+      return new Response(JSON.stringify([]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const settings: UserSettings = {
+      ...DEFAULT_SETTINGS,
+      syncProvider: 'supabase',
+      supabaseAuthMode: 'account',
+      supabaseUrl: 'https://demo.supabase.co',
+      supabaseAnonKey: 'sb_publishable_demo',
+      installedBookIds: ['starter-core', 'cet4-core'],
+      activeBookId: 'cet4-core',
+      bookStateUpdatedAt: 4000,
+      lastSyncedAt: null,
+    };
+
+    const guestWord = word('dict-guest-studied', 4000, 1);
+    const result = await syncWithSupabaseAccount(
+      settings,
+      { words: [guestWord], reviewLogs: [] },
+      { accessToken: 'token-new', userId: 'user-new' },
+      { localOwnerKey: null, isExistingSessionBootstrap: false }
+    );
+
+    // GET 空结果 + POST 上传认领的游客数据
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.replacedLocal).toBe(false);
+    expect(result.strategy).toBe('claim-local');
+    expect(result.words.map((w) => w.id)).toEqual(['dict-guest-studied']);
+    expect(result.activeBookId).toBe('cet4-core');
   });
 });

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { getGlassEngine, warmGlassEngine } from '@/components/liquid-glass/engine';
 import {
+  clearLocalUserDataOnSignOut,
   enableDemoModeData,
   ensureInitialized,
   markOnboardingCompleted,
@@ -530,16 +531,42 @@ export function App() {
   const session = useStudySession(settings, ready && settingsLoaded);
   const dict = useDictCatalog(settings, updateSettings);
   const placement = usePlacementResult(ready);
+  const syncLifecycleRef = useRef<{
+    flushBeforeSignOut: () => Promise<{ ok: boolean; error?: string }>;
+    resetSyncStateAfterSignOut: () => void;
+  }>({
+    flushBeforeSignOut: async () => ({ ok: true }),
+    resetSyncStateAfterSignOut: () => {},
+  });
+  const handleBeforeSignOut = useCallback(
+    () => syncLifecycleRef.current.flushBeforeSignOut(),
+    []
+  );
+  const handleAfterSignOut = useCallback(async () => {
+    await clearLocalUserDataOnSignOut();
+    syncLifecycleRef.current.resetSyncStateAfterSignOut();
+    await reloadSettings();
+    session.refreshQueue({ force: true });
+  }, [reloadSettings, session.refreshQueue]);
   const auth = useSupabaseAuth(
     settings.supabaseUrl,
     settings.supabaseAnonKey,
-    settings.syncProvider === 'supabase'
+    settings.syncProvider === 'supabase',
+    {
+      beforeSignOut: handleBeforeSignOut,
+      afterSignOut: handleAfterSignOut,
+    }
   );
   const sync = useSync(settings, updateSettings, {
     autoSyncReady: ready && settingsLoaded && !auth.loading && !demoModeActive,
     authSession: auth.session,
+    authSessionOrigin: auth.sessionOrigin,
     onSynced: session.refreshQueue,
   });
+  syncLifecycleRef.current = {
+    flushBeforeSignOut: sync.flushBeforeSignOut,
+    resetSyncStateAfterSignOut: sync.resetSyncStateAfterSignOut,
+  };
 
   const [vocabLapsedPreset, setVocabLapsedPreset] = useState<VocabLapsedPreset | null>(null);
   const handleOpenLapsedVocab = useCallback(

@@ -48,6 +48,11 @@
    - 合并后若发现远端启用了本机尚未安装的词书，由 `dictLoader.ts` 的 `reconcileRemovedBooksAndFindMissing` / `downloadMissingSyncedBooks` 补齐。
 5. **事务级写回（`mergeAndCommitSyncedData` in `src/lib/storage/db.ts`）**：
    - 网络请求返回时**不能直接覆写 IndexedDB**，必须在 Dexie 事务内重新读取当前最新本地数据再做一次 `mergeSyncData`，防止请求飞行期间用户刚点的评分丢失。
+6. **账号边界与退出清场（`sync_owner_key_v1` / `resolveAccountSyncStrategy` / `clearLocalUserDataOnSignOut`）**：
+   - **游客试背 → 注册新号 / 首次登录空账号**：通过 `hasRemoteAccountData` 判定远端无真实数据且本地无主（`sync_owner_key_v1 === null`）时，自动认领并上传本地游客进度（`claim-local`）。
+   - **退出登录**：先执行退出前保底同步（`flushBeforeSignOut`；若离线/失败且本地存在未上传变更，则阻止退出并提示用户，防止丢进度）；同步完成后清除会话并调用 `clearLocalUserDataOnSignOut()` 清空本机进度、日志、测验报告、AI 词根缓存与账号归属标记，同时保留 `db.dictCache` 静态词书包缓存与设备偏好设置。
+   - **登录已有数据的老账号**：当本地归属不是该账号（且非旧版已登录用户冷启动迁移）时，采用 `replace-from-remote` 只拉取不回写，通过 `replaceLocalWithSyncedData` 原子替换本地状态并自动补齐远端已选词书，彻底杜绝跨账号串账。
+   - **同一账号多端同步**：`sync_owner_key_v1 === account:<userId>` 时继续走原有双向 LWW 合并（`merge`）。
 
 ---
 

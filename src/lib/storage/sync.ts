@@ -74,6 +74,22 @@ export interface RemoteBookSyncState {
   exportedAt?: number;
 }
 
+export type AccountSyncStrategy =
+  | 'merge'
+  | 'claim-local'
+  | 'replace-from-remote'
+  | 'reset-empty-remote';
+
+export interface ResolveAccountSyncStrategyInput {
+  localOwnerKey: string | null;
+  targetOwnerKey: string;
+  hasRemoteData: boolean;
+  /** 是否为应用冷启动时恢复的既有会话（用于兼容旧版已登录用户，避免覆盖离线进度） */
+  isExistingSessionBootstrap: boolean;
+  /** 本地是否记录过已同步时间戳 */
+  hasPreviousSync: boolean;
+}
+
 export interface SyncResult {
   words: WordItem[];
   reviewLogs: ReviewLog[];
@@ -86,6 +102,69 @@ export interface SyncResult {
   encryptedAiConfig?: EncryptedAiConfigBlob | null;
   placementResult?: PlacementResult | null;
   wordRootAnalyses?: WordRootCacheMap;
+  /** 为 true 时表示本轮同步应使用远端快照原子替换本地，而非与本地残余数据合并 */
+  replacedLocal?: boolean;
+  strategy?: AccountSyncStrategy;
+}
+
+/**
+ * 判断远端账号快照是否已包含真实业务数据（已学/自定义词、复习记录、选书、测验、AI 词根或加密 AI 配置）。
+ * 全新注册或未写入任何有效数据的空壳快照返回 false，便于新账号认领游客本地试背数据。
+ */
+export function hasRemoteAccountData(remote?: SyncPayload | null): boolean {
+  if (!remote || typeof remote !== 'object') return false;
+  if (Array.isArray(remote.words) && remote.words.length > 0) return true;
+  if (Array.isArray(remote.reviewLogs) && remote.reviewLogs.length > 0) return true;
+  if (typeof remote.progressResetAt === 'number' && remote.progressResetAt > 0) return true;
+  if (typeof remote.bookStateUpdatedAt === 'number' && remote.bookStateUpdatedAt > 0) return true;
+  if (
+    Array.isArray(remote.installedBookIds) &&
+    remote.installedBookIds.some((id) => {
+      const cleaned = String(id || '').trim();
+      return Boolean(cleaned) && cleaned !== STARTER_BOOK_ID && cleaned !== 'all' && cleaned !== NO_BOOK_ID;
+    })
+  ) {
+    return true;
+  }
+  const activeBook = typeof remote.activeBookId === 'string' ? remote.activeBookId.trim() : '';
+  if (activeBook && activeBook !== NO_BOOK_ID && activeBook !== STARTER_BOOK_ID) {
+    return true;
+  }
+  if (
+    remote.activeBookUnits &&
+    Object.keys(normalizeActiveBookUnits(remote.activeBookUnits)).length > 0
+  ) {
+    return true;
+  }
+  if (isValidPlacementResult(remote.placementResult)) return true;
+  if (remote.wordRootAnalyses && Object.keys(remote.wordRootAnalyses).length > 0) return true;
+  if (isValidEncryptedAiConfigBlob(remote.encryptedAiConfig)) return true;
+  return false;
+}
+
+/**
+ * 账号同步策略决策（方案 1：退出即清场、账号不混本地）：
+ * - 同一账号持续同步 / 旧版已登录老用户升级冷启动 -> 双向 LWW 合并 (merge)
+ * - 首次登录已有云端数据的老账号 -> 直接用云端快照接管本地，绝不把本地残余混入云端 (replace-from-remote)
+ * - 游客首次注册或登录空账号 -> 认领并上传本地游客进度 (claim-local)
+ * - 异常残留其他账号本地数据时登录空账号 -> 清空本地避免跨账号串账 (reset-empty-remote)
+ */
+export function resolveAccountSyncStrategy(
+  input: ResolveAccountSyncStrategyInput
+): AccountSyncStrategy {
+  if (input.localOwnerKey && input.localOwnerKey === input.targetOwnerKey) {
+    return 'merge';
+  }
+  if (!input.localOwnerKey && input.isExistingSessionBootstrap && input.hasPreviousSync) {
+    return 'merge';
+  }
+  if (input.hasRemoteData) {
+    return 'replace-from-remote';
+  }
+  if (!input.localOwnerKey) {
+    return 'claim-local';
+  }
+  return 'reset-empty-remote';
 }
 
 /**
@@ -626,13 +705,76 @@ export async function syncWithSupabase(
   };
 }
 
+export interface AccountSyncOptions {
+  localOwnerKey?: string | null;
+  isExistingSessionBootstrap?: boolean;
+}
+
+function buildRemoteTakeoverResult(
+  remotePayload: SyncPayload | null | undefined,
+  strategy: 'replace-from-remote' | 'reset-empty-remote'
+): SyncResult {
+  const now = Date.now();
+  if (strategy === 'reset-empty-remote' || !remotePayload || typeof remotePayload !== 'object') {
+    return {
+      words: [],
+      reviewLogs: [],
+      installedBookIds: [STARTER_BOOK_ID],
+      activeBookId: NO_BOOK_ID,
+      bookStateUpdatedAt: 0,
+      progressResetAt: 0,
+      encryptedAiConfig: null,
+      placementResult: null,
+      wordRootAnalyses: {},
+      syncedAt: now,
+      replacedLocal: true,
+      strategy,
+    };
+  }
+
+  const normalizedData = mergeSyncData(
+    { words: [], reviewLogs: [], progressResetAt: 0 },
+    {
+      words: remotePayload.words || [],
+      reviewLogs: remotePayload.reviewLogs || [],
+      progressResetAt: remotePayload.progressResetAt || 0,
+    }
+  );
+  const remoteBookTs =
+    typeof remotePayload.bookStateUpdatedAt === 'number' && remotePayload.bookStateUpdatedAt > 0
+      ? remotePayload.bookStateUpdatedAt
+      : remotePayload.exportedAt || 0;
+  const bookState = normalizeBookState(
+    remotePayload.installedBookIds,
+    remotePayload.activeBookId || NO_BOOK_ID,
+    remoteBookTs,
+    remotePayload.activeBookUnits
+  );
+
+  return {
+    ...normalizedData,
+    ...bookState,
+    encryptedAiConfig: isValidEncryptedAiConfigBlob(remotePayload.encryptedAiConfig)
+      ? remotePayload.encryptedAiConfig
+      : null,
+    placementResult: isValidPlacementResult(remotePayload.placementResult)
+      ? remotePayload.placementResult
+      : null,
+    wordRootAnalyses: mergeWordRootAnalyses(null, remotePayload.wordRootAnalyses),
+    syncedAt: now,
+    replacedLocal: true,
+    strategy,
+  };
+}
+
 /**
  * 通过 Supabase Auth 登录会话双向同步（严格基于 auth.uid() RLS，每人仅读写自己的一行数据）
  */
 export async function syncWithSupabaseAccount(
   settings: UserSettings,
   localData: SyncDataSnapshot,
-  auth: { accessToken: string; userId: string }
+  auth: { accessToken: string; userId: string },
+  options?: AccountSyncOptions
 ): Promise<SyncResult> {
   const baseUrl = normalizeBaseUrl(settings.supabaseUrl);
   const apiKey = settings.supabaseAnonKey.trim();
@@ -662,6 +804,22 @@ export async function syncWithSupabaseAccount(
 
   const rows = (await getRes.json()) as Array<{ payload?: SyncPayload }>;
   const remotePayload = rows[0]?.payload;
+
+  const targetOwnerKey = `account:${auth.userId}`;
+  const strategy: AccountSyncStrategy = options
+    ? resolveAccountSyncStrategy({
+        localOwnerKey: options.localOwnerKey ?? null,
+        targetOwnerKey,
+        hasRemoteData: hasRemoteAccountData(remotePayload),
+        isExistingSessionBootstrap: Boolean(options.isExistingSessionBootstrap),
+        hasPreviousSync: Boolean(settings.lastSyncedAt && settings.lastSyncedAt > 0),
+      })
+    : 'merge';
+
+  if (strategy === 'replace-from-remote' || strategy === 'reset-empty-remote') {
+    return buildRemoteTakeoverResult(remotePayload, strategy);
+  }
+
   const { merged, bookState, encryptedAiConfig, placementResult, wordRootAnalyses, nextPayload, now } =
     mergeWithRemotePayload(settings, localData, remotePayload);
 
@@ -694,6 +852,8 @@ export async function syncWithSupabaseAccount(
     placementResult,
     wordRootAnalyses,
     syncedAt: now,
+    replacedLocal: false,
+    strategy,
   };
 }
 

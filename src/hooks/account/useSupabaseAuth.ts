@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import {
   clearAccountVaultSecret,
@@ -14,9 +14,20 @@ import {
   validateUsername,
 } from '../../lib/storage/supabaseClient';
 
+export type AuthSessionOrigin = 'bootstrap' | 'signin' | 'signup' | null;
+
+export interface UseSupabaseAuthOptions {
+  /** 退出登录前保底同步钩子；返回 ok=false 时中止退出并展示错误，避免丢失未同步进度 */
+  beforeSignOut?: () => Promise<{ ok: boolean; error?: string }>;
+  /** 会话退出后清场钩子（清空本机学习进度、刷新设置与学习队列） */
+  afterSignOut?: () => Promise<void>;
+}
+
 export interface SupabaseAuthState {
   user: User | null;
   session: Session | null;
+  /** 当前会话来源：冷启动恢复 / 主动登录 / 主动注册 */
+  sessionOrigin: AuthSessionOrigin;
   displayName: string;
   /** 本机是否已持有由当前账号密码派生的加密同步密钥 */
   hasVaultKey: boolean;
@@ -60,7 +71,8 @@ function translateAuthError(message: string): string {
 export function useSupabaseAuth(
   supabaseUrl: string,
   supabaseApiKey: string,
-  enabled: boolean
+  enabled: boolean,
+  options?: UseSupabaseAuthOptions
 ): SupabaseAuthState {
   const client = useMemo(
     () => (enabled ? getSupabaseClient(supabaseUrl, supabaseApiKey) : null),
@@ -68,15 +80,22 @@ export function useSupabaseAuth(
   );
 
   const [session, setSession] = useState<Session | null>(null);
+  const [sessionOrigin, setSessionOrigin] = useState<AuthSessionOrigin>(null);
   const [vaultVersion, setVaultVersion] = useState(0);
   const [loading, setLoading] = useState(Boolean(client));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const beforeSignOutRef = useRef(options?.beforeSignOut);
+  beforeSignOutRef.current = options?.beforeSignOut;
+  const afterSignOutRef = useRef(options?.afterSignOut);
+  afterSignOutRef.current = options?.afterSignOut;
+
   useEffect(() => {
     if (!client) {
       setSession(null);
+      setSessionOrigin(null);
       setLoading(false);
       return;
     }
@@ -86,7 +105,9 @@ export function useSupabaseAuth(
 
     client.auth.getSession().then(({ data }) => {
       if (active) {
-        setSession(data.session ?? null);
+        const next = data.session ?? null;
+        setSession(next);
+        setSessionOrigin((prev) => (next ? prev ?? 'bootstrap' : null));
         setLoading(false);
       }
     });
@@ -95,7 +116,9 @@ export function useSupabaseAuth(
       data: { subscription },
     } = client.auth.onAuthStateChange((_event, nextSession) => {
       if (active) {
-        setSession(nextSession ?? null);
+        const next = nextSession ?? null;
+        setSession(next);
+        setSessionOrigin((prev) => (next ? prev ?? 'bootstrap' : null));
         setLoading(false);
       }
     });
@@ -148,8 +171,9 @@ export function useSupabaseAuth(
             // 不阻断正常登录流程
           }
         }
+        setSessionOrigin('signin');
         setSession(data.session ?? null);
-        setNotice(`欢迎回来，${authEmailToDisplayName(data.user?.email)}！正在自动同步进度...`);
+        setNotice(`欢迎回来，${authEmailToDisplayName(data.user?.email)}！正在同步云端进度...`);
         return true;
       } catch (err) {
         setError(err instanceof Error ? err.message : '登录失败，请检查网络');
@@ -204,6 +228,7 @@ export function useSupabaseAuth(
               // 不阻断正常注册流程
             }
           }
+          setSessionOrigin('signup');
           setSession(data.session);
           setNotice(`注册并登录成功，${authEmailToDisplayName(data.user?.email)}！已自动开启云同步`);
           return true;
@@ -228,6 +253,16 @@ export function useSupabaseAuth(
     setError(null);
     setNotice(null);
     try {
+      if (beforeSignOutRef.current) {
+        const flush = await beforeSignOutRef.current();
+        if (!flush.ok) {
+          setError(
+            flush.error ||
+              '当前有未同步的学习进度且无法连接云端，请联网同步后再退出，以免丢失数据'
+          );
+          return;
+        }
+      }
       const uid = session?.user?.id;
       await client.auth.signOut();
       if (uid) {
@@ -235,7 +270,13 @@ export function useSupabaseAuth(
         setVaultVersion((v) => v + 1);
       }
       setSession(null);
-      setNotice('已退出登录（本机词库与已学进度仍保留在本地）');
+      setSessionOrigin(null);
+      if (afterSignOutRef.current) {
+        await afterSignOutRef.current();
+      }
+      setNotice('已退出登录，本机进度已清空（重新登录即可恢复）');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '退出登录失败，请稍后重试');
     } finally {
       setSubmitting(false);
     }
@@ -335,6 +376,7 @@ export function useSupabaseAuth(
   return {
     user,
     session,
+    sessionOrigin,
     displayName,
     hasVaultKey,
     loading,

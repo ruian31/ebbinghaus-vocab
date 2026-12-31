@@ -34,16 +34,25 @@ type PlacementResultListener = (result: PlacementResult | null) => void;
 const placementResultListeners = new Set<PlacementResultListener>();
 
 type WordsClearedListener = () => void;
-const wordsClearedListeners = new Set<WordsClearedListener>();
+let wordsClearedListeners: Set<WordsClearedListener> | undefined;
+
+function getWordsClearedListeners(): Set<WordsClearedListener> {
+  if (!wordsClearedListeners) {
+    wordsClearedListeners = new Set<WordsClearedListener>();
+  }
+  return wordsClearedListeners;
+}
 
 export function subscribeWordsTableCleared(listener: WordsClearedListener): () => void {
-  wordsClearedListeners.add(listener);
+  const listeners = getWordsClearedListeners();
+  listeners.add(listener);
   return () => {
-    wordsClearedListeners.delete(listener);
+    listeners.delete(listener);
   };
 }
 
 function notifyWordsTableCleared(): void {
+  if (!wordsClearedListeners) return;
   for (const listener of wordsClearedListeners) {
     listener();
   }
@@ -66,6 +75,7 @@ function notifyPlacementResultChanged(result: PlacementResult | null): void {
  * 通知云同步模块：本地学习数据已发生变化（用于防抖自动上传或本轮结束后立即上传）
  */
 export function notifyLocalDataChanged(options?: { immediate?: boolean }): void {
+  recordLocalMutationTimestamp();
   const payload = { immediate: Boolean(options?.immediate) };
   for (const listener of localChangeListeners) {
     listener(payload);
@@ -135,7 +145,53 @@ const DEMO_MODE_KEY = 'demo_mode_v1';
 const LOCAL_AI_DEVICE_KEY_META = 'ai_local_device_key_v1';
 const PLACEMENT_RESULT_KEY = 'placement_result_v1';
 const WORD_ROOT_ANALYSES_KEY = 'word_root_analyses_v1';
+const MATERIALIZED_BOOKS_KEY = 'materialized_books_v1';
+const SYNC_OWNER_KEY = 'sync_owner_key_v1';
 const EXTRA_QUEUE_STORAGE_KEY = 'ebbinghaus-extra-queue-v1';
+const LAST_LOCAL_MUTATION_STORAGE_KEY = 'ebbinghaus-last-local-mutation-v1';
+
+function recordLocalMutationTimestamp(ts: number = Date.now()): void {
+  try {
+    localStorage.setItem(LAST_LOCAL_MUTATION_STORAGE_KEY, String(ts));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getLastLocalMutationAt(): number {
+  try {
+    const raw = localStorage.getItem(LAST_LOCAL_MUTATION_STORAGE_KEY);
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function clearLastLocalMutationAt(): void {
+  try {
+    localStorage.removeItem(LAST_LOCAL_MUTATION_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function loadSyncOwnerKey(): Promise<string | null> {
+  try {
+    const row = await db.meta.get(SYNC_OWNER_KEY);
+    return typeof row?.value === 'string' && row.value.trim() ? row.value.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveSyncOwnerKey(ownerKey: string | null): Promise<void> {
+  if (ownerKey && ownerKey.trim()) {
+    await db.meta.put({ key: SYNC_OWNER_KEY, value: ownerKey.trim() });
+  } else {
+    await db.meta.delete(SYNC_OWNER_KEY);
+  }
+}
 
 export type OnboardingStatus = 'pending' | 'completed';
 
@@ -686,6 +742,112 @@ export async function mergeAndCommitSyncedData(
   });
 
   return effectiveResetAt;
+}
+
+/**
+ * 账号切换/首次登录老账号时的原子接管写入：
+ * 清空本机残留进度与日志，以内置入门词库铺底并覆写云端词条，重置词书物化标记供后续自动补齐，
+ * 同时保留 db.dictCache 本地词书数据包缓存，避免重复走网下载。
+ */
+export async function replaceLocalWithSyncedData(
+  remoteWords: WordItem[],
+  remoteLogs: ReviewLog[],
+  remoteProgressResetAt: number = 0
+): Promise<number> {
+  const effectiveResetAt = Math.max(0, remoteProgressResetAt || 0);
+  const { words: seedWords } = createSeedData();
+
+  const wordMap = new Map<string, WordItem>();
+  for (const w of seedWords) {
+    wordMap.set(w.id, w);
+  }
+  for (const w of remoteWords) {
+    wordMap.set(w.id, w);
+  }
+
+  const nextWords = Array.from(wordMap.values());
+  const nextLogs =
+    effectiveResetAt > 0
+      ? remoteLogs.filter((l) => l.reviewedAt > effectiveResetAt)
+      : remoteLogs;
+
+  await db.transaction('rw', db.words, db.reviewLogs, db.meta, async () => {
+    await db.words.clear();
+    await db.reviewLogs.clear();
+    if (nextWords.length > 0) await db.words.bulkPut(nextWords);
+    if (nextLogs.length > 0) await db.reviewLogs.bulkPut(nextLogs);
+    await db.meta.put({ key: SEEDED_KEY, value: true });
+    await db.meta.put({ key: DEMO_MODE_KEY, value: false });
+    await db.meta.put({ key: ONBOARDING_STATUS_KEY, value: 'completed' });
+    await db.meta.put({ key: MATERIALIZED_BOOKS_KEY, value: ['starter-core'] });
+  });
+
+  clearPersistedExtraQueueStorage();
+  clearLastLocalMutationAt();
+  notifyWordsTableCleared();
+  return effectiveResetAt;
+}
+
+/**
+ * 退出登录清场（方案 1）：
+ * 保留设备偏好设置与已下载的词书包缓存（db.dictCache），
+ * 清空本机账号学习进度、复习日志、测验报告、AI 词根缓存与账号归属标记，恢复到干净初始态。
+ */
+export async function clearLocalUserDataOnSignOut(): Promise<void> {
+  const { words: seedWords } = createSeedData();
+
+  await db.transaction('rw', db.words, db.reviewLogs, db.meta, async () => {
+    await db.words.clear();
+    await db.reviewLogs.clear();
+    await db.words.bulkPut(seedWords);
+    await db.meta.put({ key: SEEDED_KEY, value: true });
+    await db.meta.put({ key: DEMO_MODE_KEY, value: false });
+    await db.meta.put({ key: ONBOARDING_STATUS_KEY, value: 'completed' });
+    await db.meta.put({ key: MATERIALIZED_BOOKS_KEY, value: ['starter-core'] });
+    await db.meta.delete(PLACEMENT_RESULT_KEY);
+    await db.meta.delete(WORD_ROOT_ANALYSES_KEY);
+    await db.meta.delete(SYNC_OWNER_KEY);
+
+    const settingsRow = await db.meta.get(SETTINGS_KEY);
+    const saved =
+      settingsRow && settingsRow.value && typeof settingsRow.value === 'object'
+        ? (settingsRow.value as LegacySavedSettings)
+        : {};
+    const { dailyNewLimit: _legacyNew, dailyReviewLimit: _legacyReview, ...restSaved } = saved;
+    void _legacyNew;
+    void _legacyReview;
+
+    // 若之前开启了账号级 AI 加密同步，退出时同时清理账号同步过来的 AI 配置防止在公用设备残留
+    const clearSyncedAiConfig = Boolean(saved.aiSyncEnabled);
+
+    await db.meta.put({
+      key: SETTINGS_KEY,
+      value: {
+        ...DEFAULT_SETTINGS,
+        ...restSaved,
+        dailyLimit: resolveDailyLimit(saved),
+        installedBookIds: ['starter-core'],
+        activeBookId: 'none',
+        activeBookUnits: {},
+        bookStateUpdatedAt: 0,
+        progressResetAt: 0,
+        lastSyncedAt: null,
+        pendingRemoteEncryptedAiConfig: null,
+        ...(clearSyncedAiConfig
+          ? {
+              aiConfig: normalizeAiConfig(DEFAULT_SETTINGS.aiConfig),
+              aiSyncEnabled: false,
+            }
+          : {}),
+      },
+    });
+  });
+
+  resetWordRootAnalysesCache();
+  clearPersistedExtraQueueStorage();
+  clearLastLocalMutationAt();
+  notifyPlacementResultChanged(null);
+  notifyWordsTableCleared();
 }
 
 export async function resetLearningProgress(): Promise<number> {
