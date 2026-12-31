@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   compareDesktopSemver,
@@ -260,7 +261,7 @@ describe('electron updater helpers', () => {
   });
 
   it('includes all statically imported worker/*.mjs modules in electron-builder.yml', () => {
-    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
     const builderConfig = fs.readFileSync(path.join(repoRoot, 'electron-builder.yml'), 'utf8');
     const workerFiles = fs
       .readdirSync(path.join(repoRoot, 'worker'))
