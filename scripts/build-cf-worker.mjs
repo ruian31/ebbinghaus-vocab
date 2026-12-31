@@ -15,6 +15,7 @@ const distDir = path.join(rootDir, 'dist');
 const workerSource = path.join(rootDir, 'worker', 'ai-proxy.mjs');
 const ttsWorkerSource = path.join(rootDir, 'worker', 'tts-proxy.mjs');
 const releaseWorkerSource = path.join(rootDir, 'worker', 'release-proxy.mjs');
+const adminWorkerSource = path.join(rootDir, 'worker', 'admin-api.mjs');
 
 async function buildCloudflareOutput() {
   await cleanBuildOutputDir(rootDir);
@@ -36,6 +37,7 @@ async function buildCloudflareOutput() {
   await cp(workerSource, path.join(bundleDir, 'index.mjs'));
   await cp(ttsWorkerSource, path.join(bundleDir, 'tts-proxy.mjs'));
   await cp(releaseWorkerSource, path.join(bundleDir, 'release-proxy.mjs'));
+  await cp(adminWorkerSource, path.join(bundleDir, 'admin-api.mjs'));
 
   await writeAssets({
     root: rootDir,
@@ -54,7 +56,7 @@ async function buildCloudflareOutput() {
       },
       assets: {
         notFoundHandling: 'single-page-application',
-        runWorkerFirst: ['/api/*'],
+        runWorkerFirst: ['/api/*', '/admin', '/admin/*'],
       },
       observability: {
         enabled: true,
@@ -70,12 +72,13 @@ async function buildCloudflareOutput() {
         'index.mjs': { type: 'esm' },
         'tts-proxy.mjs': { type: 'esm' },
         'release-proxy.mjs': { type: 'esm' },
+        'admin-api.mjs': { type: 'esm' },
       },
     },
   });
 
   console.log(
-    '[build-cf-worker] Generated .cloudflare/output/v1/ with SPA assets + /api/ai-proxy, /api/tts & /api/releases/latest Worker'
+    '[build-cf-worker] Generated .cloudflare/output/v1/ with SPA assets + /admin + /api/ai-proxy, /api/tts, /api/releases/latest & /api/admin/*'
   );
 }
 

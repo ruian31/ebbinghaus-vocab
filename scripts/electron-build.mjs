@@ -79,7 +79,10 @@ async function main() {
   const logTag = target === 'win' ? 'desktop:win' : 'desktop:deb';
 
   if (!skipBuild) {
-    await runStep(npmCmd, ['run', 'build']);
+    await runStep(npmCmd, ['run', 'build'], {
+      ...process.env,
+      EBBINGHAUS_EXCLUDE_ADMIN: '1',
+    });
   }
 
   const builderArgs =

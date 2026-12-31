@@ -10,7 +10,7 @@ export default defineConfig({
     },
     assets: {
       notFoundHandling: 'single-page-application',
-      runWorkerFirst: ['/api/*'],
+      runWorkerFirst: ['/api/*', '/admin', '/admin/*'],
     },
     observability: {
       enabled: true,

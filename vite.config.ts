@@ -11,8 +11,17 @@ import { handleAiProxyRequest } from './worker/ai-proxy.mjs';
 import { handleTtsProxyRequest } from './worker/tts-proxy.mjs';
 // @ts-expect-error worker/release-proxy.mjs 为 Cloudflare Worker 与 Vite 共用的纯 ESM 模块
 import { handleReleaseProxyRequest } from './worker/release-proxy.mjs';
+// @ts-expect-error worker/admin-api.mjs 为 Cloudflare Worker 与 Vite 共用的纯 ESM 模块
+import { handleAdminApiRequest } from './worker/admin-api.mjs';
 
-function aiProxyDevPlugin(): Plugin {
+interface AdminServerEnv {
+  supabaseUrl: string;
+  serviceRoleKey: string;
+  adminUserIds: string;
+  adminUsernames: string;
+}
+
+function aiProxyDevPlugin(adminServerEnv: AdminServerEnv): Plugin {
   const attachMiddleware = (
     middlewares: {
       use: (
@@ -126,6 +135,67 @@ function aiProxyDevPlugin(): Plugin {
         }
       })();
     });
+
+    middlewares.use('/api/admin', (req, res) => {
+      void (async () => {
+        try {
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) {
+            chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+          }
+          const rawBody = Buffer.concat(chunks).toString('utf8');
+          const reqHost = String(req.headers.host || 'localhost:5173');
+          const subUrl = String(req.url || '');
+          const forwardedHeaders = new Headers();
+          for (const key of [
+            'authorization',
+            'content-type',
+            'origin',
+            'referer',
+            'sec-fetch-site',
+            'x-forwarded-for',
+          ] as const) {
+            const val = req.headers[key];
+            if (typeof val === 'string' && val.trim()) {
+              forwardedHeaders.set(key, val);
+            }
+          }
+          const method = (req.method || 'GET').toUpperCase();
+          const webReq = new Request(`http://${reqHost}/api/admin${subUrl}`, {
+            method,
+            headers: forwardedHeaders,
+            body: method !== 'GET' && method !== 'HEAD' ? rawBody : undefined,
+          });
+          const webRes: Response = await handleAdminApiRequest(webReq, {
+            allowLocalhost: true,
+            supabaseUrl: adminServerEnv.supabaseUrl,
+            serviceRoleKey: adminServerEnv.serviceRoleKey,
+            adminUserIds: adminServerEnv.adminUserIds,
+            adminUsernames: adminServerEnv.adminUsernames,
+          });
+          res.statusCode = webRes.status;
+          webRes.headers.forEach((value, key) => {
+            res.setHeader(key, value);
+          });
+          res.end(await webRes.text());
+        } catch {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ error: { message: '本地后台管理服务异常' } }));
+        }
+      })();
+    });
+
+    // 本地 dev/preview 将 /admin 及子路由重写到独立入口 admin.html
+    middlewares.use('/', (req, _res, next) => {
+      const rawUrl = String(req.url || '');
+      const pathname = rawUrl.split('?')[0] || '';
+      if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+        const query = rawUrl.includes('?') ? rawUrl.slice(rawUrl.indexOf('?')) : '';
+        req.url = `/admin.html${query}`;
+      }
+      next();
+    });
   };
 
   return {
@@ -163,15 +233,44 @@ function siteMetaUrlPlugin(siteUrl: string): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
+  // 仅用于本地开发/预览服务端中间件（不注入浏览器代码），线上由 Cloudflare Workers Secrets 注入
+  const serverOnlyEnv = loadEnv(mode, process.cwd(), '');
+  const excludeAdmin = process.env.EBBINGHAUS_EXCLUDE_ADMIN === '1';
+  const adminServerEnv: AdminServerEnv = {
+    supabaseUrl: (serverOnlyEnv.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim(),
+    serviceRoleKey: (serverOnlyEnv.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
+    adminUserIds: (serverOnlyEnv.ADMIN_USER_IDS || '').trim(),
+    adminUsernames: (serverOnlyEnv.ADMIN_USERNAMES || '').trim(),
+  };
   const siteUrl = (
     env.VITE_SITE_URL ||
     env.VITE_DICT_REMOTE_BASE_URL ||
     DEFAULT_PUBLIC_SITE_URL
   ).trim();
 
+  const rollupInputs: Record<string, string> = {
+    main: fileURLToPath(new URL('./index.html', import.meta.url)),
+  };
+  if (!excludeAdmin) {
+    rollupInputs.admin = fileURLToPath(new URL('./admin.html', import.meta.url));
+  }
+
   return {
     define: {
       __APP_VERSION__: JSON.stringify(APP_VERSION),
+    },
+    build: {
+      rollupOptions: {
+        input: rollupInputs,
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/recharts') || id.includes('node_modules/d3-')) {
+              return 'admin-charts';
+            }
+            return undefined;
+          },
+        },
+      },
     },
     server: {
       // 监听 0.0.0.0，便于局域网手机调试
@@ -188,7 +287,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       siteMetaUrlPlugin(siteUrl),
-      aiProxyDevPlugin(),
+      aiProxyDevPlugin(adminServerEnv),
       react(),
       tailwindcss(),
       VitePWA({
@@ -203,11 +302,11 @@ export default defineConfig(({ mode }) => {
           'pwa-maskable-512x512.png',
         ],
         workbox: {
-          // 仅预缓存应用壳层，不把几十本词书与社交分享封面图打包进首屏预缓存
+          // 仅预缓存主站应用壳层，排除后台入口/图表块、词书与分享封面图
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-          globIgnores: ['og-cover.png'],
+          globIgnores: ['og-cover.png', 'admin.html', '**/admin-*.js', '**/admin-*.css'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/admin(?:\/|$)/],
           // 配合手动注册策略（injectRegister: false），确保新版本 SW 立即接管而非永久停留在 waiting
           skipWaiting: true,
           clientsClaim: true,

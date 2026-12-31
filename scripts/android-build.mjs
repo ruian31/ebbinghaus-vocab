@@ -130,8 +130,11 @@ function main() {
   }
 
   if (needWebSync) {
-    console.log('\n[1/2] 构建前端并同步 Capacitor Android 离线资源...');
-    runOrFail('npm', ['run', 'build'], { cwd: ROOT_DIR, env });
+    console.log('\n[1/2] 构建前端（排除 Web 后台入口）并同步 Capacitor Android 离线资源...');
+    runOrFail('npm', ['run', 'build'], {
+      cwd: ROOT_DIR,
+      env: { ...env, EBBINGHAUS_EXCLUDE_ADMIN: '1' },
+    });
     runOrFail('npx', ['cap', 'sync', 'android'], { cwd: ROOT_DIR, env });
   }
 

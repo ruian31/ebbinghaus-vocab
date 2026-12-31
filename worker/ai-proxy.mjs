@@ -1,5 +1,6 @@
 import { handleTtsProxyRequest } from './tts-proxy.mjs';
 import { handleReleaseProxyRequest } from './release-proxy.mjs';
+import { handleAdminApiRequest } from './admin-api.mjs';
 
 const MAX_REQUEST_BYTES = 64 * 1024;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
@@ -552,6 +553,31 @@ export default {
         allowLocalhost: false,
         githubToken: env?.GITHUB_RELEASE_TOKEN,
         ctx,
+      });
+    }
+    if (url.pathname === '/api/admin' || url.pathname.startsWith('/api/admin/')) {
+      return handleAdminApiRequest(request, {
+        allowLocalhost: false,
+        supabaseUrl: env?.SUPABASE_URL || env?.VITE_SUPABASE_URL,
+        serviceRoleKey: env?.SUPABASE_SERVICE_ROLE_KEY,
+        adminUserIds: env?.ADMIN_USER_IDS,
+        adminUsernames: env?.ADMIN_USERNAMES,
+      });
+    }
+    if (
+      (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) &&
+      env?.ASSETS &&
+      typeof env.ASSETS.fetch === 'function'
+    ) {
+      const adminUrl = new URL('/admin.html', url.origin);
+      const assetRes = await env.ASSETS.fetch(new Request(adminUrl.toString(), { method: 'GET' }));
+      const headers = new Headers(assetRes.headers);
+      headers.set('Cache-Control', 'no-store');
+      headers.set('X-Robots-Tag', 'noindex, nofollow');
+      return new Response(assetRes.body, {
+        status: assetRes.status,
+        statusText: assetRes.statusText,
+        headers,
       });
     }
     if (env?.ASSETS && typeof env.ASSETS.fetch === 'function') {

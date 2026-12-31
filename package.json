@@ -24,7 +24,7 @@
     "dicts:roots:ai": "node scripts/enrich-word-roots-ai.mjs",
     "dicts:learner": "node scripts/build-learner-dict-bank.mjs",
     "dicts:stamp": "node scripts/stamp-dict-versions.mjs",
-    "android:sync": "npm run build && npx cap sync android",
+    "android:sync": "EBBINGHAUS_EXCLUDE_ADMIN=1 npm run build && npx cap sync android",
     "android:dev": "node scripts/android-dev.mjs",
     "android:dev:lan": "node scripts/android-dev.mjs --lan",
     "android:apk": "node scripts/android-build.mjs",
@@ -52,7 +52,8 @@
     "lucide-react": "^0.511.0",
     "motion": "^12.15.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@capacitor/android": "^9.2.0",

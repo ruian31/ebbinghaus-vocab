@@ -76,6 +76,7 @@ android/                     # Capacitor Android 工程
 | UI 组件、液态玻璃引擎、路由、主题与快捷键 | [`docs/agent/ui-liquid-glass.md`](docs/agent/ui-liquid-glass.md) | `liquid-glass/`、`lib/ui/`、`AdaptiveModalSheet.tsx`、`App.tsx` |
 | 静态词库、词书热更、离线缓存与 `scripts/dicts:*` | [`docs/agent/dicts-pipeline.md`](docs/agent/dicts-pipeline.md) | `lib/dicts/`、`public/dicts/`、`scripts/*dict*`、`public/_headers` |
 | Capacitor 原生能力、提醒/发音、Android 与 CF 部署 | [`docs/agent/native-deploy.md`](docs/agent/native-deploy.md) | `lib/platform/`、`android-dev.mjs`、`android-build.mjs`、`cloudflare.config.ts` |
+| 后台管理系统（`/admin`）、统计摘要表与管理员接口 | [`docs/agent/admin-dashboard.md`](docs/agent/admin-dashboard.md) | `src/admin/`、`worker/admin-api.mjs`、`supabase/admin_dashboard.sql` |
 
 ---
 

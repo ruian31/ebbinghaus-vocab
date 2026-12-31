@@ -1,0 +1,19 @@
+@import "tailwindcss" source(none);
+@source ".";
+@source "../../admin.html";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html,
+  body,
+  #admin-root {
+    min-height: 100%;
+    font-family:
+      -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+      "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
