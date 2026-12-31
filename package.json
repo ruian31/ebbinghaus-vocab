@@ -22,6 +22,7 @@
     "dicts:search": "node scripts/build-search-index.mjs",
     "dicts:roots": "node scripts/build-word-roots-bank.mjs",
     "dicts:roots:ai": "node scripts/enrich-word-roots-ai.mjs",
+    "dicts:learner": "node scripts/build-learner-dict-bank.mjs",
     "dicts:stamp": "node scripts/stamp-dict-versions.mjs",
     "android:sync": "npm run build && npx cap sync android",
     "android:dev": "node scripts/android-dev.mjs",
