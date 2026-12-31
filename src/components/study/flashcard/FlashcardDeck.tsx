@@ -21,6 +21,7 @@ import {
 } from './Flashcard';
 import type { SpellInputBridge } from '../modes/SpellingPractice';
 import { SwipeGestureHint, type SwipeHintDirection } from './SwipeGestureHint';
+import type { WordDetailTab } from '../word-root';
 
 interface FlashcardDeckProps {
   upcomingDeck: WordItem[];
@@ -57,7 +58,7 @@ interface FlashcardDeckProps {
   aiConfig?: AiMnemonicConfig;
   onUpdateAiStyles?: (styles: AiMnemonicStyle[]) => Promise<void>;
   onOpenAiSettings?: () => void;
-  onLookupWord?: (word: string, knownWord?: WordItem) => void;
+  onLookupWord?: (word: string, knownWord?: WordItem, initialTab?: WordDetailTab) => void;
 }
 
 const LAYER_STYLE = [

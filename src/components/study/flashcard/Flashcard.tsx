@@ -6,7 +6,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCheck, GitBranch, Sparkles, Volume2 } from 'lucide-react';
+import { BookOpen, CheckCheck, GitBranch, Sparkles, Volume2 } from 'lucide-react';
 import {
   GlassButtonGroup,
   GlassButtonGroupItem,
@@ -34,6 +34,7 @@ import { SpeakingWaveIcon, useSpeechPlaybackState } from '../../ui/SpeakingWaveI
 import { ListeningPrompt } from '../modes/ListeningPrompt';
 import { MnemonicBox } from '../mnemonic/MnemonicBox';
 import { SpellingPractice, type SpellInputBridge } from '../modes/SpellingPractice';
+import type { WordDetailTab } from '../word-root';
 
 export type CardTone = 'error' | 'warn' | 'info' | 'success';
 export type CardBorderEmphasis = 'active' | 'hover';
@@ -217,7 +218,7 @@ export interface FlashcardProps
   aiConfig?: AiMnemonicConfig;
   onUpdateAiStyles?: (styles: AiMnemonicStyle[]) => Promise<void>;
   onOpenAiSettings?: () => void;
-  onLookupWord?: (word: string, knownWord?: WordItem) => void;
+  onLookupWord?: (word: string, knownWord?: WordItem, initialTab?: WordDetailTab) => void;
 }
 
 const NOOP_ASYNC = async () => {};
@@ -555,34 +556,60 @@ export const Flashcard = forwardRef<HTMLDivElement, FlashcardProps>(function Fla
           {/* Main Word (+ optional spelling completion badge & tap-for-roots trigger when revealed) */}
           <div className="flex flex-wrap items-baseline gap-2.5">
             {interactive && revealed && onLookupWord ? (
-              <button
-                type="button"
-                data-drag-passthrough="true"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  triggerHapticImpact('light');
-                  onLookupWord(word.word, word);
-                }}
-                title={
-                  rootsKey
-                    ? `点击查看词根词缀与同根词（快捷键 ${rootsKey}）`
-                    : '点击查看词根词缀与同根词'
-                }
-                className="group/word inline-flex max-w-full flex-wrap items-baseline gap-2 text-left cursor-pointer"
-              >
-                <h1 className="text-[26px] md:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--text-primary)] group-hover/word:text-[var(--accent)] transition-colors break-words">
-                  {word.word}
-                </h1>
-                <span className="inline-flex translate-y-[-2px] items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-black/[0.03] dark:bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] group-hover/word:border-[var(--accent)]/40 group-hover/word:bg-[var(--accent-soft)] group-hover/word:text-[var(--accent)] transition-colors">
+              <div className="inline-flex max-w-full flex-wrap items-baseline gap-1.5">
+                <button
+                  type="button"
+                  data-drag-passthrough="true"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    triggerHapticImpact('light');
+                    onLookupWord(word.word, word);
+                  }}
+                  title="点击查看单词详情（自动记住上次查看的词典或词根页签）"
+                  className="group/word inline-flex max-w-full flex-wrap items-baseline text-left cursor-pointer"
+                >
+                  <h1 className="text-[26px] md:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--text-primary)] group-hover/word:text-[var(--accent)] transition-colors break-words">
+                    {word.word}
+                  </h1>
+                </button>
+                <button
+                  type="button"
+                  data-drag-passthrough="true"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    triggerHapticImpact('light');
+                    onLookupWord(word.word, word, 'dict');
+                  }}
+                  title="查看英汉双解详细词典（英英释义、例句、搭配、同义词）"
+                  className="inline-flex translate-y-[-2px] items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-black/[0.03] dark:bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:border-[var(--accent)]/40 hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+                >
+                  <BookOpen className="h-2.5 w-2.5 shrink-0" />
+                  <span className="text-trim">词典</span>
+                </button>
+                <button
+                  type="button"
+                  data-drag-passthrough="true"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    triggerHapticImpact('light');
+                    onLookupWord(word.word, word, 'roots');
+                  }}
+                  title={
+                    rootsKey
+                      ? `点击查看词根词缀与同根词（快捷键 ${rootsKey}）`
+                      : '点击查看词根词缀与同根词'
+                  }
+                  className="group/roots inline-flex translate-y-[-2px] items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-black/[0.03] dark:bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)] hover:border-[var(--accent)]/40 hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+                >
                   <GitBranch className="h-2.5 w-2.5 shrink-0" />
                   <span className="text-trim">词根</span>
                   {rootsKey && (
-                    <kbd className="hidden md:inline-flex items-center rounded bg-black/[0.06] dark:bg-white/[0.1] px-1 py-[1px] font-mono text-[10px] font-semibold leading-none text-[var(--text-secondary)] group-hover/word:bg-[var(--accent)]/15 group-hover/word:text-[var(--accent)]">
+                    <kbd className="hidden md:inline-flex items-center rounded bg-black/[0.06] dark:bg-white/[0.1] px-1 py-[1px] font-mono text-[10px] font-semibold leading-none text-[var(--text-secondary)] group-hover/roots:bg-[var(--accent)]/15 group-hover/roots:text-[var(--accent)]">
                       {rootsKey}
                     </kbd>
                   )}
-                </span>
-              </button>
+                </button>
+              </div>
             ) : (
               <h1 className="text-[26px] md:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--text-primary)] break-words">
                 {word.word}

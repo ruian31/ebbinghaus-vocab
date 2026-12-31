@@ -35,6 +35,7 @@ import { BookSwitchTooltip } from '../components/study/BookSwitchTooltip';
 import { EmptyBookWelcome } from '../components/study/EmptyBookWelcome';
 import { FLASHCARD_HEIGHT_CLASS } from '../components/study/flashcard/Flashcard';
 import { FlashcardDeck } from '../components/study/flashcard/FlashcardDeck';
+import type { WordDetailTab } from '../components/study/word-root';
 import { RatingBar } from '../components/study/flashcard/RatingBar';
 import { SessionComplete } from '../components/study/SessionComplete';
 import type { SpellInputBridge } from '../components/study/modes/SpellingPractice';
@@ -83,7 +84,7 @@ interface StudyPageProps {
   onOpenDailyReview: () => void;
   onOpenCheckinPoster?: () => void;
   onOpenAiSettings?: () => void;
-  onLookupWord?: (word: string, knownWord?: WordItem) => void;
+  onLookupWord?: (word: string, knownWord?: WordItem, initialTab?: WordDetailTab) => void;
   isActive: boolean;
 }
 
@@ -448,7 +449,7 @@ export const StudyPage = memo(function StudyPage({
     onOpenRoots:
       currentWord && onLookupWord
         ? () => {
-            onLookupWord(currentWord.word, currentWord);
+            onLookupWord(currentWord.word, currentWord, 'roots');
           }
         : undefined,
     onRate: handleRateWithSwipeHint,

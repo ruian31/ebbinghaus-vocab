@@ -49,7 +49,7 @@ import { BookSelectorModal } from './components/vocab/book-selector';
 import { GlobalSearchModal } from './components/vocab/GlobalSearchModal';
 import { PlacementTestModal } from './components/placement/PlacementTestModal';
 import { DailyReviewModal } from './components/study/DailyReviewModal';
-import { WordRootSheet, type WordLookupTarget } from './components/study/word-root';
+import { WordRootSheet, type WordDetailTab, type WordLookupTarget } from './components/study/word-root';
 import { CheckinPosterModal } from './components/stats/CheckinPosterModal';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { AppUpdateModal } from './components/ui/AppUpdateModal';
@@ -330,11 +330,14 @@ export function App() {
     setShowGlobalSearch(false);
   }, []);
   const [lookupTarget, setLookupTarget] = useState<WordLookupTarget | null>(null);
-  const handleLookupWord = useCallback((word: string, knownWord?: WordItem) => {
-    const cleaned = word.trim();
-    if (!cleaned) return;
-    setLookupTarget({ word: cleaned, knownWord });
-  }, []);
+  const handleLookupWord = useCallback(
+    (word: string, knownWord?: WordItem, initialTab?: WordDetailTab) => {
+      const cleaned = word.trim();
+      if (!cleaned) return;
+      setLookupTarget({ word: cleaned, knownWord, initialTab });
+    },
+    []
+  );
   const closeWordLookup = useCallback(() => {
     setLookupTarget(null);
   }, []);
