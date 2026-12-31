@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, GitBranch, X } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import type { AccentType } from '../../../types/vocab';
 import { SHEET_EXIT_TRANSITION } from '../../../lib/ui/motion';
 import type { useMobileResizableSheet } from '../../../hooks/ui/useMobileResizableSheet';
@@ -11,7 +11,19 @@ import {
   WordRootLoadingState,
   WordRootNetworkSection,
 } from './WordRootSections';
-import { WORD_DRILL_STAGE_VARIANTS, type WordRootController } from './types';
+import {
+  LearnerDictAiNuanceSection,
+  LearnerDictExamplesSection,
+  LearnerDictMetaBar,
+  LearnerDictSensesSection,
+  LearnerDictSidebarSection,
+  WordDetailTabSwitcher,
+} from './LearnerDictSections';
+import {
+  WORD_DRILL_STAGE_VARIANTS,
+  WORD_TAB_PANEL_VARIANTS,
+  type WordRootController,
+} from './types';
 
 interface MobileWordRootSheetProps {
   accent: AccentType;
@@ -30,6 +42,10 @@ export function MobileWordRootSheet({
   onClose,
   onOpenAiSettings,
 }: MobileWordRootSheetProps) {
+  const isDictTab = controller.activeTab === 'dict';
+  const learnerEntry = controller.learnerEntry;
+  const hasDualPhonetics = Boolean(learnerEntry?.ukPhonetic || learnerEntry?.usPhonetic);
+
   return (
     <div
       data-glass-skip=""
@@ -73,21 +89,21 @@ export function MobileWordRootSheet({
           {/* Top Header */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 pt-1.5 pb-3">
             <div className="flex min-w-0 items-center gap-2">
-              {controller.history.length > 1 ? (
+              {controller.history.length > 1 && (
                 <button
                   type="button"
                   onClick={controller.onBackOrClose}
-                  className="inline-flex h-7 items-center justify-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)]/80 px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition cursor-pointer"
+                  className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)]/80 px-2.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:scale-95 transition cursor-pointer"
                 >
                   <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
                   <span className="text-trim">返回</span>
                 </button>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--text-secondary)]">
-                  <GitBranch className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  <span className="text-trim">词根词缀与释义</span>
-                </span>
               )}
+              <WordDetailTabSwitcher
+                variant="mobile"
+                activeTab={controller.activeTab}
+                onChangeTab={controller.onChangeTab}
+              />
             </div>
             <button
               type="button"
@@ -124,20 +140,73 @@ export function MobileWordRootSheet({
                       accent={accent}
                       result={controller.result}
                       controller={controller}
+                      hidePhonetic={isDictTab && hasDualPhonetics}
                     />
-                    <MorphemeBreakdownSection
-                      variant="mobile"
-                      result={controller.result}
-                      controller={controller}
-                      onClose={onClose}
-                      onOpenAiSettings={onOpenAiSettings}
-                    />
-                    <WordRootNetworkSection variant="mobile" controller={controller} />
-                    <WordRootExampleSection
-                      variant="mobile"
-                      example={controller.result.example}
-                      exampleCn={controller.result.exampleCn}
-                    />
+                    <AnimatePresence mode="wait" initial={false} custom={controller.tabDirection}>
+                      <motion.div
+                        key={controller.activeTab}
+                        custom={controller.tabDirection}
+                        variants={WORD_TAB_PANEL_VARIANTS}
+                        initial="enter"
+                        animate="center"
+                        exit="exit"
+                        className="space-y-4 will-change-transform"
+                      >
+                        {isDictTab ? (
+                          <>
+                            {learnerEntry && (
+                              <LearnerDictMetaBar
+                                variant="mobile"
+                                entry={learnerEntry}
+                                word={controller.result.word}
+                                onDrillWord={controller.onDrillWord}
+                              />
+                            )}
+                            <LearnerDictSensesSection
+                              variant="mobile"
+                              result={controller.result}
+                              entry={learnerEntry}
+                              loading={controller.loadingLearnerDict}
+                            />
+                            <LearnerDictExamplesSection
+                              variant="mobile"
+                              accent={accent}
+                              word={controller.result.word}
+                              entry={learnerEntry}
+                              fallbackExample={controller.result.example}
+                              fallbackExampleCn={controller.result.exampleCn}
+                            />
+                            <LearnerDictSidebarSection
+                              variant="mobile"
+                              entry={learnerEntry}
+                              onDrillWord={controller.onDrillWord}
+                            />
+                            <LearnerDictAiNuanceSection
+                              variant="mobile"
+                              controller={controller}
+                              onClose={onClose}
+                              onOpenAiSettings={onOpenAiSettings}
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <MorphemeBreakdownSection
+                              variant="mobile"
+                              result={controller.result}
+                              controller={controller}
+                              onClose={onClose}
+                              onOpenAiSettings={onOpenAiSettings}
+                            />
+                            <WordRootNetworkSection variant="mobile" controller={controller} />
+                            <WordRootExampleSection
+                              variant="mobile"
+                              example={controller.result.example}
+                              exampleCn={controller.result.exampleCn}
+                            />
+                          </>
+                        )}
+                      </motion.div>
+                    </AnimatePresence>
                   </>
                 )}
               </motion.div>

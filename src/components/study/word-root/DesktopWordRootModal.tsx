@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ChevronRight, GitBranch, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, X } from 'lucide-react';
 import { GlassCard } from '@/components/liquid-glass';
 import type { AccentType } from '../../../types/vocab';
 import { ModalBackdrop } from '../../ui/ModalBackdrop';
@@ -12,8 +12,17 @@ import {
   WordRootNetworkSection,
 } from './WordRootSections';
 import {
+  LearnerDictAiNuanceSection,
+  LearnerDictExamplesSection,
+  LearnerDictMetaBar,
+  LearnerDictSensesSection,
+  LearnerDictSidebarSection,
+  WordDetailTabSwitcher,
+} from './LearnerDictSections';
+import {
   getAnalysisSourceLabel,
   WORD_DRILL_STAGE_VARIANTS,
+  WORD_TAB_PANEL_VARIANTS,
   type WordRootController,
 } from './types';
 
@@ -49,6 +58,10 @@ function DesktopWordRootStage({
     return <WordRootLoadingState variant="desktop" />;
   }
 
+  const isDictTab = controller.activeTab === 'dict';
+  const learnerEntry = controller.learnerEntry;
+  const hasDualPhonetics = Boolean(learnerEntry?.ukPhonetic || learnerEntry?.usPhonetic);
+
   return (
     <div
       className={
@@ -60,35 +73,104 @@ function DesktopWordRootStage({
       {/* Left Primary Column */}
       <div
         style={{ contain: 'layout style' }}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-7 py-6 space-y-6"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-7 py-6 space-y-5"
       >
         <WordIdentityHeader
           variant="desktop"
           accent={accent}
           result={controller.result}
           controller={controller}
+          hidePhonetic={isDictTab && hasDualPhonetics}
         />
-        <MorphemeBreakdownSection
-          variant="desktop"
-          result={controller.result}
-          controller={controller}
-          onClose={onClose}
-          onOpenAiSettings={onOpenAiSettings}
-        />
-        <WordRootExampleSection
-          variant="desktop"
-          example={controller.result.example}
-          exampleCn={controller.result.exampleCn}
-        />
+
+        <AnimatePresence mode="wait" initial={false} custom={controller.tabDirection}>
+          <motion.div
+            key={controller.activeTab}
+            custom={controller.tabDirection}
+            variants={WORD_TAB_PANEL_VARIANTS}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            className="space-y-5 will-change-transform"
+          >
+            {isDictTab ? (
+              <>
+                {learnerEntry && (
+                  <LearnerDictMetaBar
+                    variant="desktop"
+                    entry={learnerEntry}
+                    word={controller.result.word}
+                    onDrillWord={controller.onDrillWord}
+                  />
+                )}
+                <LearnerDictSensesSection
+                  variant="desktop"
+                  result={controller.result}
+                  entry={learnerEntry}
+                  loading={controller.loadingLearnerDict}
+                />
+                <LearnerDictExamplesSection
+                  variant="desktop"
+                  accent={accent}
+                  word={controller.result.word}
+                  entry={learnerEntry}
+                  fallbackExample={controller.result.example}
+                  fallbackExampleCn={controller.result.exampleCn}
+                />
+                <LearnerDictAiNuanceSection
+                  variant="desktop"
+                  controller={controller}
+                  onClose={onClose}
+                  onOpenAiSettings={onOpenAiSettings}
+                />
+              </>
+            ) : (
+              <>
+                <MorphemeBreakdownSection
+                  variant="desktop"
+                  result={controller.result}
+                  controller={controller}
+                  onClose={onClose}
+                  onOpenAiSettings={onOpenAiSettings}
+                />
+                <WordRootExampleSection
+                  variant="desktop"
+                  example={controller.result.example}
+                  exampleCn={controller.result.exampleCn}
+                />
+              </>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
-      {/* Right Sidebar Column: Cognates + Morpheme Word Family */}
+      {/* Right Sidebar Column */}
       {hasNetworkPane && (
         <aside
           style={{ contain: 'layout style' }}
-          className="flex min-h-0 flex-col overflow-y-auto overscroll-contain border-l border-black/[0.06] dark:border-white/[0.08] bg-black/[0.022] dark:bg-white/[0.024] px-4 py-5 space-y-5"
+          className="flex min-h-0 flex-col overflow-y-auto overscroll-contain border-l border-black/[0.06] dark:border-white/[0.08] bg-black/[0.022] dark:bg-white/[0.024] px-4 py-5"
         >
-          <WordRootNetworkSection variant="desktop" controller={controller} />
+          <AnimatePresence mode="wait" initial={false} custom={controller.tabDirection}>
+            <motion.div
+              key={controller.activeTab}
+              custom={controller.tabDirection}
+              variants={WORD_TAB_PANEL_VARIANTS}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              className="space-y-5 will-change-transform"
+            >
+              {isDictTab ? (
+                <LearnerDictSidebarSection
+                  variant="desktop"
+                  entry={learnerEntry}
+                  onDrillWord={controller.onDrillWord}
+                />
+              ) : (
+                <WordRootNetworkSection variant="desktop" controller={controller} />
+              )}
+            </motion.div>
+          </AnimatePresence>
         </aside>
       )}
     </div>
@@ -103,18 +185,42 @@ export function DesktopWordRootModal({
   onClose,
   onOpenAiSettings,
 }: DesktopWordRootModalProps) {
-  const { history, analysis, loading, result, cognates, familyResult, loadingFamily } = controller;
+  const {
+    activeTab,
+    onChangeTab,
+    history,
+    analysis,
+    loading,
+    result,
+    learnerEntry,
+    cognates,
+    familyResult,
+    loadingFamily,
+  } = controller;
   const explorableIds = analysis?.explorableMorphemeIds ?? [];
-  // 串查进入子词时保持宽双栏尺寸稳定，避免弹窗宽度在推入动画中途突然跳变
-  const hasNetworkPane =
-    history.length > 1 ||
-    (!loading &&
-      Boolean(result) &&
-      (cognates.length > 0 ||
-        explorableIds.length > 0 ||
-        loadingFamily ||
-        Boolean(familyResult?.words.length)));
-  const sourceLabel = getAnalysisSourceLabel(analysis?.source);
+  const hasDictSidebar = Boolean(
+    learnerEntry && (learnerEntry.phrases.length > 0 || learnerEntry.synonyms.length > 0)
+  );
+  const hasRootSidebar = Boolean(
+    cognates.length > 0 ||
+      explorableIds.length > 0 ||
+      loadingFamily ||
+      Boolean(familyResult?.words.length)
+  );
+  // 同一单词下只要任一页签存在侧栏，就锁定宽双栏外框，避免切换页签时弹窗宽度抖动导致顶部按钮移位
+  const useWideFrame =
+    history.length > 1 || (!loading && Boolean(result) && (hasDictSidebar || hasRootSidebar));
+  const hasCurrentSidebar =
+    !loading && Boolean(result) && (activeTab === 'dict' ? hasDictSidebar : hasRootSidebar);
+  const sourceLabel = activeTab === 'roots' ? getAnalysisSourceLabel(analysis?.source) : null;
+
+  const tabSwitcher = (
+    <WordDetailTabSwitcher
+      variant="desktop"
+      activeTab={activeTab}
+      onChangeTab={onChangeTab}
+    />
+  );
 
   const modalContent = (
     <div
@@ -123,7 +229,7 @@ export function DesktopWordRootModal({
       }`}
     >
       {/* macOS Inspector Top Chrome */}
-      <header className="flex h-[50px] shrink-0 items-center justify-between gap-3 border-b border-black/[0.06] dark:border-white/[0.08] px-6">
+      <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-black/[0.06] dark:border-white/[0.08] px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           {history.length > 1 ? (
             <>
@@ -139,7 +245,7 @@ export function DesktopWordRootModal({
                 aria-label="查词路径"
                 className="flex min-w-0 items-center gap-1 overflow-hidden text-[12px] text-[var(--text-muted)]"
               >
-                {history.slice(-4).map((item, idx, arr) => {
+                {history.slice(-3).map((item, idx, arr) => {
                   const realIndex = history.length - arr.length + idx;
                   const isLast = idx === arr.length - 1;
                   return (
@@ -167,15 +273,10 @@ export function DesktopWordRootModal({
               </nav>
             </>
           ) : (
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
-                <GitBranch className="h-3.5 w-3.5" />
-              </span>
-              <span className="inline-flex h-6 items-center text-[13.5px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
-                <span className="text-trim">词根词缀</span>
-              </span>
+            <div className="flex items-center gap-2.5">
+              {tabSwitcher}
               {sourceLabel && (
-                <span className="inline-flex h-[22px] items-center justify-center rounded-full bg-black/[0.048] dark:bg-white/[0.08] px-2.5 text-[11px] font-medium text-[var(--text-muted)]">
+                <span className="hidden lg:inline-flex h-[22px] items-center justify-center rounded-full bg-black/[0.048] dark:bg-white/[0.08] px-2.5 text-[11px] font-medium text-[var(--text-muted)]">
                   <span className="text-trim">{sourceLabel}</span>
                 </span>
               )}
@@ -184,6 +285,7 @@ export function DesktopWordRootModal({
         </div>
 
         <div className="flex shrink-0 items-center gap-3">
+          {history.length > 1 && tabSwitcher}
           <div className="hidden md:flex items-center gap-3 text-[11.5px] text-[var(--text-muted)] select-none">
             {controller.speakKeyLabel && (
               <span className="inline-flex items-center gap-1.5">
@@ -237,7 +339,7 @@ export function DesktopWordRootModal({
             <DesktopWordRootStage
               accent={accent}
               controller={controller}
-              hasNetworkPane={hasNetworkPane}
+              hasNetworkPane={hasCurrentSidebar}
               onClose={onClose}
               onOpenAiSettings={onOpenAiSettings}
             />
@@ -247,9 +349,10 @@ export function DesktopWordRootModal({
     </div>
   );
 
-  const sizeClass = hasNetworkPane
+  // 固定弹窗高度（与双栏保持一致），切换「词典释义 / 词根词缀」时顶部 Tab 与关闭按钮始终原地不动
+  const sizeClass = useWideFrame
     ? 'h-[min(640px,82vh)] w-full max-w-[840px]'
-    : 'max-h-[80vh] w-full max-w-[580px]';
+    : 'h-[min(640px,82vh)] w-full max-w-[600px]';
 
   const dialogLabel = `${controller.currentTarget.word} · 词根词缀与释义`;
 

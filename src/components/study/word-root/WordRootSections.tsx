@@ -45,6 +45,7 @@ interface WordIdentityHeaderProps {
   accent: AccentType;
   result: WordLookupResult;
   controller: WordRootController;
+  hidePhonetic?: boolean;
 }
 
 export function WordIdentityHeader({
@@ -52,6 +53,7 @@ export function WordIdentityHeader({
   accent,
   result,
   controller,
+  hidePhonetic = false,
 }: WordIdentityHeaderProps) {
   const isDesktop = variant === 'desktop';
   const showLemmaHint =
@@ -187,7 +189,7 @@ export function WordIdentityHeader({
         </h3>
       )}
       <div className={isDesktop ? 'inline-flex items-center gap-2 pt-0.5' : 'contents'}>
-        {result.phonetic && (
+        {!hidePhonetic && result.phonetic && (
           <span
             className={
               isDesktop

@@ -9,15 +9,27 @@ import type {
 } from '../../../types/vocab';
 import {
   DEFAULT_AI_CONFIG,
+  generateAiWordNuance,
   generateAiWordRootAnalysis,
   isAiConfigReady,
+  loadCachedAiWordNuance,
+  type AiWordNuance,
 } from '../../../lib/ai';
 import { parseActiveBookIds } from '../../../lib/dicts/dictLoader';
 import { sortBookIdsForDisplay } from '../../../lib/dicts/globalSearch';
+import {
+  lookupInLearnerDictBank,
+  lookupInLearnerDictBankSync,
+  type LearnerDictEntry,
+} from '../../../lib/dicts/learnerDictBank';
 import { triggerHapticImpact, triggerHapticNotification } from '../../../lib/platform/native';
 import { DEFAULT_SHORTCUTS, formatKeyCode, matchesShortcut } from '../../../lib/ui/shortcuts';
 import { speakWord } from '../../../lib/platform/speech';
-import { buildWordRootAnalysis, formatRootAnalysisAsMnemonic } from '../../../lib/dicts/wordRoots';
+import {
+  buildWordRootAnalysis,
+  formatRootAnalysisAsMnemonic,
+  getWordStemCandidates,
+} from '../../../lib/dicts/wordRoots';
 import {
   addLookupResultToVocab,
   findMorphemeFamilyWords,
@@ -30,7 +42,35 @@ import {
   type WordLookupResult,
 } from '../../../lib/dicts/wordLookup';
 import { useBackInterceptor } from '../../../hooks/ui/useBackInterceptor';
-import type { WordLookupTarget, WordRootController } from './types';
+import {
+  readPreferredWordDetailTab,
+  savePreferredWordDetailTab,
+  type WordDetailTab,
+  type WordLookupTarget,
+  type WordRootController,
+} from './types';
+
+function getLearnerLookupCandidates(word: string, resolvedWord?: string): string[] {
+  const candidates: string[] = [];
+  const pushUnique = (w?: string) => {
+    const clean = (w || '').trim();
+    if (!clean) return;
+    if (!candidates.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+      candidates.push(clean);
+    }
+  };
+  pushUnique(resolvedWord);
+  pushUnique(word);
+  for (const stem of getWordStemCandidates(word)) {
+    pushUnique(stem);
+  }
+  if (resolvedWord && resolvedWord.toLowerCase() !== word.toLowerCase()) {
+    for (const stem of getWordStemCandidates(resolvedWord)) {
+      pushUnique(stem);
+    }
+  }
+  return candidates;
+}
 
 interface SyncLookupSnapshot {
   result: WordLookupResult | null;
@@ -100,12 +140,37 @@ export function useWordRootSession({
     initialSyncRef.current = resolveSyncSnapshot(target);
   }
 
+  const [activeTab, setActiveTab] = useState<WordDetailTab>(() => {
+    if (target.initialTab) {
+      savePreferredWordDetailTab(target.initialTab);
+      return target.initialTab;
+    }
+    return readPreferredWordDetailTab();
+  });
+  const [tabDirection, setTabDirection] = useState(0);
   const [history, setHistory] = useState<WordLookupTarget[]>([target]);
   const [navDirection, setNavDirection] = useState(0);
   const [result, setResult] = useState<WordLookupResult | null>(
     () => initialSyncRef.current!.result
   );
   const [loading, setLoading] = useState(() => !initialSyncRef.current!.result);
+  const [learnerEntry, setLearnerEntry] = useState<LearnerDictEntry | null>(() => {
+    const syncHit = lookupInLearnerDictBankSync(
+      getLearnerLookupCandidates(target.word, initialSyncRef.current!.result?.word)
+    );
+    return syncHit ?? null;
+  });
+  const [loadingLearnerDict, setLoadingLearnerDict] = useState(() => {
+    const syncHit = lookupInLearnerDictBankSync(
+      getLearnerLookupCandidates(target.word, initialSyncRef.current!.result?.word)
+    );
+    return syncHit === undefined;
+  });
+  const [aiNuance, setAiNuance] = useState<AiWordNuance | null>(() =>
+    loadCachedAiWordNuance(initialSyncRef.current!.result?.word ?? target.word)
+  );
+  const [aiNuanceLoading, setAiNuanceLoading] = useState(false);
+  const [aiNuanceError, setAiNuanceError] = useState<string | null>(null);
   const [activeMorphemeId, setActiveMorphemeId] = useState<string | null>(
     () => initialSyncRef.current!.activeMorphemeId
   );
@@ -153,10 +218,16 @@ export function useWordRootSession({
     return true;
   }, []);
 
-  // 外部 target 变更时重置历史栈（跳过首帧冗余更新）
+  // 外部 target 变更时重置历史栈与初始页签（跳过首帧冗余更新）
   useEffect(() => {
     if (prevTargetRef.current === target) return;
     prevTargetRef.current = target;
+    const nextTab = target.initialTab ?? readPreferredWordDetailTab();
+    if (target.initialTab) {
+      savePreferredWordDetailTab(target.initialTab);
+    }
+    setTabDirection(0);
+    setActiveTab(nextTab);
     setNavDirection(0);
     setHistory([target]);
   }, [target]);
@@ -256,6 +327,96 @@ export function useWordRootSession({
       cancelled = true;
     };
   }, [currentTarget, applySyncTransitionForTarget]);
+
+  // 按需懒加载离线双解学习词典包（首次打开词条自动拉取，常驻内存后同步秒出）
+  const learnerLookupWord = result?.word || currentTarget.word;
+  useEffect(() => {
+    const candidates = getLearnerLookupCandidates(currentTarget.word, result?.word);
+    const cachedNuance = loadCachedAiWordNuance(learnerLookupWord);
+    setAiNuance(cachedNuance);
+    setAiNuanceError(null);
+
+    const syncEntry = lookupInLearnerDictBankSync(candidates);
+    if (syncEntry !== undefined) {
+      setLearnerEntry(syncEntry);
+      setLoadingLearnerDict(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingLearnerDict(true);
+    setLearnerEntry(null);
+    void lookupInLearnerDictBank(candidates)
+      .then((entry) => {
+        if (!cancelled) {
+          setLearnerEntry(entry);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingLearnerDict(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentTarget.word, result?.word, learnerLookupWord]);
+
+  const handleChangeTab = useCallback((nextTab: WordDetailTab) => {
+    setActiveTab((prev) => {
+      if (prev === nextTab) return prev;
+      triggerHapticImpact('light');
+      setTabDirection(nextTab === 'roots' ? 1 : -1);
+      savePreferredWordDetailTab(nextTab);
+      return nextTab;
+    });
+  }, []);
+
+  const handleGenerateAiNuance = useCallback(async () => {
+    const wordText = (result?.word || currentTarget.word).trim();
+    if (!wordText || aiNuanceLoading) return;
+    if (!isAiConfigReady(aiConfig)) {
+      if (onOpenAiSettings) {
+        onClose();
+        onOpenAiSettings();
+      } else {
+        toast.info('请先在「设置 → AI 助记」中配置模型与 API Key');
+      }
+      return;
+    }
+
+    setAiNuanceLoading(true);
+    setAiNuanceError(null);
+    try {
+      const generated = await generateAiWordNuance(
+        {
+          word: wordText,
+          phonetic: result?.phonetic || learnerEntry?.ukPhonetic || '',
+          pos: result?.pos || '',
+          meaning: result?.meaning || wordText,
+        },
+        aiConfig
+      );
+      setAiNuance(generated.nuance);
+      toast.success('AI 意境与近义词辨析已生成并缓存');
+    } catch (err) {
+      setAiNuanceError(err instanceof Error ? err.message : 'AI 生成失败，请稍后重试');
+    } finally {
+      setAiNuanceLoading(false);
+    }
+  }, [
+    result?.word,
+    result?.phonetic,
+    result?.pos,
+    result?.meaning,
+    currentTarget.word,
+    learnerEntry?.ukPhonetic,
+    aiNuanceLoading,
+    aiConfig,
+    onOpenAiSettings,
+    onClose,
+  ]);
 
   // 查询当前选中词根/词缀的同族词：
   // 缓存已热时同步秒出；首次冷启动需扫描 IndexedDB / 词典 JSON 时延后至抽屉入场动画结束后再执行
@@ -469,12 +630,21 @@ export function useWordRootSession({
   );
 
   return {
+    activeTab,
+    tabDirection,
+    onChangeTab: handleChangeTab,
     history,
     currentTarget,
     stageKey,
     navDirection,
     result,
     loading,
+    learnerEntry,
+    loadingLearnerDict,
+    aiNuance,
+    aiNuanceLoading,
+    aiNuanceError,
+    onGenerateAiNuance: () => void handleGenerateAiNuance(),
     analysis,
     hasRootContent,
     cognates,

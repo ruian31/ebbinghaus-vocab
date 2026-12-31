@@ -10,11 +10,38 @@ import type {
   CognateEntry,
   WordRootAnalysis,
 } from '../../../lib/dicts/wordRoots';
+import type { LearnerDictEntry } from '../../../lib/dicts/learnerDictBank';
+import type { AiWordNuance } from '../../../lib/ai';
 import type { MorphemeFamilyResult, WordLookupResult } from '../../../lib/dicts/wordLookup';
+
+export type WordDetailTab = 'dict' | 'roots';
+
+const WORD_DETAIL_TAB_STORAGE_KEY = 'ebbinghaus-word-detail-tab-v1';
+
+export function readPreferredWordDetailTab(): WordDetailTab {
+  if (typeof window === 'undefined' || !window.localStorage) return 'dict';
+  try {
+    const saved = window.localStorage.getItem(WORD_DETAIL_TAB_STORAGE_KEY);
+    if (saved === 'roots' || saved === 'dict') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'dict';
+}
+
+export function savePreferredWordDetailTab(tab: WordDetailTab): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(WORD_DETAIL_TAB_STORAGE_KEY, tab);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export interface WordLookupTarget {
   word: string;
   knownWord?: WordItem;
+  initialTab?: WordDetailTab;
 }
 
 export interface WordRootSheetProps {
@@ -31,12 +58,21 @@ export interface WordRootSheetProps {
 }
 
 export interface WordRootController {
+  activeTab: WordDetailTab;
+  tabDirection: number;
+  onChangeTab: (tab: WordDetailTab) => void;
   history: WordLookupTarget[];
   currentTarget: WordLookupTarget;
   stageKey: string;
   navDirection: number;
   result: WordLookupResult | null;
   loading: boolean;
+  learnerEntry: LearnerDictEntry | null;
+  loadingLearnerDict: boolean;
+  aiNuance: AiWordNuance | null;
+  aiNuanceLoading: boolean;
+  aiNuanceError: string | null;
+  onGenerateAiNuance: () => void;
   analysis?: WordRootAnalysis;
   hasRootContent: boolean;
   cognates: CognateEntry[];
@@ -64,6 +100,29 @@ export interface WordRootController {
   onAiBreakdown: () => void;
   onSaveRootToMnemonic: () => void;
 }
+
+export const WORD_TAB_PANEL_VARIANTS = {
+  enter: (direction: number) => ({
+    x: direction === 0 ? 0 : direction > 0 ? 18 : -18,
+    opacity: 0,
+  }),
+  center: {
+    x: 0,
+    opacity: 1,
+    transition: {
+      duration: 0.22,
+      ease: [0.22, 1, 0.36, 1] as const,
+    },
+  },
+  exit: (direction: number) => ({
+    x: direction === 0 ? 0 : direction > 0 ? -14 : 14,
+    opacity: 0,
+    transition: {
+      duration: 0.14,
+      ease: [0.32, 0.72, 0, 1] as const,
+    },
+  }),
+};
 
 export const WORD_DRILL_STAGE_VARIANTS = {
   enter: (direction: number) => ({

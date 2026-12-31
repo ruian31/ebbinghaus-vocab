@@ -123,8 +123,16 @@ input[type="number"] {
   text-box-edge: cap alphabetic;
 }
 
+/* Trim lowercase English word chips to x-height + alphabetic baseline so words align optically with trailing icons */
+.text-trim-ex {
+  line-height: 1;
+  text-box-trim: trim-both;
+  text-box-edge: ex alphabetic;
+}
+
 @supports not (text-box-trim: trim-both) {
-  .text-trim {
+  .text-trim,
+  .text-trim-ex {
     transform: translateY(0.06em);
   }
 }
