@@ -16,12 +16,14 @@ directories:
 
 files:
   - dist/**/*
+  - "!dist/ota/**"
   - electron/**/*
   - "!electron/__tests__/**"
   - worker/ai-proxy.mjs
   - worker/tts-proxy.mjs
   - worker/release-proxy.mjs
   - package.json
+  - ota.config.json
   - "!node_modules/**"
   - node_modules/electron-updater/**
   - node_modules/builder-util-runtime/**

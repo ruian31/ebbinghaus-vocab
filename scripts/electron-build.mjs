@@ -83,6 +83,7 @@ async function main() {
       ...process.env,
       EBBINGHAUS_EXCLUDE_ADMIN: '1',
     });
+    await runStep(process.execPath, [path.join(rootDir, 'scripts', 'build-ota-bundle.mjs'), '--meta-only']);
   }
 
   const builderArgs =

@@ -11,7 +11,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "deploy": "npm run build && node scripts/build-cf-worker.mjs && cf deploy --prebuilt",
+    "deploy": "npm run build && node scripts/build-ota-bundle.mjs && node scripts/build-cf-worker.mjs && cf deploy --prebuilt",
+    "ota:build": "node scripts/build-ota-bundle.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -24,7 +25,7 @@
     "dicts:roots:ai": "node scripts/enrich-word-roots-ai.mjs",
     "dicts:learner": "node scripts/build-learner-dict-bank.mjs",
     "dicts:stamp": "node scripts/stamp-dict-versions.mjs",
-    "android:sync": "EBBINGHAUS_EXCLUDE_ADMIN=1 npm run build && npx cap sync android",
+    "android:sync": "EBBINGHAUS_EXCLUDE_ADMIN=1 npm run build && node scripts/build-ota-bundle.mjs --meta-only && npx cap sync android",
     "android:dev": "node scripts/android-dev.mjs",
     "android:dev:lan": "node scripts/android-dev.mjs --lan",
     "android:apk": "node scripts/android-build.mjs",

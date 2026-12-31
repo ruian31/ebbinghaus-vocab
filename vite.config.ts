@@ -221,6 +221,18 @@ const APP_VERSION = (() => {
   }
 })();
 
+const OTA_NATIVE_API_VERSION = (() => {
+  try {
+    const otaCfg = JSON.parse(
+      fs.readFileSync(new URL('./ota.config.json', import.meta.url), 'utf8')
+    ) as { nativeApiVersion?: number };
+    const parsed = Number(otaCfg.nativeApiVersion);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+  } catch {
+    return 1;
+  }
+})();
+
 function siteMetaUrlPlugin(siteUrl: string): Plugin {
   const normalizedUrl = siteUrl.replace(/\/+$/, '') || DEFAULT_PUBLIC_SITE_URL;
   return {
@@ -258,6 +270,7 @@ export default defineConfig(({ mode }) => {
   return {
     define: {
       __APP_VERSION__: JSON.stringify(APP_VERSION),
+      __APP_NATIVE_API_VERSION__: JSON.stringify(OTA_NATIVE_API_VERSION),
     },
     build: {
       rollupOptions: {
@@ -304,9 +317,16 @@ export default defineConfig(({ mode }) => {
         workbox: {
           // 仅预缓存主站应用壳层，排除后台入口/图表块、词书与分享封面图
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-          globIgnores: ['og-cover.png', 'admin.html', '**/admin-*.js', '**/admin-*.css'],
+          globIgnores: [
+            'og-cover.png',
+            'admin.html',
+            '**/admin-*.js',
+            '**/admin-*.css',
+            'ota/**',
+            'ota-meta.json',
+          ],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/api\//, /^\/admin(?:\/|$)/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/admin(?:\/|$)/, /^\/ota(?:\/|$)/],
           // 配合手动注册策略（injectRegister: false），确保新版本 SW 立即接管而非永久停留在 waiting
           skipWaiting: true,
           clientsClaim: true,

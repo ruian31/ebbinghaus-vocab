@@ -33,6 +33,7 @@ import { useIsMobile } from './hooks/ui/useIsMobile';
 import { useTheme } from './hooks/platform/useTheme';
 import { useReminders } from './hooks/platform/useReminders';
 import { useAppUpdate } from './hooks/platform/useAppUpdate';
+import { useOtaUpdate } from './hooks/platform/useOtaUpdate';
 import { useSupabaseAuth } from './hooks/account/useSupabaseAuth';
 import { useSync } from './hooks/account/useSync';
 import { useStudySession } from './hooks/study/useStudySession';
@@ -171,6 +172,7 @@ function TabReadyFrame({
 export function App() {
   const [ready, setReady] = useState(false);
   const appUpdate = useAppUpdate({ enableStartupCheck: ready });
+  const otaUpdate = useOtaUpdate({ enableSilentCheck: ready });
 
   useEffect(() => {
     const notice = appUpdate.pendingNotice;
@@ -209,7 +211,8 @@ export function App() {
   const handleFirstReady = useCallback(() => {
     dismissBootSplash();
     void hideNativeSplash();
-  }, []);
+    void otaUpdate.confirmReady();
+  }, [otaUpdate.confirmReady]);
   const appFrameRef = useRef<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const pendingScrollTopRef = useRef<number | null>(null);

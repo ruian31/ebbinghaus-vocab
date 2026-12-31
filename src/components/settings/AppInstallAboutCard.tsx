@@ -20,6 +20,7 @@ import {
 } from '../../lib/platform/appInstall';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { useAppUpdate } from '../../hooks/platform/useAppUpdate';
+import { useOtaUpdate } from '../../hooks/platform/useOtaUpdate';
 import { usePwaInstall } from '../../hooks/platform/usePwaInstall';
 import { InstallAppGuideModal } from './InstallAppGuideModal';
 import { MobileDownloadQrModal } from './MobileDownloadQrModal';
@@ -38,14 +39,35 @@ export function AppInstallAboutCard() {
     triggerPrompt,
   } = usePwaInstall();
   const appUpdate = useAppUpdate();
+  const otaUpdate = useOtaUpdate();
   const [guideOpen, setGuideOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
 
   const displayVersion = appUpdate.supported ? appUpdate.currentVersion : APP_VERSION;
+  const shortOtaHash = otaUpdate.isUsingOta && otaUpdate.currentBundleHash
+    ? otaUpdate.currentBundleHash.slice(0, 6)
+    : null;
+  const hasPendingOta = Boolean(otaUpdate.supported && otaUpdate.pendingBundleHash);
+  const isCheckingAnyUpdate =
+    appUpdate.status === 'checking' || otaUpdate.status === 'checking';
   const useQrForMobileApk = isDesktopApp || !env.isMobileBrowser;
   const hasPausedDownload =
     appUpdate.status === 'available' && Boolean(appUpdate.progress && appUpdate.progress.transferred > 0);
   const pausedPercent = Math.round(appUpdate.progress?.percent ?? 0);
+
+  const handleApplyOtaNow = async () => {
+    const res = await otaUpdate.applyNow();
+    if (!res.ok && res.error) {
+      toast.error(res.error);
+    }
+  };
+
+  const handleRollbackOta = async () => {
+    const res = await otaUpdate.rollbackToBuiltIn();
+    if (!res.ok && res.error) {
+      toast.error(res.error);
+    }
+  };
 
   const handleManualUpdateAction = async () => {
     if (
@@ -56,8 +78,34 @@ export function AppInstallAboutCard() {
       appUpdate.openModal();
       return;
     }
+    if (hasPendingOta) {
+      await handleApplyOtaNow();
+      return;
+    }
+
     const result = await appUpdate.checkForUpdate({ manual: true, silent: false });
     if (result.status === 'up-to-date') {
+      if (otaUpdate.supported) {
+        const otaResult = await otaUpdate.checkForOtaUpdate({ silent: false });
+        if (otaResult.status === 'ready') {
+          const toastId = toast.success('发现新功能热更新，已下载就绪', {
+            description: '下次启动会自动生效，也可以立即刷新体验',
+            duration: 8000,
+            action: {
+              label: '立即生效',
+              onAction: () => {
+                toast.dismiss(toastId);
+                void handleApplyOtaNow();
+              },
+            },
+          });
+          return;
+        }
+        if (otaResult.status === 'error' && otaResult.errorMessage) {
+          toast.error(otaResult.errorMessage);
+          return;
+        }
+      }
       toast.success(`当前已是最新版本（v${result.currentVersion}）`);
     } else if (result.status === 'error' && result.errorMessage) {
       toast.error(result.errorMessage);
@@ -116,8 +164,10 @@ export function AppInstallAboutCard() {
     : '安装指引';
 
   const updateStatusText =
-    appUpdate.status === 'checking'
+    isCheckingAnyUpdate
       ? '正在检查最新版本...'
+      : otaUpdate.status === 'applying'
+      ? '正在应用更新...'
       : appUpdate.status === 'downloading'
       ? '正在后台下载更新'
       : appUpdate.status === 'downloaded'
@@ -126,13 +176,17 @@ export function AppInstallAboutCard() {
       ? hasPausedDownload
         ? `v${appUpdate.release.version} 已下载 ${pausedPercent}%`
         : `有可用更新 v${appUpdate.release.version}`
+      : hasPendingOta
+      ? '前端热更新已就绪，下次启动自动生效，也可立即刷新'
       : appUpdate.status === 'up-to-date'
       ? '当前已是最新版本'
       : '自动检查并安装新版本';
 
   const updateActionLabel =
-    appUpdate.status === 'checking'
+    isCheckingAnyUpdate
       ? '检查中'
+      : otaUpdate.status === 'applying'
+      ? '应用中'
       : appUpdate.status === 'downloading'
       ? '查看进度'
       : appUpdate.status === 'downloaded'
@@ -141,6 +195,8 @@ export function AppInstallAboutCard() {
       ? hasPausedDownload
         ? '继续下载'
         : '查看更新'
+      : hasPendingOta
+      ? '立即生效'
       : '检查更新';
 
   const showPwaInstallRow = !isNative && !isDesktopApp;
@@ -163,9 +219,9 @@ export function AppInstallAboutCard() {
           </h3>
           <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--text-muted)]">
             {isNative
-              ? `Android v${displayVersion}`
+              ? `Android v${displayVersion}${shortOtaHash ? ` · #${shortOtaHash}` : ''}`
               : isDesktopApp
-              ? `Desktop v${displayVersion}`
+              ? `Desktop v${displayVersion}${shortOtaHash ? ` · #${shortOtaHash}` : ''}`
               : `v${displayVersion}`}
           </span>
         </div>
@@ -199,17 +255,36 @@ export function AppInstallAboutCard() {
                       <span>已就绪</span>
                     </span>
                   )}
+                  {appUpdate.status !== 'available' &&
+                    appUpdate.status !== 'downloading' &&
+                    appUpdate.status !== 'downloaded' &&
+                    hasPendingOta && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-600 dark:text-emerald-400">
+                        <span className="text-trim">热更新已就绪</span>
+                      </span>
+                    )}
                 </div>
-                <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">{updateStatusText}</p>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-[var(--text-muted)]">
+                  <span>{updateStatusText}</span>
+                  {otaUpdate.isUsingOta && otaUpdate.status !== 'applying' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRollbackOta()}
+                      className="text-[11.5px] text-[var(--text-secondary)] underline decoration-dotted underline-offset-2 hover:text-[var(--text-primary)] cursor-pointer"
+                    >
+                      恢复内置版本
+                    </button>
+                  )}
+                </div>
               </div>
 
               {glass ? (
                 <GlassButton
                   size="sm"
                   material="clear"
-                  disabled={appUpdate.status === 'checking'}
+                  disabled={isCheckingAnyUpdate || otaUpdate.status === 'applying'}
                   icon={
-                    appUpdate.status === 'checking' ? (
+                    isCheckingAnyUpdate || otaUpdate.status === 'applying' ? (
                       <Loader2 className="animate-spin" />
                     ) : appUpdate.status === 'available' ||
                       appUpdate.status === 'downloading' ||
@@ -228,15 +303,17 @@ export function AppInstallAboutCard() {
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.96 }}
-                  disabled={appUpdate.status === 'checking'}
+                  disabled={isCheckingAnyUpdate || otaUpdate.status === 'applying'}
                   onClick={() => void handleManualUpdateAction()}
                   className={
-                    appUpdate.status === 'available' || appUpdate.status === 'downloaded'
+                    appUpdate.status === 'available' ||
+                    appUpdate.status === 'downloaded' ||
+                    hasPendingOta
                       ? 'inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-[12.5px] font-medium text-white hover:opacity-92 disabled:opacity-60 cursor-pointer'
                       : 'inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-60 cursor-pointer'
                   }
                 >
-                  {appUpdate.status === 'checking' ? (
+                  {isCheckingAnyUpdate || otaUpdate.status === 'applying' ? (
                     <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                   ) : appUpdate.status === 'available' ||
                     appUpdate.status === 'downloading' ||

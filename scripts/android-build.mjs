@@ -135,6 +135,10 @@ function main() {
       cwd: ROOT_DIR,
       env: { ...env, EBBINGHAUS_EXCLUDE_ADMIN: '1' },
     });
+    runOrFail(process.execPath, [path.join(ROOT_DIR, 'scripts', 'build-ota-bundle.mjs'), '--meta-only'], {
+      cwd: ROOT_DIR,
+      env,
+    });
     runOrFail('npx', ['cap', 'sync', 'android'], { cwd: ROOT_DIR, env });
   }
 

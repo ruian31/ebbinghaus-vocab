@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 declare const __APP_VERSION__: string;
+declare const __APP_NATIVE_API_VERSION__: number;
 
 interface EbbinghausDesktopPrefs {
   closeToTray: boolean;
@@ -61,6 +62,50 @@ interface EbbinghausDesktopUpdaterBridge {
   onStateChange: (listener: (state: DesktopUpdateState) => void) => () => void;
 }
 
+interface DesktopOtaState {
+  supported: boolean;
+  platform: 'electron' | 'android' | 'web';
+  nativeVersion: string;
+  nativeApiVersion: number;
+  builtInBundleHash: string | null;
+  builtInBundleVersion: string | null;
+  currentBundleHash: string | null;
+  currentBundleVersion: string | null;
+  pendingBundleHash: string | null;
+  pendingBundleVersion: string | null;
+  isUsingOta: boolean;
+  rolledBackFrom: string | null;
+  lastCheckedAt: number | null;
+}
+
+interface DesktopOtaManifestSummary {
+  bundleVersion: string;
+  bundleHash: string;
+  minNativeVersion: string;
+  nativeApiVersion: number;
+  size?: number;
+  publishedAt?: string;
+  notes?: string[];
+}
+
+interface DesktopOtaCheckResult {
+  status: 'up-to-date' | 'ready' | 'requires-native-update' | 'error';
+  manifest?: DesktopOtaManifestSummary;
+  errorMessage?: string;
+  state?: DesktopOtaState;
+}
+
+interface EbbinghausDesktopOtaBridge {
+  getState: () => Promise<DesktopOtaState | null>;
+  checkAndDownload: (options?: {
+    manifestUrl?: string;
+    force?: boolean;
+  }) => Promise<DesktopOtaCheckResult>;
+  applyNow: () => Promise<{ ok: boolean; error?: string; state?: DesktopOtaState }>;
+  confirmReady: () => Promise<DesktopOtaState | null>;
+  rollbackToBuiltIn: () => Promise<{ ok: boolean; error?: string; state?: DesktopOtaState }>;
+}
+
 interface EbbinghausDesktopBridge {
   readonly isElectron: true;
   readonly platform: string;
@@ -70,6 +115,7 @@ interface EbbinghausDesktopBridge {
   showWindow: () => Promise<void>;
   hideToTray: () => Promise<void>;
   updater?: EbbinghausDesktopUpdaterBridge;
+  ota?: EbbinghausDesktopOtaBridge;
 }
 
 interface Window {
@@ -85,6 +131,7 @@ interface ImportMetaEnv {
   readonly VITE_DICT_REMOTE_BASE_URL?: string;
   readonly VITE_ANDROID_APK_URL?: string;
   readonly VITE_SITE_URL?: string;
+  readonly VITE_OTA_MANIFEST_URL?: string;
 }
 
 interface ImportMeta {

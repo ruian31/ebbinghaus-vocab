@@ -85,12 +85,39 @@ export async function resolveStaticAssetPath(distDir, rawPathname) {
 }
 
 /**
+ * 解析带热更叠层的静态资源路径：
+ * - 非 /dicts/ 请求：优先从 otaDir 读取（含 SPA index.html 回退），静态资源缺失时再回退到内置 distDir
+ * - /dicts/ 请求：优先查 otaDir 精确文件，缺失时回退内置 distDir（无需在热更包里重复携带 43MB 离线词库）
+ */
+export async function resolveOverlayStaticAssetPath({ distDir, otaDir, pathname }) {
+  if (!otaDir) {
+    return resolveStaticAssetPath(distDir, pathname);
+  }
+
+  const normalizedPath = String(pathname || '/');
+  const isDictPath = normalizedPath === '/dicts' || normalizedPath.startsWith('/dicts/');
+  if (isDictPath) {
+    const otaDict = await resolveStaticAssetPath(otaDir, normalizedPath);
+    if (otaDict) return otaDict;
+    return resolveStaticAssetPath(distDir, normalizedPath);
+  }
+
+  const otaFile = await resolveStaticAssetPath(otaDir, normalizedPath);
+  if (otaFile) {
+    return otaFile;
+  }
+
+  return resolveStaticAssetPath(distDir, normalizedPath);
+}
+
+/**
  * 创建 Electron 自定义协议处理器：
  * - /api/ai-proxy、/api/tts 与 /api/releases/latest 直接复用 worker 模块
- * - 其余静态资源与 SPA 路由从 distDir 安全提供
+ * - 其余静态资源与 SPA 路由优先从热更目录（若有）提供，/dicts/* 与缺失静态资产安全回退内置 distDir
  */
 export function createAppProtocolHandler({
   distDir,
+  getOtaDir,
   handleAiProxy,
   handleTtsProxy,
   handleReleaseProxy,
@@ -149,7 +176,12 @@ export function createAppProtocolHandler({
       return handleReleaseProxy(forwardedReq, { allowLocalhost: true });
     }
 
-    const filePath = await resolveStaticAssetPath(distDir, url.pathname);
+    const activeOtaDir = typeof getOtaDir === 'function' ? getOtaDir() : null;
+    const filePath = await resolveOverlayStaticAssetPath({
+      distDir,
+      otaDir: activeOtaDir,
+      pathname: url.pathname,
+    });
     if (!filePath) {
       return new Response('Not Found', {
         status: 404,

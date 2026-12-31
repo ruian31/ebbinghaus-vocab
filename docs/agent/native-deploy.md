@@ -17,8 +17,9 @@
 - `scripts/android-build.mjs`：离线 APK 构建脚本（自动剥离 `CAP_SERVER_URL`、执行前端构建、`cap sync`、Gradle 打包与 `adb` 安装）
 - `cloudflare.config.ts`、`worker/ai-proxy.mjs`、`worker/tts-proxy.mjs`、`worker/release-proxy.mjs`、`scripts/build-cf-worker.mjs`：Cloudflare Workers 静态 SPA + 无状态 `/api/ai-proxy` 跨域转发、`/api/tts` 语音代理与 `/api/releases/latest` 边缘缓存版本检查接口
 - `src/lib/platform/appUpdate.ts`、`src/lib/platform/androidUpdate.ts`、`src/hooks/platform/useAppUpdate.ts`、`src/components/ui/AppUpdateModal.tsx`：仅面向 Electron 桌面端与 Android 原生端的应用内更新检查、进度下载与安装弹窗（Web/PWA 端不展示）
+- `ota.config.json`、`scripts/build-ota-bundle.mjs`、`electron/otaZip.mjs`、`electron/otaUpdater.mjs`、`android/app/src/main/java/app/ebbinghaus/vocab/OtaBundleManager.java`、`OtaUpdaterPlugin.java`、`src/lib/platform/otaUpdate.ts`、`src/hooks/platform/useOtaUpdate.ts`：自托管前端 OTA 热更新管道（复用 Cloudflare Workers `/ota/manifest.json` 与 ~1MB 精简包、SHA-256 校验、`/dicts/*` 内置叠层回退、启动看门狗自动回滚、后台静默下载并在下次启动生效）
 - `electron/updater.mjs` & `android/app/src/main/java/app/ebbinghaus/vocab/AppUpdatePlugin.java`：Electron `electron-updater` 自动更新（含缺失 yml 时直链进度下载降级）与 Android 原生 APK 进度下载 + FileProvider 调起系统安装插件
-- `src/lib/__tests__/reminders.test.ts`、`src/lib/__tests__/speech.test.ts`、`src/lib/__tests__/appUpdate.test.ts`、`src/lib/__tests__/releaseProxy.test.ts`、`electron/__tests__/updater.test.mjs`：提醒排期、跨端发音与客户端更新单元测试
+- `src/lib/__tests__/reminders.test.ts`、`src/lib/__tests__/speech.test.ts`、`src/lib/__tests__/appUpdate.test.ts`、`src/lib/__tests__/otaUpdate.test.ts`、`src/lib/__tests__/releaseProxy.test.ts`、`electron/__tests__/updater.test.mjs`、`electron/__tests__/ota.test.mjs`：提醒排期、跨端发音、客户端更新与前端热更新单元测试
 
 ---
 
@@ -89,9 +90,9 @@
 - 跨域与语音代理：`worker/ai-proxy.mjs` 处理 `/api/ai-proxy`（无状态 AI 转发，内置同源校验、AI 路径与请求体结构约束、SSRF 与 30 次/分钟限流），并挂载 `worker/tts-proxy.mjs` 处理 `/api/tts`（同源防盗链英文例句语音代理，内置 30 天 Cloudflare 边缘缓存与 60 次/分钟限流，区分 `en-GB`/`en-US`）；本地开发由 `vite.config.ts` 复用同一处理器。其余静态资源直接走边缘资产托管。
 - 部署命令：
   ```bash
-  npm run deploy    # 等价于 npm run build && node scripts/build-cf-worker.mjs && cf deploy --prebuilt
+  npm run deploy    # 等价于 npm run build && node scripts/build-ota-bundle.mjs && node scripts/build-cf-worker.mjs && cf deploy --prebuilt
   ```
-- 部署后同时承担 Web PWA 托管、AI 助记跨域代理与原生 App 词库云端热更源（依赖 `public/_headers` 对 `/dicts/*` 的 CORS 与缓存头）。
+- 部署后同时承担 Web PWA 托管、AI 助记跨域代理、原生 App 词库云端热更源（`/dicts/*`）与前端 OTA 热更新分发源（`/ota/manifest.json` + `/ota/bundle-<hash>.zip`，依赖 `public/_headers` 缓存与 CORS 规则）。改动仅涉及 `src/` 前端代码时直接 `npm run deploy` 即可覆盖 Web / Android / Electron 三端；若改动原生插件或 Electron 主进程，请递增 `ota.config.json` 中的 `minNativeVersion` / `nativeApiVersion` 并发布完整 Release。
 
 ---
 

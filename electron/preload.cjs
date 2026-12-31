@@ -29,4 +29,11 @@ contextBridge.exposeInMainWorld('ebbinghausDesktop', {
       };
     },
   },
+  ota: {
+    getState: () => ipcRenderer.invoke('desktop:ota-get-state'),
+    checkAndDownload: (options) => ipcRenderer.invoke('desktop:ota-check', options),
+    applyNow: () => ipcRenderer.invoke('desktop:ota-apply'),
+    confirmReady: () => ipcRenderer.invoke('desktop:ota-confirm-ready'),
+    rollbackToBuiltIn: () => ipcRenderer.invoke('desktop:ota-rollback'),
+  },
 });

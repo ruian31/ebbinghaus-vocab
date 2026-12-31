@@ -19,6 +19,7 @@ import { handleAiProxyRequest } from '../worker/ai-proxy.mjs';
 import { handleTtsProxyRequest } from '../worker/tts-proxy.mjs';
 import { handleReleaseProxyRequest } from '../worker/release-proxy.mjs';
 import { createDesktopUpdater } from './updater.mjs';
+import { createElectronOtaUpdater } from './otaUpdater.mjs';
 import {
   APP_HOST,
   APP_ORIGIN,
@@ -61,6 +62,7 @@ let isQuitting = false;
 let desktopPrefs = { ...DEFAULT_DESKTOP_PREFS };
 let saveBoundsTimer = null;
 let desktopUpdater = null;
+let desktopOtaUpdater = null;
 
 function getWindowStatePath() {
   return path.join(app.getPath('userData'), 'window-state.json');
@@ -431,6 +433,19 @@ function registerIpcHandlers() {
   ipcMain.handle('desktop:update-show-folder', () =>
     desktopUpdater?.showDownloadedInFolder() ?? { ok: false }
   );
+  ipcMain.handle('desktop:ota-get-state', () => desktopOtaUpdater?.getState() ?? null);
+  ipcMain.handle('desktop:ota-check', (_event, options) =>
+    desktopOtaUpdater?.checkAndDownload(options || {}) ?? { status: 'error', errorMessage: '热更新服务未就绪' }
+  );
+  ipcMain.handle('desktop:ota-apply', () =>
+    desktopOtaUpdater?.applyNow() ?? { ok: false, error: '热更新服务未就绪' }
+  );
+  ipcMain.handle('desktop:ota-confirm-ready', () =>
+    desktopOtaUpdater?.confirmReady() ?? null
+  );
+  ipcMain.handle('desktop:ota-rollback', () =>
+    desktopOtaUpdater?.rollbackToBuiltIn() ?? { ok: false, error: '热更新服务未就绪' }
+  );
 }
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -441,7 +456,7 @@ if (!gotSingleInstanceLock) {
     showAndFocusWindow();
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     if (process.platform === 'win32') {
       app.setAppUserModelId('app.ebbinghaus.vocab');
     }
@@ -465,10 +480,35 @@ if (!gotSingleInstanceLock) {
     }
 
     if (!DEV_SERVER_URL) {
+      let nativeApiVersion = 1;
+      try {
+        const otaCfg = JSON.parse(fs.readFileSync(path.join(APP_ROOT, 'ota.config.json'), 'utf8'));
+        const parsedApi = Number(otaCfg?.nativeApiVersion);
+        if (Number.isInteger(parsedApi) && parsedApi > 0) {
+          nativeApiVersion = parsedApi;
+        }
+      } catch {
+        // default to 1
+      }
+
+      desktopOtaUpdater = createElectronOtaUpdater({
+        userDataDir: app.getPath('userData'),
+        distDir: DIST_DIR,
+        nativeVersion: app.getVersion(),
+        nativeApiVersion,
+        onReloadWindow: async () => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            await mainWindow.loadURL(`${APP_ORIGIN}/`);
+          }
+        },
+      });
+      await desktopOtaUpdater.initOnBoot();
+
       protocol.handle(
         APP_SCHEME,
         createAppProtocolHandler({
           distDir: DIST_DIR,
+          getOtaDir: () => desktopOtaUpdater?.getActiveOtaDir() ?? null,
           handleAiProxy: handleAiProxyRequest,
           handleTtsProxy: handleTtsProxyRequest,
           handleReleaseProxy: handleReleaseProxyRequest,
