@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { BookMarked, ChevronDown, Layers, ListChecks, Undo2 } from 'lucide-react';
 import { GlassButton, GlassCounter } from '@/components/liquid-glass';
 import { toast } from '@/components/ui/Toast';
+import { CurveLoadingMark } from '../components/ui/CurveLoadingMark';
 import { useLiquidGlassEnabled } from '../lib/ui/liquidGlassMode';
 import type {
   AiMnemonicStyle,
@@ -792,8 +793,9 @@ export const StudyPage = memo(function StudyPage({
 
         <div className="w-full max-w-[356px] sm:max-w-[420px] md:max-w-[580px] space-y-3.5 md:space-y-5">
           {loading ? (
-            <div className={`flex ${FLASHCARD_HEIGHT_CLASS} w-full items-center justify-center text-[13.5px] text-[var(--text-muted)]`}>
-              正在准备今日复习计划...
+            <div className={`flex ${FLASHCARD_HEIGHT_CLASS} w-full flex-col items-center justify-center gap-3 text-[13px] text-[var(--text-muted)]`}>
+              <CurveLoadingMark size="sm" loop />
+              <span>正在准备今日复习计划…</span>
             </div>
           ) : noBookSelected ? (
             <EmptyBookWelcome

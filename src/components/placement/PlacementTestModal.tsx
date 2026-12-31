@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Loader2, RefreshCw, X } from 'lucide-react';
+import { RefreshCw, X } from 'lucide-react';
 import { GlassCard } from '@/components/liquid-glass';
 import type {
   AccentType,
@@ -35,6 +35,7 @@ import { useGlassReady } from '../../hooks/ui/useGlassReady';
 import { useIsMobile } from '../../hooks/ui/useIsMobile';
 import { useLiquidGlassEnabled } from '../../lib/ui/liquidGlassMode';
 import { ModalBackdrop } from '../ui/ModalBackdrop';
+import { CurveLoadingMark } from '../ui/CurveLoadingMark';
 import { BookPreviewView } from '../vocab/BookPreviewView';
 import { PlacementQuizStep } from './PlacementQuizStep';
 import { PlacementResultStep } from './PlacementResultStep';
@@ -439,9 +440,9 @@ export function PlacementTestModal({
                     <X className="h-4 w-4" />
                   </button>
                 </div>
-                <div className="flex flex-1 flex-col items-center justify-center gap-2.5 text-[13.5px] text-[var(--text-muted)]">
-                  <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
-                  <span>正在准备分级测验题库...</span>
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[13px] text-[var(--text-muted)]">
+                  <CurveLoadingMark size="sm" loop />
+                  <span>正在准备分级测验题库…</span>
                 </div>
               </div>
             ) : bankError && stage !== 'result' ? (

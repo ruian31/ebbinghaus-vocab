@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
+import { CurveLoadingMark } from './CurveLoadingMark';
 
 export interface GlassModeTransitionState {
   /** Target mode: true = enabling Liquid Glass, false = switching to classic mode */
@@ -48,39 +49,15 @@ export function GlassModeTransitionOverlay({
               : 'pointer-events-auto'
           }`}
         >
-          <motion.div
-            initial={{ scale: 0.92, opacity: 0.6 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="flex h-[52px] w-[52px] items-center justify-center overflow-hidden rounded-[14px] shadow-[var(--card-shadow)]"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 128 128"
-              aria-hidden="true"
-              className="h-full w-full"
-            >
-              <rect width="128" height="128" fill="#2563EB" />
-              <path
-                d="M24 38 C36 86, 52 94, 62 50 C70 84, 86 88, 104 58"
-                fill="none"
-                stroke="#FFFFFF"
-                strokeWidth="10"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <circle cx="62" cy="50" r="6" fill="#93C5FD" />
-              <circle cx="104" cy="58" r="6" fill="#86EFAC" />
-            </svg>
-          </motion.div>
+          <CurveLoadingMark size="md" />
 
           <div className="flex flex-col items-center gap-2.5">
-            <span className="text-[15.5px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+            <span className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
               {transition.target ? '正在开启液态玻璃动效' : '正在切换至经典轻量界面'}
             </span>
 
             <div
-              className="h-[4px] w-[156px] overflow-hidden rounded-full bg-slate-400/22 dark:bg-slate-400/16"
+              className="h-[3.5px] w-[132px] overflow-hidden rounded-full bg-slate-400/22 dark:bg-slate-400/16"
               aria-hidden="true"
             >
               <motion.div
@@ -89,7 +66,7 @@ export function GlassModeTransitionOverlay({
                   scaleX: Math.max(0, Math.min(1, transition.progress / 100)),
                 }}
                 transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#2563eb] to-[#60a5fa] dark:from-[#3b82f6] dark:to-[#60a5fa] will-change-transform"
+                className="h-full w-full origin-left rounded-full bg-gradient-to-r from-[#2563eb] to-[#10b981] dark:from-[#3b82f6] dark:to-[#34d399] will-change-transform"
               />
             </div>
 
