@@ -15,6 +15,7 @@ type DesktopUpdateStatus =
   | 'not-available'
   | 'downloading'
   | 'downloaded'
+  | 'installing'
   | 'error';
 
 type DesktopUpdateMode = 'electron-auto' | 'electron-direct';

@@ -8,6 +8,7 @@ import {
   normalizeReleasePayload,
   parseReleaseNotes,
   parseSemver,
+  resolveAppUpdateViewFlags,
   resolveReleaseCheckUrls,
   selectPlatformReleaseAsset,
   shouldAutoPresentUpdate,
@@ -217,5 +218,64 @@ describe('appUpdate release notes, gating & formatting', () => {
     const urls = resolveReleaseCheckUrls('https://app.ebbinghaus-vocab.workers.dev/', true);
     expect(urls[0]).toBe('https://app.ebbinghaus-vocab.workers.dev/api/releases/latest?refresh=1');
     expect(urls[1]).toContain('api.github.com/repos/ruian31/ebbinghaus-vocab/releases/latest');
+  });
+
+  it('never classifies installing or install-error with downloaded file as paused download', () => {
+    const fullProgress = {
+      percent: 100,
+      transferred: 112_785_272,
+      total: 112_785_272,
+      bytesPerSecond: 0,
+    };
+
+    expect(
+      resolveAppUpdateViewFlags({
+        status: 'installing',
+        progress: fullProgress,
+        downloadedFilePath: '/tmp/ebbinghaus-vocab_1.4.0_amd64.deb',
+      })
+    ).toMatchObject({
+      isInstalling: true,
+      isDownloaded: false,
+      hasDownloadedFile: true,
+      hasInstallError: false,
+      hasPausedProgress: false,
+    });
+
+    expect(
+      resolveAppUpdateViewFlags({
+        status: 'error',
+        progress: fullProgress,
+        downloadedFilePath: '/tmp/ebbinghaus-vocab_1.4.0_amd64.deb',
+      })
+    ).toMatchObject({
+      isError: true,
+      hasDownloadedFile: true,
+      hasInstallError: true,
+      hasPausedProgress: false,
+    });
+
+    expect(
+      resolveAppUpdateViewFlags({
+        status: 'available',
+        progress: { percent: 45, transferred: 50_000_000, total: 112_785_272, bytesPerSecond: 0 },
+        downloadedFilePath: null,
+      })
+    ).toMatchObject({
+      hasInstallError: false,
+      hasPausedProgress: true,
+    });
+
+    expect(
+      resolveAppUpdateViewFlags({
+        status: 'error',
+        progress: { percent: 45, transferred: 50_000_000, total: 112_785_272, bytesPerSecond: 0 },
+        downloadedFilePath: null,
+      })
+    ).toMatchObject({
+      isError: true,
+      hasInstallError: false,
+      hasPausedProgress: true,
+    });
   });
 });

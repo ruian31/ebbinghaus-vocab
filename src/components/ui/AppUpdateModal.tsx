@@ -9,6 +9,7 @@ import {
   ChevronDown,
   Download,
   FolderOpen,
+  Loader2,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
@@ -19,6 +20,7 @@ import {
   formatByteSize,
   formatTransferSpeed,
   parseReleaseNotes,
+  resolveAppUpdateViewFlags,
   splitReleaseBullet,
   type AppReleaseInfo,
   type AppUpdateMode,
@@ -42,11 +44,13 @@ export interface AppUpdateModalProps {
   mode: AppUpdateMode;
   release: AppReleaseInfo | null;
   progress: AppUpdateProgress | null;
+  downloadedFilePath?: string | null;
   errorMessage: string | null;
   needsInstallPermission: boolean;
   onStartDownload: () => void;
   onCancelDownload: () => void;
   onInstallUpdate: () => void;
+  onOpenDownloadedFile?: () => void;
   onRevealDownloadedFile: () => void;
   onOpenReleasePage: () => void;
   onRemindLater: () => void;
@@ -103,11 +107,13 @@ export function AppUpdateModal({
   mode,
   release,
   progress,
+  downloadedFilePath,
   errorMessage,
   needsInstallPermission,
   onStartDownload,
   onCancelDownload,
   onInstallUpdate,
+  onOpenDownloadedFile,
   onRevealDownloadedFile,
   onOpenReleasePage,
   onRemindLater,
@@ -163,13 +169,14 @@ export function AppUpdateModal({
     [platform, electronPlatform, mode]
   );
 
-  const isDownloading = status === 'downloading';
-  const isDownloaded = status === 'downloaded';
-  const isInstalling = status === 'installing';
-  const isError = status === 'error';
-  const hasPausedProgress = Boolean(
-    !isDownloading && !isDownloaded && progress && progress.transferred > 0
-  );
+  const {
+    isDownloading,
+    isDownloaded,
+    isInstalling,
+    isError,
+    hasInstallError,
+    hasPausedProgress,
+  } = resolveAppUpdateViewFlags({ status, progress, downloadedFilePath });
 
   const percent = Math.max(0, Math.min(100, Math.round(progress?.percent ?? 0)));
   const speedText = progress?.bytesPerSecond ? formatTransferSpeed(progress.bytesPerSecond) : '';
@@ -258,7 +265,7 @@ export function AppUpdateModal({
                 alt="艾宾浩斯背单词"
                 className="h-12 w-12 rounded-[14px] object-cover shadow-[0_6px_18px_rgba(15,23,42,0.14)] ring-1 ring-black/8 dark:ring-white/14"
               />
-              {isDownloaded && (
+              {(isDownloaded || isInstalling) && (
                 <span className="absolute -right-1 -bottom-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm ring-2 ring-white dark:ring-[#151a24]">
                   <Check className="h-3 w-3" strokeWidth={3} />
                 </span>
@@ -268,13 +275,19 @@ export function AppUpdateModal({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-[17px] font-semibold leading-tight tracking-[-0.02em] text-[var(--text-primary)]">
-                  {isDownloaded
+                  {isInstalling
+                    ? platform === 'electron' && mode === 'electron-auto'
+                      ? '正在安装并重启'
+                      : '正在打开安装程序'
+                    : isDownloaded
                     ? '新版本已准备就绪'
                     : isDownloading
                     ? '正在下载更新'
+                    : hasInstallError
+                    ? '自动安装未能完成'
                     : `版本 ${targetVersion ? `v${targetVersion}` : '更新'}`}
                 </h3>
-                {!isDownloaded && !isDownloading && (
+                {!isDownloaded && !isDownloading && !isInstalling && !hasInstallError && (
                   <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
                     新版本
                   </span>
@@ -468,6 +481,21 @@ export function AppUpdateModal({
           </div>
         )}
 
+        {isInstalling && (
+          <div className="px-5 pt-2 pb-1 sm:px-6">
+            <div className="flex items-center gap-2 rounded-2xl bg-[var(--accent-soft)] px-3.5 py-2.5 text-[12.5px] text-[var(--accent)]">
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+              <span>
+                {platform === 'electron' && mode === 'electron-auto'
+                  ? electronPlatform === 'linux'
+                    ? '正在请求系统授权并安装 .deb 更新，若弹出密码框请输入密码以完成升级...'
+                    : '正在启动安装程序并重启应用，请稍候...'
+                  : '正在调起系统安装器...'}
+              </span>
+            </div>
+          </div>
+        )}
+
         {isDownloaded && !needsInstallPermission && (
           <div className="px-5 pt-2 pb-1 sm:px-6">
             <div className="flex items-center gap-2 rounded-2xl bg-emerald-500/10 px-3.5 py-2.5 text-[12.5px] text-emerald-700 dark:text-emerald-300">
@@ -504,9 +532,49 @@ export function AppUpdateModal({
         <div className="mx-5 sm:mx-6 mt-1 h-px bg-black/[0.05] dark:bg-white/[0.07]" />
 
         <div className="px-5 py-3.5 sm:px-6 sm:py-4">
-          {isDownloaded ? (
+          {isDownloaded || isInstalling ? (
             <div className="flex items-center justify-between gap-2.5">
               {platform === 'electron' && mode === 'electron-direct' ? (
+                <button
+                  type="button"
+                  disabled={isInstalling}
+                  onClick={onRevealDownloadedFile}
+                  className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--text-muted)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] disabled:opacity-50 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                >
+                  <FolderOpen className="h-3.5 w-3.5 shrink-0" />
+                  <span>在文件夹中显示</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isInstalling}
+                  onClick={onClose}
+                  className="rounded-full px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--text-muted)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] disabled:opacity-50 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                >
+                  {platform === 'electron' &&
+                  mode === 'electron-auto' &&
+                  electronPlatform !== 'linux'
+                    ? '退出时自动安装'
+                    : '稍后安装'}
+                </button>
+              )}
+
+              {renderPrimaryButton({
+                label: primaryInstallLabel,
+                icon: isInstalling ? (
+                  <Loader2 className="animate-spin" />
+                ) : platform === 'android' && needsInstallPermission ? (
+                  <ArrowUpRight />
+                ) : (
+                  <RotateCcw />
+                ),
+                disabled: isInstalling,
+                onClick: onInstallUpdate,
+              })}
+            </div>
+          ) : hasInstallError ? (
+            <div className="flex items-center justify-between gap-2.5">
+              {platform === 'electron' ? (
                 <button
                   type="button"
                   onClick={onRevealDownloadedFile}
@@ -521,23 +589,37 @@ export function AppUpdateModal({
                   onClick={onClose}
                   className="rounded-full px-2.5 py-1.5 text-[12.5px] font-medium text-[var(--text-muted)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
-                  {platform === 'electron' && mode === 'electron-auto'
-                    ? '退出时自动安装'
-                    : '稍后安装'}
+                  稍后安装
                 </button>
               )}
 
-              {renderPrimaryButton({
-                label: primaryInstallLabel,
-                icon:
-                  platform === 'android' && needsInstallPermission ? (
-                    <ArrowUpRight />
+              <div className="flex items-center gap-2">
+                {platform === 'electron' &&
+                  mode === 'electron-auto' &&
+                  onOpenDownloadedFile &&
+                  (useWebGL ? (
+                    <GlassButton size="md" material="clear" onClick={onOpenDownloadedFile}>
+                      打开安装包
+                    </GlassButton>
                   ) : (
-                    <RotateCcw />
-                  ),
-                disabled: isInstalling,
-                onClick: onInstallUpdate,
-              })}
+                    <button
+                      type="button"
+                      onClick={onOpenDownloadedFile}
+                      className={secondaryBtnClass}
+                    >
+                      打开安装包
+                    </button>
+                  ))}
+
+                {renderPrimaryButton({
+                  label:
+                    platform === 'electron' && mode === 'electron-direct'
+                      ? '打开安装包'
+                      : '重试安装',
+                  icon: <RotateCcw />,
+                  onClick: onInstallUpdate,
+                })}
+              </div>
             </div>
           ) : isDownloading ? (
             <div className="flex items-center justify-between gap-2.5">

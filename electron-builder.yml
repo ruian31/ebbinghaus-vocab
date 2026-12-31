@@ -19,9 +19,8 @@ files:
   - "!dist/ota/**"
   - electron/**/*
   - "!electron/__tests__/**"
-  - worker/ai-proxy.mjs
-  - worker/tts-proxy.mjs
-  - worker/release-proxy.mjs
+  - worker/*.mjs
+  - "!worker/__tests__/**"
   - package.json
   - ota.config.json
   - "!node_modules/**"

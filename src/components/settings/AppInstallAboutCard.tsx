@@ -73,7 +73,9 @@ export function AppInstallAboutCard() {
     if (
       appUpdate.status === 'available' ||
       appUpdate.status === 'downloading' ||
-      appUpdate.status === 'downloaded'
+      appUpdate.status === 'downloaded' ||
+      appUpdate.status === 'installing' ||
+      (appUpdate.status === 'error' && Boolean(appUpdate.downloadedFilePath))
     ) {
       appUpdate.openModal();
       return;
@@ -170,8 +172,12 @@ export function AppInstallAboutCard() {
       ? '正在应用更新...'
       : appUpdate.status === 'downloading'
       ? '正在后台下载更新'
+      : appUpdate.status === 'installing'
+      ? '正在安装更新...'
       : appUpdate.status === 'downloaded'
       ? '新版本已就绪，点击安装'
+      : appUpdate.status === 'error' && appUpdate.downloadedFilePath
+      ? '安装包已就绪，点击查看安装指引'
       : appUpdate.status === 'available' && appUpdate.release
       ? hasPausedDownload
         ? `v${appUpdate.release.version} 已下载 ${pausedPercent}%`
@@ -189,8 +195,12 @@ export function AppInstallAboutCard() {
       ? '应用中'
       : appUpdate.status === 'downloading'
       ? '查看进度'
+      : appUpdate.status === 'installing'
+      ? '安装中'
       : appUpdate.status === 'downloaded'
       ? '立即安装'
+      : appUpdate.status === 'error' && appUpdate.downloadedFilePath
+      ? '查看安装'
       : appUpdate.status === 'available'
       ? hasPausedDownload
         ? '继续下载'

@@ -111,6 +111,22 @@ export function parseContentRangeTotal(contentRange) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
+export function formatDesktopInstallError(err, platform = process.platform) {
+  const raw = (err instanceof Error ? err.message : String(err || '')).trim();
+  if (platform === 'linux') {
+    if (/exited with code 126|dismiss|cancel|not authorized/i.test(raw)) {
+      return '已取消管理员授权，未执行安装；可点击「重试安装」，或点击「打开安装包」/「在文件夹中显示」手动安装';
+    }
+    if (/exited with code 127|no authentication agent|pkexec/i.test(raw)) {
+      return '当前桌面环境未启用图形授权代理（Polkit），无法自动提权安装 .deb；可点击「打开安装包」或「在文件夹中显示」，在终端执行 sudo dpkg -i 完成升级';
+    }
+    if (/\bdpkg\b|\bapt(?:-get)?\b/i.test(raw)) {
+      return '系统包管理器安装失败，请点击「在文件夹中显示」后在终端执行 sudo apt install 手动安装';
+    }
+  }
+  return raw ? `启动自动安装失败：${raw}` : '启动自动安装失败，请重试或手动打开安装包';
+}
+
 /**
  * 通用 HTTP Range 断点续传下载器（供桌面端自动更新预缓存与直链安装包下载复用）
  */
@@ -441,11 +457,15 @@ export function createDesktopUpdater({
   shell,
   getMainWindow,
   onBeforeQuitForUpdate,
+  onCancelQuitForUpdate,
+  autoUpdaterOverride,
+  platformOverride,
+  isPackagedOverride,
 }) {
-  const platform = process.platform;
-  const isPackaged = Boolean(app.isPackaged);
-  const updaterMod = isPackaged ? loadElectronUpdaterModule() : null;
-  const autoUpdater = updaterMod?.autoUpdater ?? null;
+  const platform = platformOverride ?? process.platform;
+  const isPackaged = isPackagedOverride ?? Boolean(app.isPackaged);
+  const updaterMod = autoUpdaterOverride ? null : isPackaged ? loadElectronUpdaterModule() : null;
+  const autoUpdater = autoUpdaterOverride ?? updaterMod?.autoUpdater ?? null;
   const CancellationToken = updaterMod?.CancellationToken ?? null;
 
   let state = {
@@ -537,9 +557,45 @@ export function createDesktopUpdater({
     return { kind: 'none', filePath: null, progress: null };
   }
 
+  async function findValidPendingAutoUpdate(ctx) {
+    if (!autoUpdater || !ctx?.fileName || !ctx?.sha512) return null;
+    if (typeof autoUpdater.getOrCreateDownloadHelper !== 'function') return null;
+    try {
+      const helper = await autoUpdater.getOrCreateDownloadHelper();
+      const pendingDir = helper?.cacheDirForPendingUpdate;
+      if (!pendingDir) return null;
+      const infoPath = path.join(pendingDir, 'update-info.json');
+      if (!fs.existsSync(infoPath)) return null;
+      const cachedInfo = JSON.parse(fs.readFileSync(infoPath, 'utf8'));
+      if (cachedInfo?.fileName !== ctx.fileName || cachedInfo?.sha512 !== ctx.sha512) {
+        return null;
+      }
+      const pendingFile = path.join(pendingDir, ctx.fileName);
+      if (!fs.existsSync(pendingFile)) return null;
+      const stat = fs.statSync(pendingFile);
+      if (stat.size <= 0 || (ctx.size > 0 && stat.size !== ctx.size)) {
+        return null;
+      }
+      return { filePath: pendingFile, size: stat.size };
+    } catch {
+      return null;
+    }
+  }
+
+  function handleInstallFailure(err) {
+    if (state.status !== 'installing') return;
+    if (typeof onCancelQuitForUpdate === 'function') {
+      onCancelQuitForUpdate();
+    }
+    setState({
+      status: 'error',
+      errorMessage: formatDesktopInstallError(err, platform),
+    });
+  }
+
   if (autoUpdater) {
     autoUpdater.autoDownload = false;
-    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.autoInstallOnAppQuit = platform !== 'linux';
     autoUpdater.allowPrerelease = false;
     autoUpdater.logger = null;
 
@@ -565,11 +621,25 @@ export function createDesktopUpdater({
 
     autoUpdater.on('update-downloaded', (info) => {
       activeCancellationToken = null;
-      const total = state.progress?.total || state.release?.assetSize || 0;
+      const resolvedFilePath =
+        typeof info?.downloadedFile === 'string' && info.downloadedFile
+          ? info.downloadedFile
+          : typeof autoUpdater.downloadedUpdateHelper?.file === 'string' &&
+            autoUpdater.downloadedUpdateHelper.file
+          ? autoUpdater.downloadedUpdateHelper.file
+          : state.downloadedFilePath;
+      let total = state.progress?.total || state.release?.assetSize || 0;
+      if (total <= 0 && resolvedFilePath && fs.existsSync(resolvedFilePath)) {
+        try {
+          total = fs.statSync(resolvedFilePath).size;
+        } catch {
+          // ignore
+        }
+      }
       setState({
         status: 'downloaded',
         mode: 'electron-auto',
-        downloadedFilePath: typeof info?.downloadedFile === 'string' ? info.downloadedFile : null,
+        downloadedFilePath: resolvedFilePath || null,
         progress: {
           percent: 100,
           transferred: total,
@@ -582,6 +652,10 @@ export function createDesktopUpdater({
 
     autoUpdater.on('error', (err) => {
       if (state.mode !== 'electron-auto') return;
+      if (state.status === 'installing') {
+        handleInstallFailure(err);
+        return;
+      }
       if (state.status !== 'downloading') return;
       activeCancellationToken = null;
       const msg = err instanceof Error ? err.message : String(err || '自动更新下载失败');
@@ -600,7 +674,7 @@ export function createDesktopUpdater({
   }
 
   async function check(options = {}) {
-    if (state.status === 'downloading') {
+    if (state.status === 'downloading' || state.status === 'installing') {
       return state;
     }
 
@@ -678,6 +752,29 @@ export function createDesktopUpdater({
             assetSize: expectedSize,
             assetUrl: resolvedAssetUrl,
           };
+
+          // 若 electron-updater 的 pending 目录已有校验匹配的安装包，直接恢复为已下载就绪态（免重复下载）
+          if (autoUpdateContext) {
+            const pendingCached = await findValidPendingAutoUpdate(autoUpdateContext);
+            if (pendingCached) {
+              state = {
+                ...state,
+                mode: 'electron-auto',
+                currentVersion,
+                release: mergedRelease,
+                downloadedFilePath: pendingCached.filePath,
+                errorMessage: null,
+              };
+              try {
+                await autoUpdater.downloadUpdate();
+                if (state.status === 'downloaded') {
+                  return state;
+                }
+              } catch {
+                // 缓存恢复失败时回退为可下载状态
+              }
+            }
+          }
 
           // 检查本地断点续传缓存进度
           let savedProgress = null;
@@ -797,6 +894,10 @@ export function createDesktopUpdater({
       // ignore
     }
 
+    state = {
+      ...state,
+      downloadedFilePath: pendingFile,
+    };
     await autoUpdater.downloadUpdate();
     return true;
   }
@@ -878,7 +979,14 @@ export function createDesktopUpdater({
   }
 
   async function download() {
-    if (state.status === 'downloading') return state;
+    if (state.status === 'downloading' || state.status === 'installing') return state;
+    if (
+      state.status === 'downloaded' &&
+      state.downloadedFilePath &&
+      fs.existsSync(state.downloadedFilePath)
+    ) {
+      return state;
+    }
     if (!state.release) {
       return setState({
         status: 'error',
@@ -887,6 +995,26 @@ export function createDesktopUpdater({
     }
 
     if (state.mode === 'electron-auto' && autoUpdater) {
+      // 若 pending 目录已有完整且 sha512 匹配的缓存包，直接移交 electron-updater 校验完成，避免清零重下
+      if (autoUpdateContext) {
+        const pendingCached = await findValidPendingAutoUpdate(autoUpdateContext);
+        if (pendingCached) {
+          state = {
+            ...state,
+            downloadedFilePath: pendingCached.filePath,
+            errorMessage: null,
+          };
+          try {
+            await autoUpdater.downloadUpdate();
+            if (state.status === 'downloaded') {
+              return state;
+            }
+          } catch {
+            // 若校验不通过则继续走下方断点续传重新下载
+          }
+        }
+      }
+
       // 优先使用支持 HTTP Range 断点续传的暂存下载 + SHA-512 校验移交 electron-updater
       if (autoUpdateContext?.downloadUrl && autoUpdateContext?.sha512) {
         const stagingPath = resolveAutoStagingPath(autoUpdateContext.fileName);
@@ -1027,22 +1155,37 @@ export function createDesktopUpdater({
     if (state.mode !== 'electron-auto' || !autoUpdater) {
       return openDownloadedFile();
     }
-    if (state.status !== 'downloaded') {
+    if (state.status === 'installing') {
+      return { ok: true };
+    }
+    const canInstallFromError =
+      state.status === 'error' &&
+      Boolean(state.downloadedFilePath && fs.existsSync(state.downloadedFilePath));
+    if (state.status !== 'downloaded' && !canInstallFromError) {
       return { ok: false, error: '更新包尚未下载完成' };
     }
     try {
+      setState({
+        status: 'installing',
+        errorMessage: null,
+      });
       if (typeof onBeforeQuitForUpdate === 'function') {
         onBeforeQuitForUpdate();
       }
       // 稍延后一个事件循环让 IPC 返回后再退出重启，避免渲染进程 Promise 悬空
       setTimeout(() => {
-        autoUpdater.quitAndInstall(false, true);
+        try {
+          autoUpdater.quitAndInstall(false, true);
+        } catch (err) {
+          handleInstallFailure(err);
+        }
       }, 150);
       return { ok: true };
     } catch (err) {
+      handleInstallFailure(err);
       return {
         ok: false,
-        error: err instanceof Error ? err.message : '启动自动安装失败',
+        error: formatDesktopInstallError(err, platform),
       };
     }
   }

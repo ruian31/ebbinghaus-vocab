@@ -523,6 +523,9 @@ if (!gotSingleInstanceLock) {
       onBeforeQuitForUpdate: () => {
         isQuitting = true;
       },
+      onCancelQuitForUpdate: () => {
+        isQuitting = false;
+      },
     });
 
     registerIpcHandlers();

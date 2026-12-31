@@ -1,11 +1,15 @@
+import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   compareDesktopSemver,
+  createDesktopUpdater,
   downloadFileResumable,
   extractReleaseNotesText,
+  formatDesktopInstallError,
   parseContentRangeTotal,
   pickDesktopAsset,
 } from '../updater.mjs';
@@ -134,5 +138,142 @@ describe('electron updater helpers', () => {
     expect(calls).toBe(2);
     expect(res.resumed).toBe(false);
     expect(fs.readFileSync(targetPath).equals(fullPayload)).toBe(true);
+  });
+
+  it('formats Linux pkexec/polkit and dpkg install errors into actionable Chinese messages', () => {
+    expect(
+      formatDesktopInstallError(new Error('Command pkexec exited with code 127'), 'linux')
+    ).toContain('Polkit');
+    expect(
+      formatDesktopInstallError(new Error('Command pkexec exited with code 126'), 'linux')
+    ).toContain('取消管理员授权');
+    expect(
+      formatDesktopInstallError(new Error('dpkg: dependency problems'), 'linux')
+    ).toContain('sudo apt install');
+    expect(formatDesktopInstallError(new Error('NSIS failed'), 'win32')).toBe(
+      '启动自动安装失败：NSIS failed'
+    );
+  });
+
+  it('surfaces Linux .deb install errors, preserves downloadedFilePath, and never resets downloaded state on download()', async () => {
+    vi.useFakeTimers();
+    try {
+      const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ebbinghaus-updater-state-'));
+      tempDirs.push(rootDir);
+      const userDataDir = path.join(rootDir, 'userData');
+      const downloadsDir = path.join(rootDir, 'downloads');
+      const pendingDir = path.join(rootDir, 'pending');
+      fs.mkdirSync(userDataDir, { recursive: true });
+      fs.mkdirSync(downloadsDir, { recursive: true });
+      fs.mkdirSync(pendingDir, { recursive: true });
+
+      const payload = Buffer.from('fake-deb-installer-binary-content');
+      const sha512 = crypto.createHash('sha512').update(payload).digest('base64');
+      const fileName = 'ebbinghaus-vocab_1.4.0_amd64.deb';
+      const pendingFile = path.join(pendingDir, fileName);
+      fs.writeFileSync(pendingFile, payload);
+      fs.writeFileSync(
+        path.join(pendingDir, 'update-info.json'),
+        JSON.stringify({ fileName, sha512, isAdminRightsRequired: false }),
+        'utf8'
+      );
+
+      const mockAutoUpdater = new EventEmitter();
+      mockAutoUpdater.autoDownload = true;
+      mockAutoUpdater.autoInstallOnAppQuit = true;
+      mockAutoUpdater.allowPrerelease = false;
+      mockAutoUpdater.logger = console;
+      mockAutoUpdater.getOrCreateDownloadHelper = vi.fn(async () => ({
+        cacheDirForPendingUpdate: pendingDir,
+        file: pendingFile,
+      }));
+      mockAutoUpdater.downloadUpdate = vi.fn(async () => {
+        mockAutoUpdater.emit('update-downloaded', { downloadedFile: pendingFile });
+        return [pendingFile];
+      });
+      mockAutoUpdater.quitAndInstall = vi.fn(() => {
+        mockAutoUpdater.emit('error', new Error('Command pkexec exited with code 127'));
+      });
+
+      const onBeforeQuitForUpdate = vi.fn();
+      const onCancelQuitForUpdate = vi.fn();
+      const sentStates = [];
+
+      const updater = createDesktopUpdater({
+        app: {
+          isPackaged: true,
+          getVersion: () => '1.3.0',
+          getPath: (key) => (key === 'downloads' ? downloadsDir : userDataDir),
+        },
+        shell: {
+          openPath: vi.fn(async () => ''),
+          showItemInFolder: vi.fn(),
+        },
+        getMainWindow: () => ({
+          isDestroyed: () => false,
+          webContents: {
+            isDestroyed: () => false,
+            send: (_ch, nextState) => sentStates.push(nextState),
+          },
+        }),
+        onBeforeQuitForUpdate,
+        onCancelQuitForUpdate,
+        autoUpdaterOverride: mockAutoUpdater,
+        platformOverride: 'linux',
+        isPackagedOverride: true,
+      });
+
+      expect(mockAutoUpdater.autoInstallOnAppQuit).toBe(false);
+
+      // 模拟自动更新下载完成后进入 downloaded 态
+      mockAutoUpdater.emit('update-downloaded', { downloadedFile: pendingFile });
+      expect(updater.getState().status).toBe('downloaded');
+      expect(updater.getState().downloadedFilePath).toBe(pendingFile);
+      expect(updater.getState().progress?.percent).toBe(100);
+
+      // 已经 downloaded 时误触发 download() 应直接复用，不应清零或重下
+      const afterRedundantDownload = await updater.download();
+      expect(afterRedundantDownload.status).toBe('downloaded');
+      expect(afterRedundantDownload.progress?.percent).toBe(100);
+      expect(mockAutoUpdater.downloadUpdate).not.toHaveBeenCalled();
+
+      // 点击安装并重启：先切 installing，150ms 后执行 quitAndInstall，pkexec 失败应切 error 且保留文件
+      const installRes = await updater.installAndRestart();
+      expect(installRes.ok).toBe(true);
+      expect(onBeforeQuitForUpdate).toHaveBeenCalledTimes(1);
+      expect(updater.getState().status).toBe('installing');
+
+      vi.advanceTimersByTime(200);
+      expect(mockAutoUpdater.quitAndInstall).toHaveBeenCalledTimes(1);
+      expect(onCancelQuitForUpdate).toHaveBeenCalledTimes(1);
+      expect(updater.getState().status).toBe('error');
+      expect(updater.getState().errorMessage).toContain('Polkit');
+      expect(updater.getState().downloadedFilePath).toBe(pendingFile);
+
+      // 安装失败后允许直接重试安装，不会报「更新包尚未下载完成」
+      const retryRes = await updater.installAndRestart();
+      expect(retryRes.ok).toBe(true);
+      expect(updater.getState().status).toBe('installing');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('includes all statically imported worker/*.mjs modules in electron-builder.yml', () => {
+    const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
+    const builderConfig = fs.readFileSync(path.join(repoRoot, 'electron-builder.yml'), 'utf8');
+    const workerFiles = fs
+      .readdirSync(path.join(repoRoot, 'worker'))
+      .filter((name) => name.endsWith('.mjs'));
+
+    const hasWildcard = /^\s*-\s*worker\/\*\.mjs\s*$/m.test(builderConfig);
+    for (const file of workerFiles) {
+      const includedExplicitly = new RegExp(`^\\s*-\\s*worker/${file.replace('.', '\\.')}\\s*$`, 'm').test(
+        builderConfig
+      );
+      expect(hasWildcard || includedExplicitly, `missing worker/${file} in electron-builder.yml`).toBe(
+        true
+      );
+    }
   });
 });

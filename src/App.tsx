@@ -997,11 +997,13 @@ export function App() {
                 mode={appUpdate.mode}
                 release={appUpdate.release}
                 progress={appUpdate.progress}
+                downloadedFilePath={appUpdate.downloadedFilePath}
                 errorMessage={appUpdate.errorMessage}
                 needsInstallPermission={appUpdate.needsInstallPermission}
                 onStartDownload={() => void appUpdate.startDownload()}
                 onCancelDownload={() => void appUpdate.cancelDownload()}
                 onInstallUpdate={() => void appUpdate.installUpdate()}
+                onOpenDownloadedFile={() => void appUpdate.openDownloadedFile()}
                 onRevealDownloadedFile={() => void appUpdate.revealDownloadedFile()}
                 onOpenReleasePage={appUpdate.openReleasePage}
                 onRemindLater={appUpdate.remindLater}

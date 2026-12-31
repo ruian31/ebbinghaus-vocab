@@ -92,6 +92,48 @@ export function splitReleaseBullet(text: string): { lead: string | null; body: s
   return { lead: match[1].trim(), body: match[2].trim() };
 }
 
+export interface AppUpdateViewFlags {
+  isDownloading: boolean;
+  isDownloaded: boolean;
+  isInstalling: boolean;
+  isError: boolean;
+  hasDownloadedFile: boolean;
+  hasInstallError: boolean;
+  hasPausedProgress: boolean;
+}
+
+export function resolveAppUpdateViewFlags(params: {
+  status: AppUpdateStatus;
+  progress: AppUpdateProgress | null;
+  downloadedFilePath?: string | null;
+}): AppUpdateViewFlags {
+  const { status, progress, downloadedFilePath } = params;
+  const isDownloading = status === 'downloading';
+  const isDownloaded = status === 'downloaded';
+  const isInstalling = status === 'installing';
+  const isError = status === 'error';
+  const hasDownloadedFile = Boolean(downloadedFilePath);
+  const hasInstallError = isError && hasDownloadedFile;
+  const hasPausedProgress = Boolean(
+    !isDownloading &&
+      !isDownloaded &&
+      !isInstalling &&
+      !hasDownloadedFile &&
+      progress &&
+      progress.transferred > 0 &&
+      (progress.total <= 0 || progress.transferred < progress.total)
+  );
+  return {
+    isDownloading,
+    isDownloaded,
+    isInstalling,
+    isError,
+    hasDownloadedFile,
+    hasInstallError,
+    hasPausedProgress,
+  };
+}
+
 export interface AppUpdateToastNotice {
   kind: 'available' | 'downloaded' | 'up-to-date';
   version: string;
@@ -634,6 +676,9 @@ function mapDesktopStateToPatch(
       break;
     case 'downloaded':
       status = 'downloaded';
+      break;
+    case 'installing':
+      status = 'installing';
       break;
     case 'error':
       status = 'error';
@@ -1312,6 +1357,20 @@ export async function revealDesktopDownloadedFile(): Promise<void> {
   if (snapshot.platform === 'electron' && window.ebbinghausDesktop?.updater) {
     await window.ebbinghausDesktop.updater.showDownloadedInFolder();
   }
+}
+
+export async function openDesktopDownloadedFile(): Promise<{ ok: boolean; error?: string }> {
+  if (snapshot.platform === 'electron' && window.ebbinghausDesktop?.updater) {
+    const res = await window.ebbinghausDesktop.updater.openDownloadedFile();
+    if (!res.ok) {
+      emit({
+        status: 'error',
+        errorMessage: res.error || '无法自动打开安装包，请点击「在文件夹中显示」后手动安装',
+      });
+    }
+    return res;
+  }
+  return { ok: false, error: '当前平台不支持直接打开本地安装包' };
 }
 
 export function openUpdateReleasePage(): void {
