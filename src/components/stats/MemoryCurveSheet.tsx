@@ -3,11 +3,16 @@ import { motion } from 'motion/react';
 import { RotateCw, Volume2, X } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import type { AccentType, WordItem } from '../../types/vocab';
-import type {
-  MemoryCurveCluster,
-  MemoryCurveModel,
-  MemoryCurveWordEntry,
-  MemoryCurveZone,
+import {
+  DEFAULT_MEMORY_CURVE_BATCH,
+  MEMORY_CURVE_BATCH_PRESETS,
+  resolveMemoryCurveBatchSelection,
+  type MemoryCurveBatchOption,
+  type MemoryCurveBatchSelection,
+  type MemoryCurveCluster,
+  type MemoryCurveModel,
+  type MemoryCurveWordEntry,
+  type MemoryCurveZone,
 } from '../../lib/learning/memoryCurve';
 import { SPRING_SNAPPY } from '../../lib/ui/motion';
 import { isSpeechMatching, speakWord, stopSpeaking } from '../../lib/platform/speech';
@@ -28,12 +33,101 @@ interface MemoryCurveSheetProps {
   model: MemoryCurveModel;
   request: MemoryCurveSheetRequest;
   accent: AccentType;
-  onStartPractice?: (words: WordItem[], label?: string) => void;
+  onStartPractice?: (words: WordItem[], label?: string, limit?: number) => void;
   onLookupWord?: (word: string, knownWord?: WordItem) => void;
   onClose: () => void;
 }
 
 const PAGE_SIZE = 50;
+const BATCH_PREFERENCE_STORAGE_KEY = 'ebbinghaus-memory-curve-batch-v1';
+
+function loadPreferredBatchSize(): MemoryCurveBatchSelection {
+  try {
+    const raw = localStorage.getItem(BATCH_PREFERENCE_STORAGE_KEY);
+    if (!raw) return DEFAULT_MEMORY_CURVE_BATCH;
+    const parsed = Number(raw);
+    if (
+      MEMORY_CURVE_BATCH_PRESETS.includes(
+        parsed as (typeof MEMORY_CURVE_BATCH_PRESETS)[number]
+      )
+    ) {
+      return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_MEMORY_CURVE_BATCH;
+}
+
+function savePreferredBatchSize(value: MemoryCurveBatchSelection): void {
+  if (typeof value !== 'number') return;
+  try {
+    localStorage.setItem(BATCH_PREFERENCE_STORAGE_KEY, String(value));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+interface BatchSizeSelectorProps {
+  options: MemoryCurveBatchOption[];
+  activeSelection: MemoryCurveBatchSelection;
+  pillScopeId: string;
+  animatePill: boolean;
+  onSelect: (value: MemoryCurveBatchSelection) => void;
+}
+
+function BatchSizeSelector({
+  options,
+  activeSelection,
+  pillScopeId,
+  animatePill,
+  onSelect,
+}: BatchSizeSelectorProps) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="选择本轮练习数量"
+      className="inline-flex items-center gap-0.5 rounded-xl bg-black/[0.045] p-1 select-none dark:bg-white/[0.06]"
+    >
+      {options.map((opt) => {
+        const active = opt.value === activeSelection;
+        return (
+          <button
+            key={String(opt.value)}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={opt.value === 'all' ? `全部 ${opt.count} 词` : `${opt.count} 词`}
+            onClick={() => onSelect(opt.value)}
+            className={`relative flex h-7 items-center justify-center rounded-lg px-2.5 text-[12px] font-medium tabular-nums transition-colors cursor-pointer ${
+              active
+                ? 'text-[var(--text-primary)] dark:text-white'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {active &&
+              (animatePill ? (
+                <motion.span
+                  layoutId={`memory-curve-batch-${pillScopeId}`}
+                  transition={SPRING_SNAPPY}
+                  className="absolute inset-0 rounded-lg bg-white shadow-2xs dark:bg-white/14"
+                />
+              ) : (
+                <span className="absolute inset-0 rounded-lg bg-white shadow-2xs dark:bg-white/14" />
+              ))}
+            <span
+              className={`relative z-10 whitespace-nowrap text-trim ${
+                opt.value === 'all' ? '' : '-translate-y-[0.5px]'
+              }`}
+            >
+              {opt.label}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 const ZONE_RETENTION_TEXT: Record<MemoryCurveZone, string> = {
   safe: 'text-emerald-600 dark:text-emerald-400',
@@ -79,6 +173,10 @@ export function MemoryCurveSheet({
     request.clusterId ?? null
   );
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [preferredBatch, setPreferredBatch] = useState<MemoryCurveBatchSelection>(() =>
+    loadPreferredBatchSize()
+  );
+  const [hasBatchChanged, setHasBatchChanged] = useState(false);
 
   const activeCluster: MemoryCurveCluster | null = useMemo(() => {
     if (!activeClusterId) return null;
@@ -117,8 +215,21 @@ export function MemoryCurveSheet({
   const isUrgentSelection =
     (activeCluster ? activeCluster.zone === 'danger' : filter === 'danger') &&
     filteredEntries.length > 0;
-  const practiceLimit = isUrgentSelection ? 20 : 15;
-  const practiceCount = Math.min(practiceLimit, filteredEntries.length);
+  const {
+    options: batchOptions,
+    selection: activeBatchSelection,
+    count: practiceCount,
+  } = useMemo(
+    () => resolveMemoryCurveBatchSelection(preferredBatch, filteredEntries.length),
+    [preferredBatch, filteredEntries.length]
+  );
+  const showBatchSelector = batchOptions.length > 1;
+
+  const handleSelectBatch = (next: MemoryCurveBatchSelection) => {
+    setHasBatchChanged(true);
+    setPreferredBatch(next);
+    savePreferredBatchSize(next);
+  };
 
   const handleSelectFilter = (next: MemoryCurveSheetFilter) => {
     setHasFilterChanged(true);
@@ -142,7 +253,7 @@ export function MemoryCurveSheet({
       ? '已学稳固词'
       : '待巩固词';
     onClose();
-    onStartPractice(targetWords, label);
+    onStartPractice(targetWords, label, targetWords.length);
   };
 
   const filterTabs: Array<{
@@ -173,7 +284,7 @@ export function MemoryCurveSheet({
   ];
 
   const footerVisible = Boolean(onStartPractice && practiceCount > 0);
-  const footerHeightReserve = footerVisible ? 76 : 20;
+  const footerHeightReserve = footerVisible ? (showBatchSelector ? 118 : 76) : 20;
 
   return (
     <AdaptiveModalSheet
@@ -189,10 +300,10 @@ export function MemoryCurveSheet({
       fallbackY={14}
       onClose={onClose}
       mobileFooterClassName="fixed inset-x-0 bottom-0 z-20 will-change-transform"
-      mobileFooterExitY={120}
+      mobileFooterExitY="100%"
       mobileFooter={
         footerVisible
-          ? ({ glass }) => (
+          ? ({ glass, entered }) => (
               <div
                 className={`border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${
                   glass
@@ -200,13 +311,27 @@ export function MemoryCurveSheet({
                     : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/96 backdrop-blur-md'
                 }`}
               >
+                {showBatchSelector && (
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <span className="shrink-0 text-[12px] text-[var(--text-muted)] text-trim">
+                      最易忘前
+                    </span>
+                    <BatchSizeSelector
+                      options={batchOptions}
+                      activeSelection={activeBatchSelection}
+                      pillScopeId={pillScopeId}
+                      animatePill={entered || hasBatchChanged}
+                      onSelect={handleSelectBatch}
+                    />
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={handlePracticeClick}
                   className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-[13.5px] font-medium text-white active:scale-[0.985] transition cursor-pointer"
                 >
                   <RotateCw className="h-3.5 w-3.5 shrink-0" />
-                  <span>
+                  <span className="text-trim">
                     {isUrgentSelection
                       ? `抢救 ${practiceCount} 词`
                       : `巩固 ${practiceCount} 词`}
@@ -473,9 +598,24 @@ export function MemoryCurveSheet({
         <div
           className={`flex shrink-0 items-center justify-between gap-3 border-t px-5 py-3 ${dividerClass}`}
         >
-          <span className="text-[12px] text-[var(--text-muted)]">
-            按最易忘优先
-          </span>
+          {showBatchSelector ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="shrink-0 text-[12px] text-[var(--text-muted)] text-trim">
+                最易忘前
+              </span>
+              <BatchSizeSelector
+                options={batchOptions}
+                activeSelection={activeBatchSelection}
+                pillScopeId={pillScopeId}
+                animatePill={entered || hasBatchChanged}
+                onSelect={handleSelectBatch}
+              />
+            </div>
+          ) : (
+            <span className="text-[12px] text-[var(--text-muted)] text-trim">
+              按最易忘优先
+            </span>
+          )}
 
           <button
             type="button"
@@ -483,7 +623,7 @@ export function MemoryCurveSheet({
             className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-[13px] font-medium text-white shadow-xs hover:opacity-92 active:scale-[0.98] transition cursor-pointer"
           >
             <RotateCw className="h-3.5 w-3.5 shrink-0" />
-            <span>
+            <span className="text-trim">
               {isUrgentSelection
                 ? `抢救 ${practiceCount} 词`
                 : `巩固 ${practiceCount} 词`}

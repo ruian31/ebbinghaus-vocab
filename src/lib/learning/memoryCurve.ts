@@ -10,9 +10,78 @@ import {
 
 export type MemoryCurveZone = 'safe' | 'mid' | 'danger';
 export type MemoryCurveMode = 'empty' | 'dots' | 'clusters';
+export type MemoryCurveBatchSelection = number | 'all';
+
+export interface MemoryCurveBatchOption {
+  value: MemoryCurveBatchSelection;
+  count: number;
+  label: string;
+}
 
 /** 少于或等于该词量时「一词一点」直观展示；超过后自动聚合为沿线数字气泡 */
 export const MEMORY_CURVE_CLUSTER_THRESHOLD = 20;
+
+/** 遗忘曲线词单单轮练习可选档位（按最易忘优先截取） */
+export const MEMORY_CURVE_BATCH_PRESETS = [10, 20, 30, 50] as const;
+export const DEFAULT_MEMORY_CURVE_BATCH: MemoryCurveBatchSelection = 20;
+
+/**
+ * 根据当前筛选列表的总词数生成紧凑的单轮练习数量档位：
+ * - 总数 <= 10 时返回空数组（仅单一结果，界面无需显示选择器）
+ * - 总数 > 10 时返回所有严格小于总数的预设档位，末尾追加「全部」
+ */
+export function buildMemoryCurveBatchOptions(totalCount: number): MemoryCurveBatchOption[] {
+  const safeTotal = Math.max(0, Math.floor(totalCount));
+  if (safeTotal <= MEMORY_CURVE_BATCH_PRESETS[0]) {
+    return [];
+  }
+
+  const options: MemoryCurveBatchOption[] = MEMORY_CURVE_BATCH_PRESETS.filter(
+    (preset) => preset < safeTotal
+  ).map((preset) => ({
+    value: preset,
+    count: preset,
+    label: String(preset),
+  }));
+
+  options.push({
+    value: 'all',
+    count: safeTotal,
+    label: '全部',
+  });
+
+  return options;
+}
+
+/**
+ * 将用户偏好档位解析到当前列表的有效选项与实际词数：
+ * - 当偏好值大于等于当前总数或不在当前档位中时，自动回落到「全部」
+ */
+export function resolveMemoryCurveBatchSelection(
+  preferred: MemoryCurveBatchSelection,
+  totalCount: number
+): {
+  options: MemoryCurveBatchOption[];
+  selection: MemoryCurveBatchSelection;
+  count: number;
+} {
+  const safeTotal = Math.max(0, Math.floor(totalCount));
+  const options = buildMemoryCurveBatchOptions(safeTotal);
+  if (safeTotal === 0) {
+    return { options: [], selection: 'all', count: 0 };
+  }
+  if (options.length === 0) {
+    return { options: [], selection: 'all', count: safeTotal };
+  }
+  if (preferred === 'all') {
+    return { options, selection: 'all', count: safeTotal };
+  }
+  const matched = options.find((opt) => opt.value === preferred);
+  if (matched) {
+    return { options, selection: matched.value, count: matched.count };
+  }
+  return { options, selection: 'all', count: safeTotal };
+}
 
 const CURVE_MIN_RETENTION = 12;
 const CURVE_SPAN_RETENTION = 88;

@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { WordItem } from '../../types/vocab';
 import { HOUR_MS } from '../learning/ebbinghaus';
 import {
+  buildMemoryCurveBatchOptions,
   buildMemoryCurveModel,
   classifyMemoryZone,
   curveTToRetention,
   formatWordReviewHint,
   MEMORY_CURVE_CLUSTER_THRESHOLD,
+  resolveMemoryCurveBatchSelection,
   retentionToCurveT,
 } from '../learning/memoryCurve';
 
@@ -194,5 +196,66 @@ describe('memoryCurve pure model', () => {
         BASE_NOW
       )
     ).toBe('6小时后复习');
+  });
+
+  it('builds dynamic batch options and hides selector when list is small', () => {
+    expect(buildMemoryCurveBatchOptions(0)).toEqual([]);
+    expect(buildMemoryCurveBatchOptions(6)).toEqual([]);
+    expect(buildMemoryCurveBatchOptions(10)).toEqual([]);
+
+    expect(buildMemoryCurveBatchOptions(14)).toEqual([
+      { value: 10, count: 10, label: '10' },
+      { value: 'all', count: 14, label: '全部' },
+    ]);
+
+    expect(buildMemoryCurveBatchOptions(29)).toEqual([
+      { value: 10, count: 10, label: '10' },
+      { value: 20, count: 20, label: '20' },
+      { value: 'all', count: 29, label: '全部' },
+    ]);
+
+    expect(buildMemoryCurveBatchOptions(100)).toEqual([
+      { value: 10, count: 10, label: '10' },
+      { value: 20, count: 20, label: '20' },
+      { value: 30, count: 30, label: '30' },
+      { value: 50, count: 50, label: '50' },
+      { value: 'all', count: 100, label: '全部' },
+    ]);
+  });
+
+  it('resolves preferred batch size with graceful fallback to all when list is shorter', () => {
+    expect(resolveMemoryCurveBatchSelection(20, 6)).toEqual({
+      options: [],
+      selection: 'all',
+      count: 6,
+    });
+
+    // 偏好 20，但当前列表只有 14 词 -> 自动落到「全部」(14)
+    expect(resolveMemoryCurveBatchSelection(20, 14)).toMatchObject({
+      selection: 'all',
+      count: 14,
+    });
+
+    // 偏好 20，列表 29 词 -> 保持 20
+    expect(resolveMemoryCurveBatchSelection(20, 29)).toMatchObject({
+      selection: 20,
+      count: 20,
+    });
+
+    // 偏好 30，列表 100 词 -> 保持 30；切回 29 词时自动回落到「全部」(29)
+    expect(resolveMemoryCurveBatchSelection(30, 100)).toMatchObject({
+      selection: 30,
+      count: 30,
+    });
+    expect(resolveMemoryCurveBatchSelection(30, 29)).toMatchObject({
+      selection: 'all',
+      count: 29,
+    });
+
+    // 显式选择「全部」
+    expect(resolveMemoryCurveBatchSelection('all', 100)).toMatchObject({
+      selection: 'all',
+      count: 100,
+    });
   });
 });

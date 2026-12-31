@@ -20,7 +20,7 @@ import {
 interface ForgettingCurveChartProps {
   words: WordItem[];
   accent: AccentType;
-  onStartPractice?: (words: WordItem[], label?: string) => void;
+  onStartPractice?: (words: WordItem[], label?: string, limit?: number) => void;
   onLookupWord?: (word: string, knownWord?: WordItem) => void;
 }
 

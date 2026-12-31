@@ -26,7 +26,7 @@ interface StatsPageProps {
   onOpenDailyReview: (dateKey?: string, initialFilter?: DailyReviewFilter) => void;
   onOpenCheckinPoster?: () => void;
   onOpenLapsedVocab: (categories: LapsedTier[]) => void;
-  onStartLapsedPractice: (words: WordItem[], label?: string) => void;
+  onStartLapsedPractice: (words: WordItem[], label?: string, limit?: number) => void;
   onLookupWord?: (word: string, knownWord?: WordItem) => void;
 }
 

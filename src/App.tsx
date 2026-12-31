@@ -527,8 +527,8 @@ export function App() {
   }, []);
 
   const handleStartLapsedPractice = useCallback(
-    (targetWords: WordItem[], label: string = '易忘词') => {
-      const loaded = session.loadLapsedReviews(targetWords, 20);
+    (targetWords: WordItem[], label: string = '易忘词', limit: number = 20) => {
+      const loaded = session.loadLapsedReviews(targetWords, limit);
       if (loaded <= 0) return;
       navigateToTab('study', { contextual: true });
       toast.success(`已载入 ${loaded} 个${label}，开始专项巩固`);
