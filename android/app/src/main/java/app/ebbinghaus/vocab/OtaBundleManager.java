@@ -158,9 +158,19 @@ public final class OtaBundleManager {
         return activeBootDir != null;
     }
 
+    public boolean isBootedFromPending() {
+        synchronized (lock) {
+            return bootedFromPending && pending != null;
+        }
+    }
+
     public File initOnBoot() {
         synchronized (lock) {
+            // 若 Activity 重建时（OS 进程未杀）上次 pending 仍未调用 confirmReady()，立即触发看门狗回滚
             if (initialized) {
+                if (bootedFromPending && pending != null) {
+                    return rollbackUnconfirmedPendingLocked();
+                }
                 return activeBootDir;
             }
             initialized = true;
@@ -225,6 +235,47 @@ public final class OtaBundleManager {
             bootedFromPending = false;
             return null;
         }
+    }
+
+    /**
+     * 当 pending 包启动超时（看门狗触发）或 Activity 重建仍未确认时，自动拉黑该坏版本并回退到上一个健康版本或内置包
+     */
+    public File rollbackUnconfirmedPending() {
+        synchronized (lock) {
+            if (!bootedFromPending || pending == null) {
+                return activeBootDir;
+            }
+            return rollbackUnconfirmedPendingLocked();
+        }
+    }
+
+    private File rollbackUnconfirmedPendingLocked() {
+        if (pending != null) {
+            rolledBackFrom = pending.bundleVersion != null ? pending.bundleVersion : pending.bundleHash;
+            if (!failedHashes.contains(pending.bundleHash)) {
+                failedHashes.add(pending.bundleHash);
+            }
+            pending = null;
+        }
+        bootedFromPending = false;
+
+        if (active != null) {
+            File activeDir = bundleDirOf(active.bundleHash);
+            if (new File(activeDir, "index.html").isFile()) {
+                activeBootDir = activeDir;
+                activeBootBundle = active;
+                persistStateLocked();
+                pruneUnusedBundlesLocked();
+                return activeBootDir;
+            }
+            active = null;
+        }
+
+        activeBootDir = null;
+        activeBootBundle = null;
+        persistStateLocked();
+        pruneUnusedBundlesLocked();
+        return null;
     }
 
     public JSObject confirmReady() {

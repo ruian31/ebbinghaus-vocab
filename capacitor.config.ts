@@ -15,9 +15,7 @@ const config: CapacitorConfig = {
         }
       : {}),
   },
-  android: {
-    backgroundColor: '#f6f7f9',
-  },
+  android: {},
   ios: {
     backgroundColor: '#f6f7f9',
     contentInset: 'never',
@@ -26,13 +24,8 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchAutoHide: false,
       launchFadeOutDuration: 180,
-      backgroundColor: '#f6f7f9',
       showSpinner: false,
-      androidScaleType: 'CENTER_CROP',
-    },
-    StatusBar: {
-      style: 'LIGHT',
-      backgroundColor: '#f6f7f9',
+      androidScaleType: 'FIT_XY',
     },
     LocalNotifications: {
       smallIcon: 'ic_stat_ebbinghaus',

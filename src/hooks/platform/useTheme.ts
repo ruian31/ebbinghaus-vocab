@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ThemeMode } from '../../types/vocab';
-import { syncNativeStatusBar } from '../../lib/platform/native';
+import { syncNativeStatusBar, syncNativeThemeMode } from '../../lib/platform/native';
 import {
   clearThemeTransitionOrigin,
   runThemeTransition,
@@ -49,6 +49,11 @@ export function useTheme(theme: ThemeMode, enabled: boolean = true): boolean {
     media.addEventListener('change', onChange);
     return () => media.removeEventListener('change', onChange);
   }, []);
+
+  useEffect(() => {
+    if (!enabled) return;
+    void syncNativeThemeMode(theme);
+  }, [theme, enabled]);
 
   useLayoutEffect(() => {
     if (!enabled) return;

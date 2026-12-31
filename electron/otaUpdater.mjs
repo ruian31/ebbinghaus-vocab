@@ -166,6 +166,7 @@ export function createElectronOtaUpdater({
   defaultManifestUrl = DEFAULT_OTA_MANIFEST_URL,
   fetchImpl = globalThis.fetch,
   onReloadWindow = null,
+  bootWatchdogTimeoutMs = 12_000,
 }) {
   const otaRootDir = path.join(userDataDir, 'ota');
   const bundlesDir = path.join(otaRootDir, 'bundles');
@@ -188,6 +189,65 @@ export function createElectronOtaUpdater({
   let rolledBackFrom = null;
   let lastCheckedAt = null;
   let inflightCheck = null;
+  let bootWatchdogTimer = null;
+
+  function clearBootWatchdog() {
+    if (bootWatchdogTimer) {
+      clearTimeout(bootWatchdogTimer);
+      bootWatchdogTimer = null;
+    }
+  }
+
+  function scheduleBootWatchdog() {
+    clearBootWatchdog();
+    if (!bootedFromPending || !state.pending?.bundleHash || !(bootWatchdogTimeoutMs > 0)) {
+      return;
+    }
+    bootWatchdogTimer = setTimeout(() => {
+      bootWatchdogTimer = null;
+      void rollbackUnconfirmedPending();
+    }, bootWatchdogTimeoutMs);
+    if (typeof bootWatchdogTimer.unref === 'function') {
+      bootWatchdogTimer.unref();
+    }
+  }
+
+  async function rollbackUnconfirmedPending() {
+    if (!bootedFromPending || !state.pending?.bundleHash) {
+      return getState();
+    }
+    rolledBackFrom = state.pending.bundleVersion || state.pending.bundleHash;
+    if (!state.failedHashes.includes(state.pending.bundleHash)) {
+      state.failedHashes.push(state.pending.bundleHash);
+    }
+    state.pending = null;
+    bootedFromPending = false;
+
+    if (state.active?.bundleHash) {
+      const activeDir = bundleDirOf(state.active.bundleHash);
+      if (await fileExists(path.join(activeDir, 'index.html'))) {
+        activeBootDir = activeDir;
+        activeBootBundle = {
+          bundleVersion: state.active.bundleVersion,
+          bundleHash: state.active.bundleHash,
+        };
+      } else {
+        state.active = null;
+        activeBootDir = null;
+        activeBootBundle = null;
+      }
+    } else {
+      activeBootDir = null;
+      activeBootBundle = null;
+    }
+
+    await persistState();
+    await pruneUnusedBundles();
+    if (typeof onReloadWindow === 'function') {
+      await onReloadWindow();
+    }
+    return getState();
+  }
 
   function bundleDirOf(bundleHash) {
     return path.join(bundlesDir, bundleHash);
@@ -284,6 +344,7 @@ export function createElectronOtaUpdater({
           bundleHash: state.pending.bundleHash,
         };
         bootedFromPending = true;
+        scheduleBootWatchdog();
         return getState();
       }
     }
@@ -340,6 +401,7 @@ export function createElectronOtaUpdater({
   }
 
   async function confirmReady() {
+    clearBootWatchdog();
     if (bootedFromPending && state.pending?.bundleHash) {
       if (state.active?.bundleHash && state.active.bundleHash !== state.pending.bundleHash) {
         state.previous = {
@@ -535,6 +597,7 @@ export function createElectronOtaUpdater({
       bundleHash: state.pending.bundleHash,
     };
     bootedFromPending = true;
+    scheduleBootWatchdog();
 
     if (typeof onReloadWindow === 'function') {
       await onReloadWindow();
@@ -544,6 +607,7 @@ export function createElectronOtaUpdater({
   }
 
   async function rollbackToBuiltIn() {
+    clearBootWatchdog();
     state = {
       baseNativeVersion: nativeVersion,
       active: null,

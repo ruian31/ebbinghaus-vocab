@@ -1,5 +1,7 @@
 package app.ebbinghaus.vocab;
 
+import android.os.Handler;
+import android.os.Looper;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -12,7 +14,38 @@ import java.util.concurrent.Executors;
 
 @CapacitorPlugin(name = "OtaUpdater")
 public class OtaUpdaterPlugin extends Plugin {
+    private static final long BOOT_WATCHDOG_TIMEOUT_MS = 12_000L;
+    private static final Handler WATCHDOG_HANDLER = new Handler(Looper.getMainLooper());
+    private static Runnable pendingWatchdogTask = null;
+
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+
+    public static void cancelBootWatchdog() {
+        if (pendingWatchdogTask != null) {
+            WATCHDOG_HANDLER.removeCallbacks(pendingWatchdogTask);
+            pendingWatchdogTask = null;
+        }
+    }
+
+    public static void scheduleBootWatchdog(Bridge bridge, OtaBundleManager manager) {
+        cancelBootWatchdog();
+        if (bridge == null || bridge.getServerUrl() != null || !manager.isBootedFromPending()) {
+            return;
+        }
+        pendingWatchdogTask = () -> {
+            pendingWatchdogTask = null;
+            if (!manager.isBootedFromPending()) {
+                return;
+            }
+            File fallbackDir = manager.rollbackUnconfirmedPending();
+            if (fallbackDir != null) {
+                bridge.setServerBasePath(fallbackDir.getAbsolutePath());
+            } else {
+                bridge.setServerAssetPath("public");
+            }
+        };
+        WATCHDOG_HANDLER.postDelayed(pendingWatchdogTask, BOOT_WATCHDOG_TIMEOUT_MS);
+    }
 
     @PluginMethod
     public void getState(PluginCall call) {
@@ -34,6 +67,7 @@ public class OtaUpdaterPlugin extends Plugin {
 
     @PluginMethod
     public void confirmReady(PluginCall call) {
+        cancelBootWatchdog();
         OtaBundleManager manager = OtaBundleManager.getInstance(getContext());
         call.resolve(manager.confirmReady());
     }
@@ -53,6 +87,7 @@ public class OtaUpdaterPlugin extends Plugin {
 
         Bridge bridge = getBridge();
         if (bridge != null && bridge.getServerUrl() == null) {
+            scheduleBootWatchdog(bridge, manager);
             bridge.setServerBasePath(pendingDir.getAbsolutePath());
         }
 
@@ -63,6 +98,7 @@ public class OtaUpdaterPlugin extends Plugin {
 
     @PluginMethod
     public void rollbackToBuiltIn(PluginCall call) {
+        cancelBootWatchdog();
         OtaBundleManager manager = OtaBundleManager.getInstance(getContext());
         JSObject nextState = manager.rollbackToBuiltIn();
 
@@ -79,6 +115,7 @@ public class OtaUpdaterPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        cancelBootWatchdog();
         executor.shutdownNow();
         super.handleOnDestroy();
     }

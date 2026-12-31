@@ -15,7 +15,11 @@ import {
   createAppProtocolHandler,
   resolveOverlayStaticAssetPath,
 } from '../protocolHandler.mjs';
-import { buildOtaArtifacts, shouldIncludeInOtaBundle } from '../../scripts/build-ota-bundle.mjs';
+import {
+  buildOtaArtifacts,
+  shouldIncludeInOtaBundle,
+  verifyBundleAssetReferences,
+} from '../../scripts/build-ota-bundle.mjs';
 
 const tempDirs = [];
 
@@ -107,6 +111,23 @@ describe('otaZip & build-ota-bundle', () => {
     );
     await expect(fs.stat(path.join(extracted, 'dicts', 'cet4-core.json'))).rejects.toThrow();
     await expect(fs.stat(path.join(extracted, 'admin.html'))).rejects.toThrow();
+  });
+
+  it('rejects OTA bundle when index.html or main chunk references an excluded asset', () => {
+    expect(() =>
+      verifyBundleAssetReferences([
+        {
+          name: 'index.html',
+          data: Buffer.from(
+            '<script type="module" src="/assets/main-abc.js"></script><link rel="modulepreload" href="/assets/admin-charts-123.js">'
+          ),
+        },
+        {
+          name: 'assets/main-abc.js',
+          data: Buffer.from('import"./admin-charts-123.js";'),
+        },
+      ])
+    ).toThrow(/缺失的依赖 chunk/);
   });
 });
 
@@ -262,6 +283,52 @@ describe('electron otaUpdater & protocol overlay', () => {
     await boot5UpgradedShell.initOnBoot();
     expect(boot5UpgradedShell.getActiveOtaDir()).toBeNull();
     expect(boot5UpgradedShell.getState().isUsingOta).toBe(false);
+  });
+
+  it('auto-rolls back and reloads via in-process watchdog when applyNow fails to confirm ready', async () => {
+    const builtInDist = await makeMockDist('BUILT-IN');
+    await buildOtaArtifacts({ distDir: builtInDist, metaOnly: true });
+
+    const badDist = await makeMockDist('BAD-BUNDLE');
+    const builtBad = await buildOtaArtifacts({
+      distDir: badDist,
+      now: new Date('2026-12-31T11:00:00Z'),
+    });
+    const badZip = await fs.readFile(builtBad.zipPath);
+
+    const userDataDir = await makeTempDir('ebbinghaus-ota-watchdog-');
+    const onReloadWindow = vi.fn(async () => {});
+    const mockFetch = vi.fn(async (url) => {
+      if (String(url).endsWith('/manifest.json')) {
+        return new Response(JSON.stringify(builtBad.manifest), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(badZip, { status: 200 });
+    });
+
+    const updater = createElectronOtaUpdater({
+      userDataDir,
+      distDir: builtInDist,
+      nativeVersion: builtBad.manifest.minNativeVersion,
+      nativeApiVersion: 1,
+      fetchImpl: mockFetch,
+      onReloadWindow,
+      bootWatchdogTimeoutMs: 40,
+    });
+    await updater.initOnBoot();
+    expect((await updater.checkAndDownload()).status).toBe('ready');
+
+    const applied = await updater.applyNow();
+    expect(applied.ok).toBe(true);
+    expect(updater.getActiveOtaDir()).toContain(builtBad.manifest.bundleHash);
+
+    // 模拟前端未调用 confirmReady()，等待看门狗触发自动回滚与重载
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    expect(updater.getActiveOtaDir()).toBeNull();
+    expect(updater.getState().rolledBackFrom).toBe(builtBad.manifest.bundleVersion);
+    expect(onReloadWindow).toHaveBeenCalledTimes(2);
   });
 
   it('resolves overlay static assets with fallback to built-in dist', async () => {

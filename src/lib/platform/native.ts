@@ -1,9 +1,15 @@
 import { App as CapacitorApp } from '@capacitor/app';
-import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import type { ReviewRating } from '../../types/vocab';
+import type { ReviewRating, ThemeMode } from '../../types/vocab';
+
+interface NativeThemeSyncPlugin {
+  setThemeMode: (options: { mode: ThemeMode }) => Promise<{ mode: ThemeMode }>;
+}
+
+const NativeThemeSync = registerPlugin<NativeThemeSyncPlugin>('ThemeSync');
 
 export type NativePlatform = 'android' | 'ios' | 'web';
 
@@ -71,6 +77,18 @@ export function setNativeHapticsEnabled(enabled: boolean): void {
 
 export function isNativeHapticsEnabled(): boolean {
   return hapticsEnabledFlag;
+}
+
+/**
+ * 将应用内深浅色偏好同步给 Android 原生层（持久化到系统夜间模式，确保下次冷启动第 0ms 启动屏即匹配深/浅色）
+ */
+export async function syncNativeThemeMode(mode: ThemeMode): Promise<void> {
+  if (!isNativeApp() || getNativePlatform() !== 'android') return;
+  try {
+    await NativeThemeSync.setThemeMode({ mode });
+  } catch {
+    // 兼容未包含 ThemeSync 插件的旧版 APK，安全静默忽略
+  }
 }
 
 /**

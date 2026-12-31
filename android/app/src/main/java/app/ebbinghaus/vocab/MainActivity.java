@@ -17,9 +17,11 @@ import java.util.Map;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        ThemeSyncPlugin.applySavedNightMode(this);
         registerPlugin(AppUpdatePlugin.class);
         registerPlugin(ReminderSettingsPlugin.class);
         registerPlugin(OtaUpdaterPlugin.class);
+        registerPlugin(ThemeSyncPlugin.class);
         super.onCreate(savedInstanceState);
 
         setupOtaHotUpdateOverlay();
@@ -51,6 +53,9 @@ public class MainActivity extends BridgeActivity {
         });
 
         if (bootOtaDir != null) {
+            if (otaManager.isBootedFromPending()) {
+                OtaUpdaterPlugin.scheduleBootWatchdog(bridge, otaManager);
+            }
             bridge.setServerBasePath(bootOtaDir.getAbsolutePath());
         }
     }

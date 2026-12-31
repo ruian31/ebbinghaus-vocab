@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+
+    <!-- 精致水平基线（视觉居中于 288dp 画布，实际图形宽约 96dp，轻盈不压迫） -->
+    <path
+        android:name="baseline"
+        android:pathData="M98,176 L190,176"
+        android:strokeColor="#180F172A"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round" />
+
+    <!-- 艾宾浩斯记忆跃迁流光曲线（蓝 -> 天蓝 -> 翠绿） -->
+    <path
+        android:name="curve"
+        android:pathData="M100,126 C112,168 128,172 139,136 C150,164 166,165 188,128"
+        android:strokeWidth="6.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="100"
+                android:startY="126"
+                android:endX="188"
+                android:endY="128"
+                android:type="linear">
+                <item android:color="#2563EB" android:offset="0.0" />
+                <item android:color="#0EA5E9" android:offset="0.52" />
+                <item android:color="#10B981" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 记忆节点 1：首次巩固回升点 -->
+    <group
+        android:name="node1"
+        android:pivotX="139"
+        android:pivotY="136">
+        <path
+            android:pathData="M139,130.8 A5.2,5.2 0 1,0 139.01,130.8 Z"
+            android:fillColor="#0EA5E9" />
+    </group>
+
+    <!-- 记忆节点 2：次轮轻缓过渡点 -->
+    <group
+        android:name="node2"
+        android:pivotX="162"
+        android:pivotY="153">
+        <path
+            android:pathData="M162,149.4 A3.6,3.6 0 1,0 162.01,149.4 Z"
+            android:fillColor="#2563EB"
+            android:fillAlpha="0.88" />
+    </group>
+
+    <!-- 记忆节点 3：长期稳固光晕 + 翠绿核心 -->
+    <group
+        android:name="node3"
+        android:pivotX="188"
+        android:pivotY="128">
+        <path
+            android:pathData="M188,116.5 A11.5,11.5 0 1,0 188.01,116.5 Z"
+            android:fillColor="#10B981"
+            android:fillAlpha="0.22" />
+        <path
+            android:pathData="M188,122.2 A5.8,5.8 0 1,0 188.01,122.2 Z"
+            android:fillColor="#10B981" />
+    </group>
+</vector>

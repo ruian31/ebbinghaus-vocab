@@ -11,8 +11,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "deploy": "npm run build && node scripts/build-ota-bundle.mjs && node scripts/build-cf-worker.mjs && cf deploy --prebuilt",
-    "ota:build": "node scripts/build-ota-bundle.mjs",
+    "deploy": "npm run build && node scripts/build-ota-bundle.mjs --build-client && node scripts/build-cf-worker.mjs && cf deploy --prebuilt",
+    "ota:build": "node scripts/build-ota-bundle.mjs --build-client",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

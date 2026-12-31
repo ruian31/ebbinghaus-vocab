@@ -96,28 +96,84 @@
         opacity: 0;
         pointer-events: none;
       }
+      @keyframes bootCurveDraw {
+        from {
+          stroke-dashoffset: 180;
+          opacity: 0.45;
+        }
+        to {
+          stroke-dashoffset: 0;
+          opacity: 1;
+        }
+      }
+      @keyframes bootNodePop {
+        0% {
+          transform: scale(0);
+          opacity: 0;
+        }
+        70% {
+          transform: scale(1.2);
+          opacity: 1;
+        }
+        100% {
+          transform: scale(1);
+          opacity: 1;
+        }
+      }
       .boot-splash-icon {
-        width: 52px;
-        height: 52px;
-        border-radius: 14px;
-        overflow: hidden;
-        box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.03);
+        width: 88px;
+        height: 70px;
+        position: relative;
         display: flex;
         align-items: center;
         justify-content: center;
       }
-      html.dark .boot-splash-icon {
-        box-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.28);
+      .boot-splash-glow {
+        position: absolute;
+        inset: -14px;
+        border-radius: 9999px;
+        background: radial-gradient(circle, rgba(37, 99, 235, 0.12) 0%, transparent 68%);
+        pointer-events: none;
+      }
+      html.dark .boot-splash-glow {
+        background: radial-gradient(circle, rgba(59, 130, 246, 0.22) 0%, transparent 68%);
+      }
+      .boot-curve-guide {
+        stroke: rgba(15, 23, 42, 0.09);
+      }
+      html.dark .boot-curve-guide {
+        stroke: rgba(148, 163, 184, 0.18);
+      }
+      .boot-curve-path {
+        stroke-dasharray: 180;
+        stroke-dashoffset: 180;
+        animation: bootCurveDraw 620ms cubic-bezier(0.22, 1, 0.36, 1) 40ms forwards;
+      }
+      .boot-curve-node-1,
+      .boot-curve-node-2,
+      .boot-curve-node-3 {
+        transform-box: fill-box;
+        transform-origin: center;
+        opacity: 0;
+      }
+      .boot-curve-node-1 {
+        animation: bootNodePop 300ms cubic-bezier(0.34, 1.56, 0.64, 1) 280ms forwards;
+      }
+      .boot-curve-node-2 {
+        animation: bootNodePop 300ms cubic-bezier(0.34, 1.56, 0.64, 1) 420ms forwards;
+      }
+      .boot-curve-node-3 {
+        animation: bootNodePop 340ms cubic-bezier(0.34, 1.56, 0.64, 1) 520ms forwards;
       }
       .boot-splash-title {
-        font-size: 15.5px;
+        font-size: 15px;
         font-weight: 600;
         line-height: 1.4;
         letter-spacing: -0.015em;
       }
       .boot-splash-track {
-        width: 152px;
-        height: 4px;
+        width: 132px;
+        height: 3.5px;
         border-radius: 9999px;
         background-color: rgba(148, 163, 184, 0.22);
         overflow: hidden;
@@ -129,14 +185,14 @@
         height: 100%;
         width: 100%;
         border-radius: 9999px;
-        background: linear-gradient(90deg, #2563eb, #60a5fa);
+        background: linear-gradient(90deg, #2563eb, #10b981);
         transform: scaleX(0);
         transform-origin: left center;
         transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
         will-change: transform;
       }
       html.dark .boot-splash-fill {
-        background: linear-gradient(90deg, #3b82f6, #60a5fa);
+        background: linear-gradient(90deg, #3b82f6, #34d399);
       }
       .boot-splash-caption {
         font-size: 12px;
@@ -166,11 +222,30 @@
   <body>
     <div id="app-boot-splash" class="boot-splash" data-glass-skip="" role="status" aria-live="polite" aria-label="正在加载应用">
       <div class="boot-splash-icon">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="52" height="52" aria-hidden="true">
-          <rect width="128" height="128" fill="#2563EB" />
-          <path d="M24 38 C36 86, 52 94, 62 50 C70 84, 86 88, 104 58" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="62" cy="50" r="6" fill="#93C5FD" />
-          <circle cx="104" cy="58" r="6" fill="#86EFAC" />
+        <div class="boot-splash-glow" aria-hidden="true"></div>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 96" width="88" height="70" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="boot-curve-grad" x1="12" y1="22" x2="108" y2="34" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#3B82F6" />
+              <stop offset="52%" stop-color="#38BDF8" />
+              <stop offset="100%" stop-color="#34D399" />
+            </linearGradient>
+          </defs>
+          <line class="boot-curve-guide" x1="14" y1="76" x2="106" y2="76" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="3 5" />
+          <path
+            class="boot-curve-path"
+            d="M16 28 C28 68, 43 72, 54 38 C64 64, 80 65, 102 30"
+            stroke="url(#boot-curve-grad)"
+            stroke-width="6.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <circle class="boot-curve-node-1" cx="54" cy="38" r="5" fill="#38BDF8" />
+          <circle class="boot-curve-node-2" cx="76" cy="54" r="3.4" fill="#60A5FA" opacity="0.88" />
+          <g class="boot-curve-node-3">
+            <circle cx="102" cy="30" r="11" fill="#34D399" opacity="0.24" />
+            <circle cx="102" cy="30" r="5.5" fill="#34D399" />
+          </g>
         </svg>
       </div>
       <div style="display:flex;flex-direction:column;align-items:center;gap:10px;">
