@@ -124,6 +124,7 @@ export function AppearanceSettingsCard({
             <div
               className="inline-flex"
               onPointerDownCapture={(e) => recordThemeTransitionOriginFromEvent(e)}
+              onClickCapture={(e) => recordThemeTransitionOriginFromEvent(e)}
               onKeyDownCapture={(e) => recordThemeTransitionOriginFromEvent(e)}
             >
               <GlassTabs

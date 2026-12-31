@@ -1,12 +1,24 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ThemeMode } from '../../types/vocab';
-import { syncNativeStatusBar, syncNativeThemeMode } from '../../lib/platform/native';
+import {
+  getCachedNativeSystemDarkMode,
+  isNativeSystemDarkModeSupported,
+  queryNativeSystemDarkMode,
+  subscribeNativeSystemDarkMode,
+  syncNativeStatusBar,
+  syncNativeThemeMode,
+} from '../../lib/platform/native';
 import {
   clearThemeTransitionOrigin,
   runThemeTransition,
+  waitForThemeTransitionIdle,
 } from '../../lib/ui/themeTransition';
 
 function getSystemPrefersDark(): boolean {
+  const nativeDark = getCachedNativeSystemDarkMode();
+  if (nativeDark !== null) {
+    return nativeDark;
+  }
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return false;
   }
@@ -38,21 +50,60 @@ export function useTheme(theme: ThemeMode, enabled: boolean = true): boolean {
   const prevDarkRef = useRef<boolean | null>(null);
 
   useEffect(() => {
+    let active = true;
+    const applySystemDark = (dark: boolean) => {
+      if (active) {
+        setSystemDark(dark);
+      }
+    };
+
+    const unsubNative = subscribeNativeSystemDarkMode(applySystemDark);
+    void queryNativeSystemDarkMode().then((nativeDark) => {
+      if (nativeDark !== null) {
+        applySystemDark(nativeDark);
+      }
+    });
+
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
+      return () => {
+        active = false;
+        unsubNative();
+      };
     }
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const onChange = (event: MediaQueryListEvent) => {
-      setSystemDark(event.matches);
+      // Android 原生端已通过 ThemeSyncPlugin 读取真实系统深浅色，忽略受应用级 nightMode 影响的 WebView matchMedia 变更
+      if (isNativeSystemDarkModeSupported()) return;
+      applySystemDark(event.matches);
     };
-    setSystemDark(media.matches);
+    if (!isNativeSystemDarkModeSupported()) {
+      applySystemDark(media.matches);
+    }
     media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
+    return () => {
+      active = false;
+      unsubNative();
+      media.removeEventListener('change', onChange);
+    };
   }, []);
 
   useEffect(() => {
     if (!enabled) return;
-    void syncNativeThemeMode(theme);
+    let cancelled = false;
+    const sync = () => {
+      if (cancelled) return;
+      void syncNativeThemeMode(theme);
+    };
+    if (isNativeSystemDarkModeSupported()) {
+      // 新版原生插件仅持久化偏好并在 onStop 延后提交系统级夜间模式，无前台闪屏风险
+      sync();
+    } else {
+      // 兼容旧版 APK：待主题过渡动画完全结束后再通知原生层，避免动画中途触发配置变更
+      void waitForThemeTransitionIdle().then(sync);
+    }
+    return () => {
+      cancelled = true;
+    };
   }, [theme, enabled]);
 
   useLayoutEffect(() => {

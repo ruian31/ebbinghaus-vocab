@@ -317,4 +317,39 @@ describe('themeTransition', () => {
       Object.defineProperty(globalThis, 'window', { configurable: true, value: prevWin });
     }
   });
+
+  it('prefers cached Android native system dark mode over polluted WebView matchMedia in resolveIsDark', async () => {
+    const { resolveIsDark } = await import('../../hooks/platform/useTheme');
+    const { __setNativeSystemDarkModeForTest } = await import('../platform/native');
+
+    const prevWin = globalThis.window;
+    let mediaMatches = true;
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        matchMedia: () => ({ matches: mediaMatches }),
+      },
+    });
+
+    try {
+      // 未注入原生缓存时回退到 WebView matchMedia
+      __setNativeSystemDarkModeForTest(null, false);
+      expect(resolveIsDark('system')).toBe(true);
+
+      // 模拟深色模式下 Android WebView matchMedia 被应用级 MODE_NIGHT_YES 污染为 true，但真实系统为浅色
+      mediaMatches = true;
+      __setNativeSystemDarkModeForTest(false, true);
+      expect(resolveIsDark('system')).toBe(false);
+      expect(resolveIsDark('dark')).toBe(true);
+      expect(resolveIsDark('light')).toBe(false);
+
+      // 相反：浅色模式下 matchMedia 被污染为 false，但真实系统为深色
+      mediaMatches = false;
+      __setNativeSystemDarkModeForTest(true, true);
+      expect(resolveIsDark('system')).toBe(true);
+    } finally {
+      __setNativeSystemDarkModeForTest(null, false);
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: prevWin });
+    }
+  });
 });

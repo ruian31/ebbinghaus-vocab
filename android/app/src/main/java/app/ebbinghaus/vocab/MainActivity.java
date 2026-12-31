@@ -8,6 +8,7 @@ import android.webkit.WebView;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import com.getcapacitor.PluginHandle;
 import java.io.File;
 import java.io.InputStream;
 import java.util.HashMap;
@@ -25,6 +26,18 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
 
         setupOtaHotUpdateOverlay();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) return;
+        Bridge bridge = getBridge();
+        if (bridge == null) return;
+        PluginHandle handle = bridge.getPlugin("ThemeSync");
+        if (handle != null && handle.getInstance() instanceof ThemeSyncPlugin) {
+            ((ThemeSyncPlugin) handle.getInstance()).checkSystemDarkModeChange();
+        }
     }
 
     /**

@@ -5,10 +5,11 @@ import './index.css';
 import App from './App';
 import { installModalOriginTracker } from './lib/ui/modalOrigin';
 import { initPwaInstallCapture } from './lib/platform/appInstall';
-import { isElectronApp } from './lib/platform/native';
+import { isElectronApp, queryNativeSystemDarkMode } from './lib/platform/native';
 
 installModalOriginTracker();
 initPwaInstallCapture();
+void queryNativeSystemDarkMode();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (Capacitor.isNativePlatform() || isElectronApp()) {

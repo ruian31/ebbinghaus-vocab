@@ -6,10 +6,18 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import type { ReviewRating, ThemeMode } from '../../types/vocab';
 
 interface NativeThemeSyncPlugin {
-  setThemeMode: (options: { mode: ThemeMode }) => Promise<{ mode: ThemeMode }>;
+  setThemeMode: (options: { mode: ThemeMode }) => Promise<{ mode: ThemeMode; systemDark?: boolean }>;
+  getSystemDarkMode: () => Promise<{ isDark: boolean }>;
+  addListener: (
+    eventName: 'systemDarkModeChange',
+    listenerFunc: (event: { isDark: boolean }) => void
+  ) => Promise<PluginListenerHandle>;
 }
 
 const NativeThemeSync = registerPlugin<NativeThemeSyncPlugin>('ThemeSync');
+
+let cachedNativeSystemDark: boolean | null = null;
+let nativeSystemDarkSupported = false;
 
 export type NativePlatform = 'android' | 'ios' | 'web';
 
@@ -80,15 +88,99 @@ export function isNativeHapticsEnabled(): boolean {
 }
 
 /**
+ * 返回已缓存的 Android 真实系统深浅色（不受应用级夜间模式覆盖影响）；Web / iOS / 未支持原生插件时为 null
+ */
+export function getCachedNativeSystemDarkMode(): boolean | null {
+  return cachedNativeSystemDark;
+}
+
+/**
+ * 当前环境是否已接入 Android 原生真实系统深浅色数据源
+ */
+export function isNativeSystemDarkModeSupported(): boolean {
+  return nativeSystemDarkSupported;
+}
+
+/**
+ * 主动向 Android 原生层查询不受应用级 nightMode 污染的真实系统深浅色并更新缓存
+ */
+export async function queryNativeSystemDarkMode(): Promise<boolean | null> {
+  if (!isNativeApp() || getNativePlatform() !== 'android') return null;
+  try {
+    const res = await NativeThemeSync.getSystemDarkMode();
+    if (typeof res?.isDark === 'boolean') {
+      cachedNativeSystemDark = res.isDark;
+      nativeSystemDarkSupported = true;
+      return res.isDark;
+    }
+  } catch {
+    // 兼容未包含 getSystemDarkMode 的旧版 APK，回退到 WebView matchMedia
+  }
+  return null;
+}
+
+/**
+ * 监听 Android 真实系统深浅色切换事件（如用户下拉控制中心切换系统夜间模式）
+ */
+export function subscribeNativeSystemDarkMode(
+  handler: (isDark: boolean) => void
+): () => void {
+  if (!isNativeApp() || getNativePlatform() !== 'android') {
+    return () => {};
+  }
+
+  let disposed = false;
+  let handle: PluginListenerHandle | null = null;
+
+  void NativeThemeSync.addListener('systemDarkModeChange', (event) => {
+    if (typeof event?.isDark !== 'boolean') return;
+    cachedNativeSystemDark = event.isDark;
+    nativeSystemDarkSupported = true;
+    if (!disposed) {
+      handler(event.isDark);
+    }
+  })
+    .then((listener) => {
+      if (disposed) {
+        void listener.remove();
+      } else {
+        handle = listener;
+      }
+    })
+    .catch(() => {});
+
+  return () => {
+    disposed = true;
+    if (handle) {
+      void handle.remove();
+      handle = null;
+    }
+  };
+}
+
+/**
  * 将应用内深浅色偏好同步给 Android 原生层（持久化到系统夜间模式，确保下次冷启动第 0ms 启动屏即匹配深/浅色）
  */
 export async function syncNativeThemeMode(mode: ThemeMode): Promise<void> {
   if (!isNativeApp() || getNativePlatform() !== 'android') return;
   try {
-    await NativeThemeSync.setThemeMode({ mode });
+    const res = await NativeThemeSync.setThemeMode({ mode });
+    if (typeof res?.systemDark === 'boolean') {
+      cachedNativeSystemDark = res.systemDark;
+      nativeSystemDarkSupported = true;
+    }
   } catch {
     // 兼容未包含 ThemeSync 插件的旧版 APK，安全静默忽略
   }
+}
+
+/** 测试辅助：重置或注入原生系统深浅色缓存状态 */
+export function __setNativeSystemDarkModeForTest(
+  isDark: boolean | null,
+  supported: boolean = isDark !== null
+): void {
+  cachedNativeSystemDark = isDark;
+  nativeSystemDarkSupported = supported;
 }
 
 /**
