@@ -175,11 +175,14 @@ describe('electron otaUpdater & protocol overlay', () => {
       return new Response(activeZip, { status: 200 });
     });
 
+    const testNativeVersion = builtV2.manifest.minNativeVersion;
+    const upgradedNativeVersion = '99.0.0';
+
     // 1. 首次启动：内置包，后台静默检查下载 V2（不立即切换当前运行的目录）
     const boot1 = createElectronOtaUpdater({
       userDataDir,
       distDir: builtInDist,
-      nativeVersion: '1.3.0',
+      nativeVersion: testNativeVersion,
       nativeApiVersion: 1,
       fetchImpl: mockFetch,
     });
@@ -195,7 +198,7 @@ describe('electron otaUpdater & protocol overlay', () => {
     const boot2 = createElectronOtaUpdater({
       userDataDir,
       distDir: builtInDist,
-      nativeVersion: '1.3.0',
+      nativeVersion: testNativeVersion,
       nativeApiVersion: 1,
       fetchImpl: mockFetch,
     });
@@ -226,7 +229,7 @@ describe('electron otaUpdater & protocol overlay', () => {
     const boot3Crash = createElectronOtaUpdater({
       userDataDir,
       distDir: builtInDist,
-      nativeVersion: '1.3.0',
+      nativeVersion: testNativeVersion,
       nativeApiVersion: 1,
       fetchImpl: mockFetch,
     });
@@ -238,7 +241,7 @@ describe('electron otaUpdater & protocol overlay', () => {
     const boot4Recovered = createElectronOtaUpdater({
       userDataDir,
       distDir: builtInDist,
-      nativeVersion: '1.3.0',
+      nativeVersion: testNativeVersion,
       nativeApiVersion: 1,
       fetchImpl: mockFetch,
     });
@@ -248,11 +251,11 @@ describe('electron otaUpdater & protocol overlay', () => {
     // 坏版本已被拉黑，静默检查不再重复下载 V3
     expect((await boot4Recovered.checkAndDownload()).status).toBe('up-to-date');
 
-    // 5. 原生壳升级到 1.4.0：自动清理旧热更包，使用新版内置前端
+    // 5. 原生壳升级到更高版本：自动清理旧热更包，使用新版内置前端
     const boot5UpgradedShell = createElectronOtaUpdater({
       userDataDir,
       distDir: builtInDist,
-      nativeVersion: '1.4.0',
+      nativeVersion: upgradedNativeVersion,
       nativeApiVersion: 1,
       fetchImpl: mockFetch,
     });
