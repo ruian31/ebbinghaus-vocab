@@ -6,7 +6,7 @@
   Access-Control-Allow-Methods: GET, HEAD, OPTIONS
   Cache-Control: no-cache, no-store, must-revalidate
 
-/ota/*
+/ota/bundle-*.zip
   Access-Control-Allow-Origin: *
   Access-Control-Allow-Methods: GET, HEAD, OPTIONS
   Cache-Control: public, max-age=31536000, immutable
