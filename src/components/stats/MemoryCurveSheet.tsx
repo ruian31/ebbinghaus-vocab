@@ -238,6 +238,15 @@ export function MemoryCurveSheet({
     setVisibleCount(PAGE_SIZE);
   };
 
+  const handleExitClusterFocus = () => {
+    if (activeCluster) {
+      setFilter(activeCluster.zone);
+    }
+    setHasFilterChanged(true);
+    setActiveClusterId(null);
+    setVisibleCount(PAGE_SIZE);
+  };
+
   const handlePracticeClick = () => {
     if (!onStartPractice || practiceCount === 0) return;
     const targetWords = filteredEntries.slice(0, practiceCount).map((e) => e.word);
@@ -361,31 +370,33 @@ export function MemoryCurveSheet({
         <div className="flex items-center justify-between gap-3 px-4 pt-2 pb-3 sm:px-5 sm:py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
+              {activeCluster && (
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 shrink-0 rounded-full ${ZONE_DOT_STYLE[activeCluster.zone]}`}
+                />
+              )}
               <h3 className="truncate text-[16px] font-semibold leading-snug tracking-tight text-[var(--text-primary)]">
-                遗忘曲线词单
+                {activeCluster ? activeCluster.label : '遗忘曲线词单'}
               </h3>
               <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11.5px] font-semibold tabular-nums text-[var(--accent)]">
-                {filteredEntries.length} 词
+                <span className="text-trim">{filteredEntries.length} 词</span>
               </span>
             </div>
 
             {activeCluster && (
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] leading-snug text-[var(--text-muted)]">
-                <span>
-                  {activeCluster.label} · {activeCluster.rangeLabel}
+                <span>记忆清晰度 {activeCluster.rangeLabel}</span>
+                <span aria-hidden="true" className="opacity-40">
+                  ·
                 </span>
-                {model.zoneCounts[activeCluster.zone] > activeCluster.count && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setHasFilterChanged(true);
-                      setActiveClusterId(null);
-                    }}
-                    className="font-medium text-[var(--accent)] hover:underline cursor-pointer"
-                  >
-                    看全区 ({model.zoneCounts[activeCluster.zone]})
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={handleExitClusterFocus}
+                  className="font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                >
+                  查看全部分区
+                </button>
               </div>
             )}
           </div>
@@ -412,59 +423,59 @@ export function MemoryCurveSheet({
         </div>
       </div>
 
-      {/* Segmented Filter Bar — always shows active zone cleanly */}
-      <div className={`shrink-0 border-b px-4 py-2.5 sm:px-5 ${dividerClass}`}>
-        <div
-          role="tablist"
-          aria-label="记忆状态筛选"
-          className="grid grid-cols-4 gap-1 rounded-xl bg-black/[0.045] p-1 select-none dark:bg-white/[0.06]"
-        >
-          {filterTabs.map((tab) => {
-            const active = activeCluster
-              ? tab.id === activeCluster.zone
-              : filter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => handleSelectFilter(tab.id)}
-                className={`relative flex h-7.5 items-center justify-center gap-1 rounded-lg px-1 text-[12px] font-medium transition-colors cursor-pointer ${
-                  active
-                    ? 'text-[var(--text-primary)] dark:text-white'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {active &&
-                  (entered || hasFilterChanged ? (
-                    <motion.span
-                      layoutId={`memory-curve-sheet-tab-${pillScopeId}`}
-                      transition={SPRING_SNAPPY}
-                      className="absolute inset-0 rounded-lg bg-white shadow-2xs dark:bg-white/14"
-                    />
-                  ) : (
-                    <span className="absolute inset-0 rounded-lg bg-white shadow-2xs dark:bg-white/14" />
-                  ))}
-                {tab.dotClass && (
-                  <span
-                    aria-hidden="true"
-                    className={`relative z-10 hidden sm:inline-block h-1.5 w-1.5 shrink-0 rounded-full ${tab.dotClass}`}
-                  />
-                )}
-                <span className="relative z-10 truncate">{tab.label}</span>
-                <span
-                  className={`relative z-10 tabular-nums text-[11px] ${
-                    active ? 'opacity-80' : 'opacity-55'
+      {/* Segmented Filter Bar — shown in zone overview mode; hidden when focused on a single bubble */}
+      {!activeCluster && (
+        <div className={`shrink-0 border-b px-4 py-2.5 sm:px-5 ${dividerClass}`}>
+          <div
+            role="tablist"
+            aria-label="记忆状态筛选"
+            className="grid grid-cols-4 gap-1 rounded-xl bg-black/[0.045] p-1 select-none dark:bg-white/[0.06]"
+          >
+            {filterTabs.map((tab) => {
+              const active = filter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => handleSelectFilter(tab.id)}
+                  className={`relative flex h-7.5 items-center justify-center gap-1 rounded-lg px-1 text-[12px] font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'text-[var(--text-primary)] dark:text-white'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
+                  {active &&
+                    (entered || hasFilterChanged ? (
+                      <motion.span
+                        layoutId={`memory-curve-sheet-tab-${pillScopeId}`}
+                        transition={SPRING_SNAPPY}
+                        className="absolute inset-0 rounded-lg bg-white shadow-2xs dark:bg-white/14"
+                      />
+                    ) : (
+                      <span className="absolute inset-0 rounded-lg bg-white shadow-2xs dark:bg-white/14" />
+                    ))}
+                  {tab.dotClass && (
+                    <span
+                      aria-hidden="true"
+                      className={`relative z-10 hidden sm:inline-block h-1.5 w-1.5 shrink-0 rounded-full ${tab.dotClass}`}
+                    />
+                  )}
+                  <span className="relative z-10 truncate">{tab.label}</span>
+                  <span
+                    className={`relative z-10 tabular-nums text-[11px] ${
+                      active ? 'opacity-80' : 'opacity-55'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Breathable Full-Bleed Word List */}
       <div
