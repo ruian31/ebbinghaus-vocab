@@ -1698,6 +1698,7 @@ function createEngine(): GlassEngine | null {
   const glCanvas = document.createElement('canvas')
   const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) return null
+  const parallelExt = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null
   const compile = (type: number, src: string) => {
     const s = gl.createShader(type)
     if (!s) return null
@@ -1709,21 +1710,44 @@ function createEngine(): GlassEngine | null {
   const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT)
   const program = gl.createProgram()
   if (!vs || !fs || !program) return null
+  const attr = 0
   gl.attachShader(program, vs)
   gl.attachShader(program, fs)
+  gl.bindAttribLocation(program, attr, 'a')
   gl.linkProgram(program)
-  // A shader's own status is asked for only when linking fails: every such question waits for
-  // the GPU, and a program that linked has answered it.
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    for (const s of [vs, fs]) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn('[liquid-glass] shader failed to compile', gl.getShaderInfoLog(s))
-    return null
+  let programReady = false
+  let frostPassAt: WebGLUniformLocation | null = null
+  const blank: { back: WebGLTexture | null; front: WebGLTexture | null } = { back: null, front: null }
+  const finishProgram = (): boolean => {
+    if (programReady) return true
+    // A shader's own status is asked for only when linking fails: every such question waits for
+    // the GPU, and a program that linked has answered it.
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      for (const s of [vs, fs]) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn('[liquid-glass] shader failed to compile', gl.getShaderInfoLog(s))
+      return false
+    }
+    gl.useProgram(program)
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+    gl.enableVertexAttribArray(attr)
+    gl.vertexAttribPointer(attr, 2, gl.FLOAT, false, 0, 0)
+    // What a lens without layers samples (and ignores): a texture unit is never left empty.
+    blank.back = texture(true)
+    blank.front = texture(false)
+    // (The frost's picture has a texture unit of its own, never left empty either.)
+    gl.activeTexture(gl.TEXTURE3)
+    gl.bindTexture(gl.TEXTURE_2D, blank.front)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+    gl.uniform1i(gl.getUniformLocation(program, 'uBack'), 0)
+    gl.uniform1i(gl.getUniformLocation(program, 'uFront'), 1)
+    gl.uniform1i(gl.getUniformLocation(program, 'uAround'), 2)
+    gl.uniform1i(gl.getUniformLocation(program, 'uFrostPic'), 3)
+    frostPassAt = gl.getUniformLocation(program, 'uFrostPass')
+    programReady = true
+    return true
   }
-  gl.useProgram(program)
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-  const attr = gl.getAttribLocation(program, 'a')
-  gl.enableVertexAttribArray(attr)
-  gl.vertexAttribPointer(attr, 2, gl.FLOAT, false, 0, 0)
 
   // Shared canvases for textured lenses: what lies beneath, and what rides on top.
   // Each view keeps its own pair of textures, so a frame that only moves the light re-uses them.
@@ -2002,12 +2026,6 @@ function createEngine(): GlassEngine | null {
   /** Something on the page moved or was lit on the last frame, or so far on this one. */
   let busy = false
   let ranLast = false
-  // What a lens without layers samples (and ignores): a texture unit is never left empty.
-  const blank = { back: texture(true), front: texture(false) }
-  // (The frost's picture has a texture unit of its own, never left empty either.)
-  gl.activeTexture(gl.TEXTURE3)
-  gl.bindTexture(gl.TEXTURE_2D, blank.front)
-  gl.activeTexture(gl.TEXTURE0)
   /** The page behind a still lens is read again this often while only the light moves (ms). */
   const REPAINT_EVERY = 120
   /**
@@ -2017,11 +2035,6 @@ function createEngine(): GlassEngine | null {
    * (ms: a hover's way out, once the pointer has gone).
    */
   const POINTER_NEAR = { reach: 48, after: 600 }
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-  gl.uniform1i(gl.getUniformLocation(program, 'uBack'), 0)
-  gl.uniform1i(gl.getUniformLocation(program, 'uFront'), 1)
-  gl.uniform1i(gl.getUniformLocation(program, 'uAround'), 2)
   /**
    * The frost's own pass. Frost is 32 readings of the page for every pixel of the glass, most of
    * what the GPU does for a frosted card. From `area` device px of glass up, and where the frost
@@ -2034,8 +2047,7 @@ function createEngine(): GlassEngine | null {
    * frosts by a different amount at every point, and keeps the one pass too.
    */
   const FROST_PASS = { area: 150_000, sigma: 5, texel: 2.5, most: 3 }
-  gl.uniform1i(gl.getUniformLocation(program, 'uFrostPic'), 3)
-  const frostPassAt = gl.getUniformLocation(program, 'uFrostPass')
+  if (!parallelExt && !finishProgram()) return null
   /** What uFrostPass.x holds now. */
   let frostPassHeld = 0
   const frostPic = { tex: null as WebGLTexture | null, fbo: null as WebGLFramebuffer | null, w: 0, h: 0, broken: false }
@@ -3121,8 +3133,22 @@ function createEngine(): GlassEngine | null {
       last = 0
       return
     }
+    if (!programReady) {
+      if (parallelExt && !gl.getProgramParameter(program, parallelExt.COMPLETION_STATUS_KHR)) {
+        wake()
+        return
+      }
+      if (!finishProgram()) {
+        dead = true
+        for (const v of views) v.lost()
+        return
+      }
+    }
     const frameStart = performance.now()
     let themeDeferred = false
+    const bootSplashActive = Boolean(document.getElementById('app-boot-splash'))
+    let bootDeferred = false
+    let drawnThisFrame = 0
     const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
     last = now
     const still = reduced.matches
@@ -3196,6 +3222,19 @@ function createEngine(): GlassEngine | null {
           waiting = true
           continue
         }
+        // 首屏启动遮罩可见期间，将多张玻璃卡的首次快照与 WebGL 绘制按单帧 8ms 预算分帧执行，避免阻塞启动页圆点动效
+        if (
+          bootSplashActive &&
+          v.dirty &&
+          !moving &&
+          !glowing &&
+          drawnThisFrame > 0 &&
+          (bootDeferred || performance.now() - frameStart >= 8)
+        ) {
+          bootDeferred = true
+          waiting = true
+          continue
+        }
         themeRefreshPending.delete(v)
         // Nothing but that fade: the page's picture is not read again for it.
         const kept = !(moving || glowing || v.dirty || again || relight)
@@ -3205,7 +3244,10 @@ function createEngine(): GlassEngine | null {
         // Only the light moved: the layers are as they were, so they are not painted again.
         const lightOnly = !(moving || glowing || refresh || again)
         if (melts) due.push({ v, refresh, repaint: moving || refresh || again, kept, lightOnly })
-        else draw(v, refresh, moving || refresh || again, undefined, kept, lightOnly)
+        else {
+          draw(v, refresh, moving || refresh || again, undefined, kept, lightOnly)
+          drawnThisFrame++
+        }
       }
     }
     if (melting && (due.length || regroup)) {
@@ -3214,7 +3256,15 @@ function createEngine(): GlassEngine | null {
       const { changed, regrouped } = cohere(lensOf)
       // A button whose neighbours moved is drawn again too; one that melts into other glass now (or
       // no longer) paints what lies behind it again, leaving that glass out (or taking it back in).
-      for (const d of due) draw(d.v, d.refresh, d.repaint || regrouped.has(d.v), lensOf.get(d.v), d.kept, d.lightOnly && !changed.has(d.v) && !regrouped.has(d.v))
+      for (const d of due) {
+        if (bootSplashActive && d.refresh && drawnThisFrame > 0 && performance.now() - frameStart >= 8) {
+          d.v.dirty = true
+          waiting = true
+          continue
+        }
+        draw(d.v, d.refresh, d.repaint || regrouped.has(d.v), lensOf.get(d.v), d.kept, d.lightOnly && !changed.has(d.v) && !regrouped.has(d.v))
+        drawnThisFrame++
+      }
       for (const v of changed) if (v.visible && !due.some((d) => d.v === v)) draw(v, false, regrouped.has(v), lensOf.get(v))
     }
     // A view may have woken the engine during this frame (a popup that has just gone back in
@@ -3267,6 +3317,7 @@ function createEngine(): GlassEngine | null {
   }
   const flushVisibleThemeSync = () => {
     if (dead) return
+    if (!programReady && !finishProgram()) return
     syncedDuringThemeTransition = true
     const prevBusy = busy
     busy = false

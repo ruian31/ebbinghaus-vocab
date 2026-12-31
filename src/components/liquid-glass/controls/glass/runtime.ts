@@ -385,30 +385,17 @@ async function createRuntime() {
   const context = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!context) throw new Error('WebGL2 is not available')
   const gl = context
+  const parallelExt = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null
   let glW = 0
   let glH = 0
   /** Where each member of the Lens block starts, in floats, and the block as it is sent. */
   let at: Record<(typeof UNIFORMS)[number], number>
   let block = new Float32Array(0)
-  /** False between a lost context and its return: nothing is drawn. */
+  /** False between a lost context and its return, or while parallel shader link is in flight. */
   let alive = false
+  let pendingProgram: { program: WebGLProgram; vs: WebGLShader; fs: WebGLShader } | null = null
 
-  /** The program, the quad and the state every draw shares. Again after a lost context comes back. */
-  function setUp() {
-    const compile = (type: number, src: string) => {
-      const sh = gl.createShader(type)!
-      gl.shaderSource(sh, src)
-      gl.compileShader(sh)
-      return sh
-    }
-    const vs = compile(gl.VERTEX_SHADER, VERTEX)
-    const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT)
-    const program = gl.createProgram()!
-    gl.attachShader(program, vs)
-    gl.attachShader(program, fs)
-    gl.bindAttribLocation(program, 0, 'aPos')
-    gl.bindAttribLocation(program, 1, 'aUv')
-    gl.linkProgram(program)
+  function finishSetUp(program: WebGLProgram, vs: WebGLShader, fs: WebGLShader) {
     // A shader's own status is asked for only when linking fails (as in engine.ts).
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       if (gl.isContextLost()) return false
@@ -439,6 +426,30 @@ async function createRuntime() {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
     return true
+  }
+
+  /** The program, the quad and the state every draw shares. Again after a lost context comes back. */
+  function setUp() {
+    const compile = (type: number, src: string) => {
+      const sh = gl.createShader(type)!
+      gl.shaderSource(sh, src)
+      gl.compileShader(sh)
+      return sh
+    }
+    const vs = compile(gl.VERTEX_SHADER, VERTEX)
+    const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT)
+    const program = gl.createProgram()!
+    gl.attachShader(program, vs)
+    gl.attachShader(program, fs)
+    gl.bindAttribLocation(program, 0, 'aPos')
+    gl.bindAttribLocation(program, 1, 'aUv')
+    gl.linkProgram(program)
+    if (parallelExt) {
+      pendingProgram = { program, vs, fs }
+      return false
+    }
+    pendingProgram = null
+    return finishSetUp(program, vs, fs)
   }
   alive = setUp()
 
@@ -472,6 +483,7 @@ async function createRuntime() {
   // made again and every view is drawn again; until then the canvases keep their last picture.
   glCanvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
+    pendingProgram = null
     alive = false
   })
   glCanvas.addEventListener('webglcontextrestored', () => {
@@ -513,6 +525,11 @@ async function createRuntime() {
     wake()
   }
   const flushVisibleThemeSync = () => {
+    if (pendingProgram) {
+      const { program, vs, fs } = pendingProgram
+      pendingProgram = null
+      alive = finishSetUp(program, vs, fs)
+    }
     if (!alive) return
     syncedDuringThemeTransition = true
     for (const v of views) {
@@ -838,6 +855,17 @@ async function createRuntime() {
       last = 0
       return
     }
+    if (pendingProgram) {
+      if (parallelExt && !gl.getProgramParameter(pendingProgram.program, parallelExt.COMPLETION_STATUS_KHR)) {
+        raf = requestAnimationFrame(tick)
+        return
+      }
+      const { program, vs, fs } = pendingProgram
+      pendingProgram = null
+      alive = finishSetUp(program, vs, fs)
+      if (!alive) return
+    }
+    if (!alive) return
     const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
     last = now
     const mixTarget = pointer.active ? 1 : 0

@@ -171,6 +171,12 @@ function TabReadyFrame({
 
 export function App() {
   const [ready, setReady] = useState(false);
+  const [bootAnimDone, setBootAnimDone] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    if (!isLiquidGlassEnabled()) return true;
+    if (!document.getElementById('app-boot-splash')) return true;
+    return Boolean((window as Window & { __bootSplashAnimDone?: boolean }).__bootSplashAnimDone);
+  });
   const appUpdate = useAppUpdate({ enableStartupCheck: ready });
   const otaUpdate = useOtaUpdate({ enableSilentCheck: ready });
 
@@ -491,16 +497,35 @@ export function App() {
       }
       setReady(true);
     });
-    if (!isLiquidGlassEnabled()) return;
-    // Wait 1 rAF so the compositor promotes #app-boot-splash before WebGL2 shader compilation
-    const rafId = window.requestAnimationFrame(() => {
-      getGlassEngine();
-      void import('@/components/liquid-glass/controls/glass/runtime')
-        .then(({ getGlassRuntime }) => getGlassRuntime())
-        .catch(() => {});
-    });
-    return () => window.cancelAnimationFrame(rafId);
   }, [reloadSettings]);
+
+  // 等待首屏记忆曲线与 3 个圆点落位后再启动 WebGL2 着色器编译与玻璃宿主挂载，
+  // 避免 GPU 进程编译长片段着色器时冻结圆点弹出动画
+  useEffect(() => {
+    if (bootAnimDone) return;
+    const win = window as Window & { __bootSplashAnimDone?: boolean };
+    if (win.__bootSplashAnimDone || !document.getElementById('app-boot-splash')) {
+      setBootAnimDone(true);
+      return;
+    }
+    let rafId = 0;
+    const onDone = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => setBootAnimDone(true));
+    };
+    window.addEventListener('boot-splash-anim-done', onDone, { once: true });
+    const fallback = window.setTimeout(onDone, 950);
+    return () => {
+      window.removeEventListener('boot-splash-anim-done', onDone);
+      window.clearTimeout(fallback);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [bootAnimDone]);
+
+  useEffect(() => {
+    if (!bootAnimDone || !isLiquidGlassEnabled()) return;
+    getGlassEngine();
+  }, [bootAnimDone]);
 
   const session = useStudySession(settings, ready && settingsLoaded);
   const dict = useDictCatalog(settings, updateSettings);
@@ -702,6 +727,7 @@ export function App() {
   }, [demoModeActive, sync.triggerSync]);
 
   const appDataReady = ready && settingsLoaded && !session.loading;
+  const appUiReady = appDataReady && bootAnimDone;
   const glassModeKey: 'glass-on' | 'glass-off' = settings.liquidGlass ? 'glass-on' : 'glass-off';
 
   useReminders(settings, {
@@ -778,7 +804,7 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      {appDataReady && (
+      {appUiReady && (
         <>
           <AppReadyFrame
             frameRef={appFrameRef}
