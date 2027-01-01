@@ -601,9 +601,9 @@ export function InstallAppGuideModal({
         >
           <GlassDialogTitle className="flex items-center gap-2">
             {showDesktopReleasePrimary ? (
-              <Monitor className="h-4.5 w-4.5 shrink-0 text-[#0088ff] dark:text-[#0a84ff]" />
+              <Monitor className="h-4.5 w-4.5 shrink-0 text-[var(--accent)]" />
             ) : (
-              <MonitorSmartphone className="h-4.5 w-4.5 shrink-0 text-[#0088ff] dark:text-[#0a84ff]" />
+              <MonitorSmartphone className="h-4.5 w-4.5 shrink-0 text-[var(--accent)]" />
             )}
             <span>{title}</span>
           </GlassDialogTitle>

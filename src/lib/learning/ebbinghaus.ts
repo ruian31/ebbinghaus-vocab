@@ -166,6 +166,20 @@ export function getDailyNewWordCap(dailyLimit: number): number {
   return clamp(Math.round(safeLimit * DAILY_NEW_WORD_RATIO), 1, safeLimit);
 }
 
+/** 自定义节奏允许 h、d 或省略单位（天）。有误时整组拒绝，避免静默减少复习轮次。 */
+export function parseReviewIntervals(input: string): number[] | null {
+  const hours: number[] = [];
+  for (const token of input.split(/[,，\s]+/)) {
+    if (!token) continue;
+    const match = /^(\d+(?:\.\d*)?|\.\d+)([hd]?)$/i.exec(token);
+    if (!match) return null;
+    const interval = Number(match[1]) * (match[2].toLowerCase() === 'h' ? 1 : 24);
+    if (!Number.isFinite(interval) || interval < 1) return null;
+    hours.push(interval);
+  }
+  return hours.length ? hours.sort((a, b) => a - b) : null;
+}
+
 export function formatIntervalHours(hours: number): string {
   if (hours < 1) {
     return `${Math.max(1, Math.round(hours * 60))}分钟`;

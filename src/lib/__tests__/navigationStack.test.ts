@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   extractReturnSnapshotFromHistoryState,
+  getSettingsDepth,
   isSameRouteTarget,
   MAX_RETURN_STACK_SIZE,
   popReturnEntry,
@@ -15,6 +16,15 @@ import {
 } from '../ui/backInterceptor';
 
 describe('navigationStack contextual return stack', () => {
+  it('preserves nested settings depth and treats a direct detail link as the first level', () => {
+    const detail = { tab: 'settings', settingsSection: 'sync' } as const;
+    expect(getSettingsDepth(detail, null)).toBe(1);
+    expect(getSettingsDepth(detail, { settingsDepth: 2, returnSnapshot: {} })).toBe(2);
+    expect(getSettingsDepth(detail, { settingsDepth: -1 })).toBe(1);
+    expect(getSettingsDepth({ ...detail, settingsSection: 'plan' }, { settingsDepth: 2 })).toBe(0);
+    expect(getSettingsDepth({ tab: 'study', settingsSection: 'plan' }, null)).toBe(0);
+  });
+
   it('pushes and pops contextual return entries in LIFO order with snapshots preserved', () => {
     let stack: ReturnEntry[] = [];
 

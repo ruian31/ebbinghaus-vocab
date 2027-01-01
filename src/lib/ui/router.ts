@@ -11,6 +11,7 @@ const VALID_SETTINGS_SECTIONS = new Set<SettingsSection>([
   'ai',
   'shortcuts',
   'sync',
+  'about',
 ]);
 
 function parseSettingsSection(raw: string | null | undefined): SettingsSection {

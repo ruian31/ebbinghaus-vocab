@@ -73,11 +73,7 @@ export const VocabWordList = memo(function VocabWordList({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
         style={{ contain: 'layout style' }}
-        className={
-          glass
-            ? 'overflow-hidden rounded-[22px] border border-black/8 dark:border-white/12 bg-white/94 dark:bg-[#151a24]/94 md:bg-white/60 md:dark:bg-[#141822]/66 md:backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.16),var(--card-shadow)] divide-y divide-black/6 dark:divide-white/8'
-            : 'overflow-hidden rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--card-shadow)] divide-y divide-[var(--border-subtle)]'
-        }
+        className="list-surface overflow-hidden divide-y divide-[var(--list-divider)]"
       >
         {loadingWords ? (
           <div className="min-h-[320px]" />
@@ -259,7 +255,7 @@ export const VocabWordList = memo(function VocabWordList({
                   onClick={(e) => e.stopPropagation()}
                 >
                   {glass ? (
-                    <div className="inline-flex h-8 shrink-0 items-stretch overflow-hidden rounded-full border border-black/8 dark:border-white/12 bg-white/55 dark:bg-white/[0.05] divide-x divide-black/8 dark:divide-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]">
+                    <div className="list-actions inline-flex h-8 shrink-0 items-stretch overflow-hidden rounded-full divide-x divide-black/8 dark:divide-white/10">
                       <button
                         type="button"
                         onClick={() => speakWord(item.word, accent)}

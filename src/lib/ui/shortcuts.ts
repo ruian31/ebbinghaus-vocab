@@ -73,6 +73,12 @@ export const SHORTCUT_META: Array<{
   { action: 'rate4', label: '评分 · 简单' },
 ];
 
+export function findShortcutPreset(shortcuts: ShortcutMap = DEFAULT_SHORTCUTS) {
+  return SHORTCUT_PRESETS.find(({ map }) =>
+    SHORTCUT_META.every(({ action }) => shortcuts[action] === map[action])
+  );
+}
+
 const SPECIAL_LABELS: Record<string, string> = {
   Space: 'Space',
   Enter: 'Enter',

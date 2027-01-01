@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { motion } from 'motion/react';
 import {
@@ -77,11 +77,60 @@ const CORS_OPTIONS: Array<{ id: AiCorsMode; label: string; desc: string }> = [
   { id: 'direct', label: '仅直连', desc: '仅由浏览器直接请求目标接口' },
 ];
 
+const STYLE_OPTIONS = [
+  { id: null, label: '自动推荐', shortDesc: '由 AI 按单词特点选择助记方式' },
+  ...AI_MNEMONIC_STYLES,
+];
+
 const VIA_LABELS: Record<'native' | 'direct' | 'proxy', string> = {
   native: '原生直连',
   direct: '浏览器直连',
   proxy: '本站无状态代理',
 };
+
+function AiConnectionCard({
+  className,
+  provider,
+  model,
+  ready,
+  children,
+}: {
+  className: string;
+  provider: string;
+  model: string;
+  ready: boolean;
+  children: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const summary = ready ? `${provider} · ${model}` : provider;
+
+  return (
+    <section className={className}>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((open) => !open)}
+        className="flex min-h-15 w-full cursor-pointer items-center gap-3 py-3 text-left"
+      >
+        <span className="flex shrink-0 items-center gap-2 text-[15px] font-medium">
+          <KeyRound className="h-4 w-4 text-[var(--text-secondary)]" />
+          {ready ? '管理连接' : '连接 AI'}
+        </span>
+        <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-[13px] text-[var(--text-secondary)]">
+          {ready && <CheckCircle2 aria-label="已配置" className="h-3.5 w-3.5 shrink-0 text-emerald-500" />}
+          <span className="truncate" title={summary}>{summary}</span>
+          {!ready && <span className="shrink-0 text-[var(--text-muted)]">· 未配置</span>}
+          <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+        </span>
+      </button>
+      <CollapsibleSection open={expanded} className="-mx-5">
+        <div className="mx-5 space-y-5 list-divider py-5">
+          {children}
+        </div>
+      </CollapsibleSection>
+    </section>
+  );
+}
 
 export function AiSettingsCard({
   settings,
@@ -298,7 +347,11 @@ export function AiSettingsCard({
     }
   };
 
-  const handleToggleStyle = (styleId: AiMnemonicStyle) => {
+  const handleToggleStyle = (styleId: AiMnemonicStyle | null) => {
+    if (!styleId) {
+      void patchAiConfig({ styles: [] });
+      return;
+    }
     const current = aiConfig.styles;
     if (current.includes(styleId)) {
       void patchAiConfig({ styles: current.filter((s) => s !== styleId) });
@@ -412,9 +465,7 @@ export function AiSettingsCard({
     }
   };
 
-  const cardClass = glass
-    ? 'rounded-[22px] border border-black/8 dark:border-white/14 bg-white/[0.92] md:bg-white/62 dark:bg-[#161b26]/[0.94] md:dark:bg-[#141822]/70 md:backdrop-blur-xl p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),var(--card-shadow)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),var(--card-shadow)] space-y-5'
-    : 'rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-[var(--card-shadow)] space-y-5';
+  const cardClass = 'list-surface px-5';
 
   const activeStyleSummary =
     aiConfig.styles.length === 0
@@ -507,21 +558,12 @@ export function AiSettingsCard({
         </section>
       )}
 
-      {/* Main AI Provider & Style Card */}
-      <section className={cardClass}>
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="flex items-center gap-2 text-[15px] font-semibold">
-            <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-            <span className="text-trim">AI 助记生成</span>
-          </h3>
-          {configReady && (
-            <span className="inline-flex h-6 shrink-0 items-center justify-center gap-1 rounded-full bg-emerald-500/12 px-2.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="h-3 w-3 shrink-0" />
-              <span className="text-trim">已就绪</span>
-            </span>
-          )}
-        </div>
-
+      <AiConnectionCard
+        className={cardClass}
+        provider={activePreset.name}
+        model={aiConfig.model}
+        ready={configReady}
+      >
         {/* Provider Presets */}
         <div className="space-y-2">
           <div className="text-[13px] font-medium text-[var(--text-primary)]">选择 AI 平台</div>
@@ -594,7 +636,7 @@ export function AiSettingsCard({
         </div>
 
         {/* API Key (Encrypted at rest, locked & masked once configured) */}
-        <div className="space-y-2 border-t border-[var(--border-subtle)] pt-5">
+        <div className="space-y-2 list-divider pt-5">
           <label className="block text-[13px] font-medium text-[var(--text-primary)]">
             API Key
           </label>
@@ -821,49 +863,11 @@ export function AiSettingsCard({
           ) : null}
         </div>
 
-        {/* Default Mnemonic Style Preferences */}
-        <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-[13px] font-medium text-[var(--text-primary)]">助记偏好</div>
-            <span className="text-[11.5px] text-[var(--text-muted)]">{activeStyleSummary}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void patchAiConfig({ styles: [] })}
-              className={`inline-flex h-8 items-center justify-center rounded-full border px-3 text-[12px] font-medium transition-colors cursor-pointer ${
-                aiConfig.styles.length === 0
-                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
-              }`}
-            >
-              <span className="text-trim">自动推荐</span>
-            </button>
-            {AI_MNEMONIC_STYLES.map((style) => {
-              const selected = aiConfig.styles.includes(style.id);
-              return (
-                <button
-                  key={style.id}
-                  type="button"
-                  title={style.shortDesc}
-                  onClick={() => handleToggleStyle(style.id)}
-                  className={`inline-flex h-8 items-center justify-center rounded-full border px-3 text-[12px] font-medium transition-colors cursor-pointer ${
-                    selected
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
-                  }`}
-                >
-                  <span className="text-trim">{style.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         {/* Advanced Endpoint / Protocol / CORS Settings */}
-        <div className="border-t border-[var(--border-subtle)] pt-5">
+        <div className="list-divider pt-5">
           <button
             type="button"
+            aria-expanded={showAdvanced}
             onClick={() => setShowAdvanced((v) => !v)}
             className="flex w-full items-center justify-between text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
           >
@@ -972,7 +976,7 @@ export function AiSettingsCard({
         </div>
 
         {/* Test Connection Action */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 list-divider pt-5">
           <div className="min-w-0 flex-1">
             {testResult && (
               <p
@@ -1023,10 +1027,38 @@ export function AiSettingsCard({
             </motion.button>
           )}
         </div>
+      </AiConnectionCard>
+
+      <section className={`${cardClass} space-y-3 py-5`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-[15px] font-semibold">助记偏好</h3>
+          <span className="text-[11.5px] text-[var(--text-muted)]">{activeStyleSummary}</span>
+        </div>
+        <div className="grid grid-cols-3 gap-2 md:grid-cols-6">
+          {STYLE_OPTIONS.map((style) => {
+            const selected = style.id ? aiConfig.styles.includes(style.id) : !aiConfig.styles.length;
+            return (
+              <button
+                key={style.id ?? 'auto'}
+                type="button"
+                title={style.shortDesc}
+                aria-pressed={selected}
+                onClick={() => handleToggleStyle(style.id)}
+                className={`inline-flex h-9 items-center justify-center rounded-full border px-1 text-[12px] font-medium transition-colors cursor-pointer ${
+                  selected
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <span className="text-trim">{style.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       {/* Cloud Encrypted Sync Card */}
-      <section className={cardClass}>
+      <section className={`${cardClass} space-y-5 py-5`}>
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h3 className="flex items-center gap-2 text-[15px] font-semibold">
@@ -1046,7 +1078,7 @@ export function AiSettingsCard({
         </div>
 
         {settings.aiSyncEnabled && (
-          <div className="space-y-3 border-t border-[var(--border-subtle)] pt-5">
+          <div className="space-y-3 list-divider pt-5">
             {!cloudEnabled || (usingAccountSync && !accountLoggedIn) || (settings.syncProvider === 'gist' && !usingGistSync) || (settings.syncProvider === 'supabase' && authMode === 'passphrase' && !usingPassphraseSync) ? (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/60 p-3.5 text-[12.5px] text-[var(--text-secondary)]">
                 <span>尚未开启云同步</span>

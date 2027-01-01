@@ -11,11 +11,11 @@ import {
   BookOpen,
   Download,
   Moon,
-  PieChart,
+  ChartColumn,
   RefreshCw,
-  RotateCw,
+  ListChecks,
   Search,
-  Settings,
+  Settings2,
   Sun,
   User,
 } from 'lucide-react';
@@ -94,16 +94,33 @@ function GitHubIcon({ className }: { className?: string }) {
   );
 }
 
+function DesktopBrand() {
+  return (
+    <div className="flex h-[62px] items-center gap-2.5 px-5">
+      <svg aria-hidden="true" viewBox="0 0 40 40" fill="currentColor" className="size-7 shrink-0 text-[var(--accent)]">
+        <path opacity=".62" d="M3.6 11.9c5.7.35 11.1 2.3 15.1 5.65V35c-4.5-3.05-9.35-4.1-14.85-4.35A2.12 2.12 0 0 1 1.8 28.54V13.6c0-1.02.75-1.77 1.8-1.7Z" />
+        <path d="M7.4 7.2c0-.85.78-1.3 1.6-.98 4.3 1.57 7.5 4.25 9.7 7.84v14.99c-2.4-3.2-6-5.55-10.14-6.66-.77-.19-1.16-.69-1.16-1.49Z" />
+        <path d="M21.1 17.3c4.3-3.25 9.2-4.82 15.1-5.38 1.19-.12 1.9.69 1.9 1.61v14.94c0 1.2-.83 2.08-2.05 2.17-5.3.33-10.66 1.53-14.95 4.36Z" />
+        <path opacity=".82" d="M26.5 1c1.1 4.3 2.15 5.35 6.5 6.5-4.35 1.15-5.4 2.2-6.5 6.5-1.1-4.3-2.15-5.35-6.5-6.5 4.35-1.15 5.4-2.2 6.5-6.5Z" />
+      </svg>
+      <span className="truncate text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
+        艾宾浩斯背单词
+      </span>
+      {import.meta.env.DEV && <NativeLiveReloadBadge />}
+    </div>
+  );
+}
+
 const NAV_ITEMS: Array<{
   key: TabKey;
   desktopLabel: string;
   mobileLabel: string;
-  icon: typeof RotateCw;
+  icon: typeof ListChecks;
 }> = [
-  { key: 'study', desktopLabel: '学习复习', mobileLabel: '复习', icon: RotateCw },
+  { key: 'study', desktopLabel: '学习复习', mobileLabel: '复习', icon: ListChecks },
   { key: 'vocab', desktopLabel: '词库管理', mobileLabel: '词库', icon: BookOpen },
-  { key: 'stats', desktopLabel: '数据统计', mobileLabel: '统计', icon: PieChart },
-  { key: 'settings', desktopLabel: '设置', mobileLabel: '设置', icon: Settings },
+  { key: 'stats', desktopLabel: '数据统计', mobileLabel: '统计', icon: ChartColumn },
+  { key: 'settings', desktopLabel: '设置', mobileLabel: '设置', icon: Settings2 },
 ];
 
 export function AppShell({
@@ -126,6 +143,10 @@ export function AppShell({
 }: AppShellProps) {
   const glass = useLiquidGlassEnabled();
   const isMobile = useIsMobile();
+  // 手机设置顶栏在滚动区内，预留滚动条会让右侧露出一条背景色。
+  const pageScrollClass = isMobile && activeTab === 'settings'
+    ? 'overflow-y-auto overflow-x-hidden no-scrollbar'
+    : 'overflow-y-auto overflow-x-hidden scroll-stable';
   const internalMainRef = useRef<HTMLElement | null>(null);
   const pwaInstall = usePwaInstall();
   const mobileKeyboardOpen = useMobileKeyboardOpen();
@@ -287,12 +308,7 @@ export function AppShell({
         {/* Desktop Left Sidebar (main classic style; unmounted on mobile to avoid redundant nodes) */}
         {!isMobile && (
         <aside className="hidden md:flex md:w-[228px] md:shrink-0 md:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] select-none">
-          <div className="flex h-[58px] items-center gap-2 px-5">
-            <span className="truncate text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-              艾宾浩斯背单词
-            </span>
-            {import.meta.env.DEV && <NativeLiveReloadBadge />}
-          </div>
+          <DesktopBrand />
 
           {onOpenGlobalSearch && (
             <div className="px-3 pb-2">
@@ -350,7 +366,7 @@ export function AppShell({
                 className="flex w-full items-center gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 px-3 py-2 text-left text-[12.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)]/40 hover:text-[var(--accent)] transition-colors cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                <span className="truncate text-trim">{installEntryLabel}</span>
+                <span className="truncate">{installEntryLabel}</span>
               </button>
             </div>
           )}
@@ -452,8 +468,8 @@ export function AppShell({
         )}
 
         {/* Mobile Top Header */}
-        {isMobile && (
-        <header className="md:hidden sticky top-0 z-20 safe-top bg-[var(--bg-surface)]/90 backdrop-blur-md border-b border-[var(--border-subtle)]">
+        {isMobile && activeTab !== 'settings' && (
+        <header className="mobile-bar-surface md:hidden safe-top">
           <div className="flex h-12 items-center justify-between gap-2 px-4">
             <div className="flex min-w-0 items-center gap-2">
               <span className="truncate text-[16px] font-semibold tracking-[-0.015em]">
@@ -558,7 +574,7 @@ export function AppShell({
           className={`relative flex-1 flex flex-col min-w-0 ${
             activeTab === 'study'
               ? 'overflow-hidden'
-              : 'overflow-y-auto overflow-x-hidden scroll-stable'
+              : pageScrollClass
           }`}
         >
           {children}
@@ -600,6 +616,14 @@ export function AppShell({
     );
   }
 
+  // 已选中的玻璃分段再次点击时不会触发 change，允许从设置详情直接回到设置首页。
+  const handleReselectSettings = (event: ReactMouseEvent<HTMLElement>) => {
+    if (activeTab === 'settings' && event.target instanceof Element &&
+        event.target.closest('[role="radio"][aria-checked="true"]')) {
+      onTabChange('settings');
+    }
+  };
+
   const desktopNavOptions = NAV_ITEMS.map(({ key, desktopLabel, icon: Icon }) => ({
     value: key,
     label: desktopLabel,
@@ -617,12 +641,7 @@ export function AppShell({
       {/* Desktop Left Sidebar (Liquid Glass; unmounted on mobile so hidden WebGL2 glass hosts never run) */}
       {!isMobile && (
       <aside className="hidden md:flex md:w-[228px] md:shrink-0 md:flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/78 backdrop-blur-md select-none">
-        <div className="flex h-[58px] items-center gap-2 px-5">
-          <span className="truncate text-[16px] font-semibold tracking-[-0.015em] text-[var(--text-primary)]">
-            艾宾浩斯背单词
-          </span>
-          {import.meta.env.DEV && <NativeLiveReloadBadge />}
-        </div>
+        <DesktopBrand />
 
         {onOpenGlobalSearch && (
           <div className="px-3 pb-2">
@@ -646,7 +665,7 @@ export function AppShell({
           </div>
         )}
 
-        <nav className="flex-1 px-3 py-2" aria-label="主导航">
+        <nav className="flex-1 px-3 py-2" aria-label="主导航" onClickCapture={handleReselectSettings}>
           <GlassTabs
             aria-label="主导航"
             orientation="vertical"
@@ -784,8 +803,8 @@ export function AppShell({
       )}
 
       {/* Mobile Top Header */}
-      {isMobile && (
-      <header className="md:hidden sticky top-0 z-20 safe-top bg-[var(--bg-surface)]/82 backdrop-blur-md border-b border-[var(--border-subtle)]">
+      {isMobile && activeTab !== 'settings' && (
+      <header className="mobile-bar-surface md:hidden safe-top">
         <div className="flex h-12 items-center justify-between gap-2 px-4">
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-[16px] font-semibold tracking-[-0.015em]">
@@ -890,7 +909,7 @@ export function AppShell({
                   ? 'pb-[calc(3.25rem+max(0.625rem,env(safe-area-inset-bottom)))] md:pb-0'
                   : ''
               }`
-            : 'block overflow-y-auto overflow-x-hidden scroll-stable'
+            : `block ${pageScrollClass}`
         }`}
       >
         {children}
@@ -913,6 +932,7 @@ export function AppShell({
           )}
           <nav
             aria-label="底部导航"
+            onClickCapture={handleReselectSettings}
             className="md:hidden pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center justify-center px-4 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
           >
             <GlassTabs

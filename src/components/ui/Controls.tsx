@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { Eye, EyeOff, Minus, Plus } from 'lucide-react';
 import { Switch as LiquidSwitch } from '@/components/liquid-glass/controls/Switch';
@@ -10,6 +10,40 @@ interface SwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: string;
+}
+
+// 玻璃开关的画布只接受实际色值。手动和跟随系统最终都由 useTheme 更新根节点的 dark 类。
+const switchThemeListeners = new Set<() => void>();
+let switchThemeObserver: MutationObserver | undefined;
+let switchAccent: { dark: boolean; color: string } | undefined;
+
+function getSwitchAccent() {
+  const root = document.documentElement;
+  const dark = root.classList.contains('dark');
+  if (switchAccent?.dark !== dark) {
+    switchAccent = { dark, color: getComputedStyle(root).getPropertyValue('--accent').trim() };
+  }
+  return switchAccent.color || undefined;
+}
+
+function subscribeSwitchTheme(listener: () => void) {
+  switchThemeListeners.add(listener);
+  if (!switchThemeObserver) {
+    switchThemeObserver = new MutationObserver(() => switchThemeListeners.forEach((notify) => notify()));
+    switchThemeObserver.observe(document.documentElement, { attributeFilter: ['class'] });
+  }
+  return () => {
+    switchThemeListeners.delete(listener);
+    if (!switchThemeListeners.size) {
+      switchThemeObserver?.disconnect();
+      switchThemeObserver = undefined;
+    }
+  };
+}
+
+function ThemedGlassSwitch({ label = '', ...props }: SwitchProps) {
+  const accent = useSyncExternalStore(subscribeSwitchTheme, getSwitchAccent, () => undefined);
+  return <LiquidSwitch {...props} label={label} size="sm" color={accent} />;
 }
 
 /** Liquid Glass WebGL2 toggle switch (automatically falls back to lightweight CSS toggle when Liquid Glass is disabled) */
@@ -43,15 +77,7 @@ export function Switch({ checked, onChange, label }: SwitchProps) {
     );
   }
 
-  return (
-    <LiquidSwitch
-      checked={checked}
-      onChange={onChange}
-      label={label ?? ''}
-      size="sm"
-      color="#2563eb"
-    />
-  );
+  return <ThemedGlassSwitch checked={checked} onChange={onChange} label={label} />;
 }
 
 interface NumberStepperProps {
@@ -60,6 +86,7 @@ interface NumberStepperProps {
   max: number;
   step?: number;
   unit?: string;
+  label?: string;
   onChange: (value: number) => void;
 }
 
@@ -70,34 +97,52 @@ export function NumberStepper({
   max,
   step = 5,
   unit = '词',
+  label = '',
   onChange,
 }: NumberStepperProps) {
+  const [draft, setDraft] = useState<string | null>(null);
   const clampVal = (v: number) => Math.max(min, Math.min(max, v));
+  const buttonClass = 'flex h-9 w-8 sm:w-9 shrink-0 items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:opacity-35 transition-colors cursor-pointer';
 
   return (
-    <div className="flex items-center overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] focus-within:border-[var(--accent)] transition-colors">
+    <div className="list-actions flex items-center overflow-hidden rounded-xl focus-within:border-[var(--accent)]! transition-colors">
       <motion.button
         type="button"
         whileTap={{ scale: 0.9 }}
         disabled={value <= min}
         onClick={() => onChange(clampVal(value - step))}
-        aria-label="减少"
-        className="flex h-9 w-9 shrink-0 items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:opacity-35 transition-colors cursor-pointer"
+        aria-label={`减少${label}`}
+        className={buttonClass}
       >
         <Minus className="h-3.5 w-3.5" />
       </motion.button>
 
-      <div className="flex flex-1 items-center justify-center gap-1 px-2">
+      <div className="flex flex-1 items-center justify-center gap-0.5 px-1">
         <input
           type="number"
+          aria-label={label || undefined}
+          inputMode="numeric"
           min={min}
           max={max}
-          value={value}
+          value={draft ?? value}
+          onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => {
-            const parsed = parseInt(e.target.value, 10);
-            if (Number.isFinite(parsed)) onChange(clampVal(parsed));
+            const input = e.currentTarget;
+            // 允许先清空或输入第一位数字，避免键入 100 时把 1 强制改成 10。
+            setDraft(input.value);
+            const parsed = input.valueAsNumber;
+            if (Number.isInteger(parsed) && input.validity.valid) onChange(parsed);
           }}
-          className="w-14 bg-transparent text-center text-[14px] font-semibold text-[var(--text-primary)] outline-none"
+          onBlur={(e) => {
+            if (draft === null) return;
+            const parsed = e.currentTarget.valueAsNumber;
+            if (Number.isFinite(parsed) && !e.currentTarget.validity.valid) {
+              onChange(clampVal(Math.trunc(parsed)));
+            }
+            setDraft(null);
+          }}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+          className="w-8 bg-transparent text-center text-base font-semibold text-[var(--text-primary)] outline-none"
         />
         {unit && <span className="text-[12px] text-[var(--text-muted)]">{unit}</span>}
       </div>
@@ -107,8 +152,8 @@ export function NumberStepper({
         whileTap={{ scale: 0.9 }}
         disabled={value >= max}
         onClick={() => onChange(clampVal(value + step))}
-        aria-label="增加"
-        className="flex h-9 w-9 shrink-0 items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] disabled:opacity-35 transition-colors cursor-pointer"
+        aria-label={`增加${label}`}
+        className={buttonClass}
       >
         <Plus className="h-3.5 w-3.5" />
       </motion.button>

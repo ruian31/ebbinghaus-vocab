@@ -41,8 +41,12 @@
 - `/` -> `study`（同时兼容 `/study` 并规范化回 `/`）
 - `/vocab` -> `vocab`
 - `/stats` -> `stats`
-- `/settings` -> `settings`（默认 `section = 'plan'`）
-- `/settings/:section` -> `section` 取值为 `'plan' | 'appearance' | 'ai' | 'shortcuts' | 'sync'`（兼容旧查询参数 `?section=...` 并由 `getCanonicalUrl` 规范化）
+- `/settings` -> `settings`（`section = 'plan'`，首页显示学习计划与各详情入口）
+- `/settings/:section` -> `section` 取值为 `'plan' | 'appearance' | 'ai' | 'shortcuts' | 'sync' | 'about'`（兼容旧查询参数 `?section=...` 并由 `getCanonicalUrl` 规范化）
+
+主导航点击「设置」时总是前往设置首页。进入详情使用 `onSectionChange(section, { contextual: true })`，页内返回和 Android 返回键优先按进入路径恢复来源页及滚动位置。直接打开详情且没有来源时回到设置首页。手机端误入快捷键页也使用 `{ replace: true }` 回到设置首页，避免后退时再次进入该页。
+
+设置转场按历史条目中的 `settingsDepth` 判断方向。仅标题和当前面板参与动画，保留已访问的表单与玻璃控件。首次打开和系统开启「减少动态效果」时不播放。
 
 新增一级页面或设置子分区时，需同步更新 `src/types/vocab.ts`、`src/lib/ui/router.ts` 与 `src/lib/__tests__/router.test.ts`。
 

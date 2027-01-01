@@ -62,7 +62,7 @@ export interface PlacementResult {
 
 export type TabKey = 'study' | 'vocab' | 'stats' | 'settings';
 
-export type SettingsSection = 'plan' | 'appearance' | 'ai' | 'shortcuts' | 'sync';
+export type SettingsSection = 'plan' | 'appearance' | 'ai' | 'shortcuts' | 'sync' | 'about';
 
 export type AiProviderId =
   | 'deepseek'

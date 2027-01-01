@@ -148,19 +148,9 @@ export function SyncSettingsCard({
     ? `自建 · ${supabaseHost || 'Supabase'}`
     : '官方云端';
 
-  const dividerClass = glass
-    ? 'border-black/8 dark:border-white/10'
-    : 'border-[var(--border-subtle)]';
-
   return (
     <>
-      <section
-        className={
-          glass
-            ? 'rounded-[22px] border border-black/8 dark:border-white/14 bg-white/[0.92] md:bg-white/62 dark:bg-[#161b26]/[0.94] md:dark:bg-[#141822]/70 md:backdrop-blur-xl px-5 md:px-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),var(--card-shadow)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),var(--card-shadow)]'
-            : 'rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 md:px-6 shadow-[var(--card-shadow)]'
-        }
-      >
+      <section className="list-surface px-5 md:px-6">
         {/* Top Master Toggle Row: OFF = 本地离线, ON = 云端同步 */}
         <div className="flex items-center justify-between gap-4 py-4 md:py-5">
           <div className="min-w-0">
@@ -188,7 +178,7 @@ export function SyncSettingsCard({
         {/* Daily Sync Body (Always compact — zero server setup clutter) */}
         <CollapsibleSection open={cloudEnabled} className="-mx-5 md:-mx-6">
           <div className="px-5 md:px-6">
-            <div className={`border-t pt-4 pb-4 space-y-4 ${dividerClass}`}>
+            <div className="list-divider pt-4 pb-4 space-y-4">
               {settings.syncProvider === 'supabase' && !hasServerConfig && (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-[12.5px] text-[var(--text-muted)]">
@@ -421,7 +411,7 @@ export function SyncSettingsCard({
               {!devMode &&
                 ((settings.syncProvider === 'supabase' && hasServerConfig) ||
                   settings.syncProvider === 'gist') && (
-                  <div className={`border-t pt-3.5 flex items-center text-[12px] text-[var(--text-muted)] ${dividerClass}`}>
+                  <div className="list-divider pt-3.5 flex items-center text-[12px] text-[var(--text-muted)]">
                     {settings.syncProvider === 'supabase' && authMode === 'account' && (
                       <button
                         type="button"
@@ -461,7 +451,7 @@ export function SyncSettingsCard({
         {/* Single Quiet Service Row (Developer Mode only — opens fixed-height modal) */}
         {devMode && (
           <div
-            className={`border-t py-3.5 flex flex-wrap items-center justify-between gap-2.5 text-[12.5px] ${dividerClass}`}
+            className="list-divider py-3.5 flex flex-wrap items-center justify-between gap-2.5 text-[12.5px]"
           >
             <div className="min-w-0 flex items-center gap-1.5 text-[var(--text-muted)]">
               <span className="shrink-0">同步服务：</span>

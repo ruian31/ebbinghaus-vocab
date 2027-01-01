@@ -8,6 +8,7 @@ import {
   SHORTCUT_META,
   SHORTCUT_PRESETS,
   assignShortcut,
+  findShortcutPreset,
   formatKeyCode,
   isReservedKeyCode,
 } from '../../lib/ui/shortcuts';
@@ -19,20 +20,6 @@ interface ShortcutSettingsCardProps {
   onChange: (next: ShortcutMap) => Promise<void>;
 }
 
-function isSameMap(a: ShortcutMap, b: ShortcutMap): boolean {
-  return (
-    a.reveal === b.reveal &&
-    a.speak === b.speak &&
-    a.undo === b.undo &&
-    a.master === b.master &&
-    a.roots === b.roots &&
-    a.rate1 === b.rate1 &&
-    a.rate2 === b.rate2 &&
-    a.rate3 === b.rate3 &&
-    a.rate4 === b.rate4
-  );
-}
-
 export function ShortcutSettingsCard({
   shortcuts,
   isActive = true,
@@ -40,6 +27,7 @@ export function ShortcutSettingsCard({
 }: ShortcutSettingsCardProps) {
   const glass = useLiquidGlassEnabled();
   const safeShortcuts = shortcuts ?? DEFAULT_SHORTCUTS;
+  const selectedPreset = findShortcutPreset(safeShortcuts);
   const [recording, setRecording] = useState<ShortcutAction | null>(null);
   const [hint, setHint] = useState<string | null>(null);
 
@@ -92,18 +80,12 @@ export function ShortcutSettingsCard({
   };
 
   return (
-    <section
-      className={
-        glass
-          ? 'rounded-[22px] border border-black/8 dark:border-white/14 bg-white/[0.92] md:bg-white/62 dark:bg-[#161b26]/[0.94] md:dark:bg-[#141822]/70 md:backdrop-blur-xl p-5 md:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),var(--card-shadow)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),var(--card-shadow)] space-y-5'
-          : 'rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 md:p-6 shadow-[var(--card-shadow)] space-y-5'
-      }
-    >
+    <section className="list-surface p-5 md:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-2 text-[15.5px] font-semibold">
             <Keyboard className="h-4 w-4 text-[var(--accent)]" />
-            键盘快捷键自定义
+            按键方案
           </h3>
           <p className="mt-0.5 text-[12.5px] text-[var(--text-muted)]">
             点击按键框重新绑定，按 Esc 取消
@@ -136,7 +118,7 @@ export function ShortcutSettingsCard({
       {/* Quick Presets */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         {SHORTCUT_PRESETS.map((preset) => {
-          const active = isSameMap(safeShortcuts, preset.map);
+          const active = selectedPreset === preset;
           return (
             <motion.button
               key={preset.id}

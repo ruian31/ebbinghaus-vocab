@@ -331,7 +331,7 @@ export function ReminderKeepAliveModal({
         >
           <GlassDialogTitle className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-2">
-              <ShieldCheck className="h-4.5 w-4.5 shrink-0 text-[#0088ff] dark:text-[#0a84ff]" />
+              <ShieldCheck className="h-4.5 w-4.5 shrink-0 text-[var(--accent)]" />
               <span>{title}</span>
             </span>
             <span className="rounded-full bg-black/[0.06] dark:bg-white/[0.1] px-2 py-0.5 text-[10.5px] font-medium opacity-75">

@@ -153,7 +153,7 @@ export function AppInstallAboutCard() {
     ? '通过 Safari 添加到主屏幕，获得全屏离线背词体验'
     : strategy === 'in-app-browser'
     ? '在系统浏览器中打开后即可一键添加到主屏幕'
-    : '将网页添加到主屏幕，独立全屏运行并自动保持最新';
+    : '全屏打开，自动更新';
 
   const webClientActionLabel = showDesktopReleaseRow
     ? '下载客户端'
@@ -215,17 +215,11 @@ export function AppInstallAboutCard() {
 
   return (
     <>
-      <section
-        className={
-          glass
-            ? 'rounded-[22px] border border-black/8 dark:border-white/14 bg-white/[0.92] md:bg-white/62 dark:bg-[#161b26]/[0.94] md:dark:bg-[#141822]/70 md:backdrop-blur-xl p-4 sm:p-5 md:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),var(--card-shadow)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),var(--card-shadow)] space-y-4'
-            : 'rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 md:p-6 shadow-[var(--card-shadow)] space-y-4'
-        }
-      >
-        <div className="flex items-center justify-between gap-2">
+      <section className="list-surface p-4 sm:p-5 md:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 text-[15px] font-semibold text-[var(--text-primary)]">
             <MonitorSmartphone className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-            <span className="text-trim">客户端与关于</span>
+            <span className="text-trim">艾宾浩斯背单词</span>
           </h3>
           <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--text-muted)]">
             {isNative
@@ -410,23 +404,19 @@ export function AppInstallAboutCard() {
             <div
               className={`flex flex-wrap items-center justify-between gap-3 ${
                 appUpdate.supported || showPwaInstallRow
-                  ? 'border-t border-[var(--border-subtle)] pt-3.5'
+                  ? 'list-divider pt-3.5'
                   : ''
               }`}
             >
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
-                    {useQrForMobileApk ? '扫码下载手机端' : '下载 Android 客户端'}
-                  </h4>
+                <h4 className="text-[14px] font-medium text-[var(--text-primary)]">
+                  Android 客户端
+                </h4>
+                <p className="mt-0.5 text-[12px] text-balance text-[var(--text-muted)]">
+                  支持离线发音、复习提醒和触觉反馈
                   {!useQrForMobileApk && (
-                    <span className="rounded-md bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--text-muted)]">
-                      {apkDownload.sourceLabel}
-                    </span>
+                    <span className="block"><span className="max-[359px]:sr-only">来源 · </span>{apkDownload.sourceLabel}</span>
                   )}
-                </div>
-                <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                  支持系统原生离线发音、每日本地复习提醒与触觉反馈
                 </p>
               </div>
 
@@ -493,7 +483,7 @@ export function AppInstallAboutCard() {
         {/* About & Feedback */}
         <div
           className={`flex flex-wrap items-center justify-between gap-2.5 ${
-            hasTopRows ? 'border-t border-[var(--border-subtle)] pt-3.5' : ''
+            hasTopRows ? 'list-divider pt-3.5' : ''
           }`}
         >
           <p className="text-[12px] text-[var(--text-muted)]">

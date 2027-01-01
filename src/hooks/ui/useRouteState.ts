@@ -5,9 +5,11 @@ import {
   getCanonicalUrl,
   getRouteTitle,
   parseRoute,
+  type AppRoute,
 } from '../../lib/ui/router';
 import {
   extractReturnSnapshotFromHistoryState,
+  getSettingsDepth,
   isSameRouteTarget,
   popReturnEntry,
   pushReturnEntry,
@@ -17,6 +19,8 @@ import {
 export interface NavigateOptions {
   /** 是否记录本次来源位置，供返回键 / 浏览器后退回到原页面及滚动位置 */
   contextual?: boolean;
+  /** 直接打开详情或设备不支持该页时，回到设置首页并替换当前记录 */
+  replace?: boolean;
 }
 
 export interface UseRouteStateOptions {
@@ -26,11 +30,16 @@ export interface UseRouteStateOptions {
   onRestoreSnapshot?: (entry: ReturnEntry | null, resetToTop: boolean) => void;
 }
 
-function readInitialRoute() {
+function readInitialRoute(): AppRoute {
   if (typeof window === 'undefined') {
-    return { tab: 'study' as TabKey, settingsSection: 'plan' as SettingsSection };
+    return { tab: 'study', settingsSection: 'plan' };
   }
   return parseRoute(window.location.pathname, window.location.search);
+}
+
+function readRouteState(route: AppRoute) {
+  const state = typeof window === 'undefined' ? null : window.history.state;
+  return { route, settingsDepth: getSettingsDepth(route, state) };
 }
 
 function stampCurrentHistorySnapshot(snapshot: ReturnEntry): void {
@@ -48,16 +57,12 @@ function stampCurrentHistorySnapshot(snapshot: ReturnEntry): void {
 }
 
 export function useRouteState(options: UseRouteStateOptions = {}) {
-  const [initial] = useState(readInitialRoute);
-  const [activeTab, setActiveTab] = useState<TabKey>(initial.tab);
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>(
-    initial.settingsSection
-  );
-
-  const activeTabRef = useRef<TabKey>(activeTab);
-  activeTabRef.current = activeTab;
-  const settingsSectionRef = useRef<SettingsSection>(settingsSection);
-  settingsSectionRef.current = settingsSection;
+  const [{ route, settingsDepth }, setRouteState] = useState(() => readRouteState(readInitialRoute()));
+  const routeRef = useRef(route);
+  const applyRoute = useCallback((next: AppRoute) => {
+    routeRef.current = next;
+    setRouteState(readRouteState(next));
+  }, []);
 
   const captureSnapshotRef = useRef(options.captureSnapshot);
   captureSnapshotRef.current = options.captureSnapshot;
@@ -80,8 +85,8 @@ export function useRouteState(options: UseRouteStateOptions = {}) {
 
   // 同步浏览器标签页标题，方便历史记录识别
   useEffect(() => {
-    document.title = getRouteTitle(activeTab);
-  }, [activeTab]);
+    document.title = getRouteTitle(route.tab);
+  }, [route.tab]);
 
   // 响应浏览器前进 / 后退（同步恢复原页滚动位置与子状态）
   useEffect(() => {
@@ -102,95 +107,77 @@ export function useRouteState(options: UseRouteStateOptions = {}) {
         onRestoreSnapshotRef.current?.(null, true);
       }
 
-      activeTabRef.current = parsed.tab;
-      setActiveTab(parsed.tab);
-      if (parsed.tab === 'settings') {
-        settingsSectionRef.current = parsed.settingsSection;
-        setSettingsSection(parsed.settingsSection);
-      }
+      applyRoute(parsed);
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [applyRoute]);
 
   const clearReturnStack = useCallback(() => {
     returnStackRef.current = [];
   }, []);
 
-  const navigateToTab = useCallback((tab: TabKey, navOptions?: NavigateOptions) => {
-    const curTab = activeTabRef.current;
-    const curSection = settingsSectionRef.current;
-    if (tab === curTab) return;
+  const navigate = useCallback(
+    (next: AppRoute, navOptions?: NavigateOptions) => {
+      const current = routeRef.current;
+      if (isSameRouteTarget(current, next)) return;
 
-    const targetSection: SettingsSection = tab === 'settings' ? curSection : 'plan';
-    const contextual = Boolean(navOptions?.contextual);
-
-    if (contextual) {
-      const captured = captureSnapshotRef.current?.(curTab) ?? { scrollTop: 0 };
-      const fromEntry: ReturnEntry = {
-        tab: curTab,
-        settingsSection: curSection,
-        ...captured,
-      };
-      returnStackRef.current = pushReturnEntry(returnStackRef.current, fromEntry, {
-        tab,
-        settingsSection: targetSection,
-      });
-      stampCurrentHistorySnapshot(fromEntry);
-    } else {
-      returnStackRef.current = [];
-    }
-
-    const targetPath = buildRoutePath(tab, targetSection);
-    if (window.location.pathname !== targetPath || window.location.search) {
-      window.history.pushState(contextual ? { contextual: true } : null, '', targetPath);
-    }
-
-    onRestoreSnapshotRef.current?.(null, true);
-    activeTabRef.current = tab;
-    setActiveTab(tab);
-  }, []);
-
-  const navigateToSettingsSection = useCallback(
-    (section: SettingsSection, navOptions?: NavigateOptions) => {
-      const curTab = activeTabRef.current;
-      const curSection = settingsSectionRef.current;
-      if (curTab === 'settings' && curSection === section) return;
-
-      const contextual = Boolean(navOptions?.contextual);
-
+      const contextual = navOptions?.contextual && !navOptions.replace;
       if (contextual) {
-        const captured = captureSnapshotRef.current?.(curTab) ?? { scrollTop: 0 };
-        const fromEntry: ReturnEntry = {
-          tab: curTab,
-          settingsSection: curSection,
-          ...captured,
-        };
-        returnStackRef.current = pushReturnEntry(returnStackRef.current, fromEntry, {
-          tab: 'settings',
-          settingsSection: section,
-        });
+        const captured = captureSnapshotRef.current?.(current.tab) ?? { scrollTop: 0 };
+        const fromEntry: ReturnEntry = { ...current, ...captured };
+        returnStackRef.current = pushReturnEntry(returnStackRef.current, fromEntry, next);
         stampCurrentHistorySnapshot(fromEntry);
       } else {
         returnStackRef.current = [];
       }
 
-      const targetPath = buildRoutePath('settings', section);
-      if (window.location.pathname !== targetPath || window.location.search) {
-        window.history.pushState(contextual ? { contextual: true } : null, '', targetPath);
+      const targetPath = buildRoutePath(next.tab, next.settingsSection);
+      if (navOptions?.replace) {
+        window.history.replaceState(null, '', targetPath);
+      } else if (window.location.pathname !== targetPath || window.location.search) {
+        const state = contextual
+          ? {
+              contextual: true,
+              ...(next.tab === 'settings' && {
+                settingsDepth: getSettingsDepth(current, window.history.state) + 1,
+              }),
+            }
+          : null;
+        window.history.pushState(state, '', targetPath);
       }
 
       onRestoreSnapshotRef.current?.(null, true);
-      settingsSectionRef.current = section;
-      activeTabRef.current = 'settings';
-      setSettingsSection(section);
-      setActiveTab('settings');
+      applyRoute(next);
     },
-    []
+    [applyRoute]
+  );
+
+  // 从主导航进入设置（包括再次点击当前设置）始终回到首页，详情仅由明确的子页跳转打开。
+  const navigateToTab = useCallback(
+    (tab: TabKey, navOptions?: NavigateOptions) =>
+      navigate({ tab, settingsSection: 'plan' }, navOptions),
+    [navigate]
+  );
+
+  const navigateToSettingsSection = useCallback(
+    (section: SettingsSection, navOptions?: NavigateOptions) =>
+      navigate({ tab: 'settings', settingsSection: section }, navOptions),
+    [navigate]
   );
 
   const goBackContextual = useCallback((): boolean => {
+    // 设置子页的来源已保存在上一个历史条目。使用真实后退，避免把同一设置页连续写入两次。
+    if (
+      routeRef.current.tab === 'settings' &&
+      window.history.state?.contextual &&
+      window.history.length > 1
+    ) {
+      window.history.back();
+      return true;
+    }
+
     const { entry, rest } = popReturnEntry(returnStackRef.current);
     if (!entry) return false;
 
@@ -203,18 +190,14 @@ export function useRouteState(options: UseRouteStateOptions = {}) {
     }
 
     onRestoreSnapshotRef.current?.(entry, false);
-    if (entry.tab === 'settings') {
-      settingsSectionRef.current = entry.settingsSection;
-      setSettingsSection(entry.settingsSection);
-    }
-    activeTabRef.current = entry.tab;
-    setActiveTab(entry.tab);
+    applyRoute({ tab: entry.tab, settingsSection: entry.settingsSection });
     return true;
-  }, []);
+  }, [applyRoute]);
 
   return {
-    activeTab,
-    settingsSection,
+    activeTab: route.tab,
+    settingsSection: route.settingsSection,
+    settingsDepth,
     navigateToTab,
     navigateToSettingsSection,
     goBackContextual,

@@ -29,6 +29,13 @@ export interface ReturnEntry {
 
 export const MAX_RETURN_STACK_SIZE = 12;
 
+/** 同一详情既能从首页打开，也能从别的详情进入，层级跟随历史记录。 */
+export function getSettingsDepth(route: Pick<ReturnEntry, 'tab' | 'settingsSection'>, state: unknown): number {
+  if (route.tab !== 'settings' || route.settingsSection === 'plan') return 0;
+  const depth = (state as { settingsDepth?: unknown } | null)?.settingsDepth;
+  return typeof depth === 'number' && Number.isSafeInteger(depth) && depth > 0 ? depth : 1;
+}
+
 export function isSameRouteTarget(
   a: Pick<ReturnEntry, 'tab' | 'settingsSection'>,
   b: Pick<ReturnEntry, 'tab' | 'settingsSection'>

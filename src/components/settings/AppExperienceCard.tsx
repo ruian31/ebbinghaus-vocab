@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bell, ChevronRight, Clock, Send, ShieldCheck } from 'lucide-react';
+import { ChevronRight, Send, ShieldCheck } from 'lucide-react';
 import { GlassButton } from '@/components/liquid-glass';
 import { GlassDateReel } from '@/components/liquid-glass/glass-date-reel';
 import {
@@ -39,7 +40,8 @@ import {
   openAndroidNotificationSettings,
   setAutoStartManuallyConfirmed,
 } from '../../lib/platform/reminderSettings';
-import { CollapsibleSection, Switch } from '../ui/Controls';
+import { Switch } from '../ui/Controls';
+import { SettingsIcon } from './overview/SettingsIcon';
 import { ReminderKeepAliveModal } from './ReminderKeepAliveModal';
 
 interface AppExperienceCardProps {
@@ -61,7 +63,7 @@ function ClassicTimePickerOverlay({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useAnchoredModal({ dialogRef, fallbackY: 16 });
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <ModalBackdrop onClick={onClose} />
       <div
@@ -102,14 +104,15 @@ function ClassicTimePickerOverlay({
           </motion.button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
 const QUICK_REMINDER_TIMES = ['08:00', '12:30', '20:30', '22:00'] as const;
 
 /**
- * 复习提醒卡片（开启后仅占紧凑一行，点击时间胶囊弹出滚轮时间选择器弹窗）
+ * 学习计划中的复习提醒和原生通知权限管理。
  */
 export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps) {
   const glass = useLiquidGlassEnabled();
@@ -118,6 +121,7 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
     nativeApp ? 'prompt' : 'unsupported'
   );
   const [testing, setTesting] = useState(false);
+  const [deniedAttempts, setDeniedAttempts] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [keepAliveStatus, setKeepAliveStatus] = useState<AndroidReminderKeepAliveStatus | null>(
     null
@@ -235,6 +239,8 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
       }
       setPermission(status);
       if (status !== 'granted') {
+        // 触控玻璃开关会先更新视觉状态，权限未通过时必须还原成实际保存的值。
+        setDeniedAttempts((n) => n + 1);
         showFeedback('请先在系统设置中授予通知权限后再开启复习提醒', true);
         return;
       }
@@ -300,7 +306,7 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
   const timeWheelBody = (
     <div className="space-y-3">
       {/* 常用时间快捷预设（点击后滚轮弹簧平滑转至目标时间） */}
-      <div className="flex flex-wrap items-center justify-center gap-1.5">
+      <div className="grid grid-cols-4 items-center gap-1.5">
         {QUICK_REMINDER_TIMES.map((preset) => {
           const active = draftTime === preset;
           return (
@@ -308,7 +314,7 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
               key={preset}
               type="button"
               onClick={() => updateDraftTime(preset)}
-              className={`inline-flex h-7 items-center justify-center rounded-full px-3 font-mono text-[12px] font-medium tabular-nums transition-colors cursor-pointer ${
+              className={`inline-flex h-8 items-center justify-center rounded-full px-1 font-mono text-[12px] font-medium tabular-nums transition-colors cursor-pointer ${
                 active
                   ? 'bg-[var(--accent)] text-white shadow-xs'
                   : 'bg-current/[0.07] opacity-75 hover:bg-current/[0.12] hover:opacity-100'
@@ -350,28 +356,20 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
   );
 
   return (
-    <section
-      className={
-        glass
-          ? 'rounded-[22px] border border-black/8 dark:border-white/14 bg-white/[0.92] md:bg-white/62 dark:bg-[#161b26]/[0.94] md:dark:bg-[#141822]/70 md:backdrop-blur-xl p-4 sm:p-5 md:p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.75),var(--card-shadow)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),var(--card-shadow)]'
-          : 'rounded-[18px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 md:p-6 shadow-[var(--card-shadow)]'
-      }
-    >
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[15px] font-semibold text-[var(--text-primary)]">
-            <Bell className="h-4 w-4 shrink-0 text-[var(--accent)]" />
-            <span>复习提醒</span>
-          </div>
-          <p className="mt-0.5 text-[11.5px] text-[var(--text-muted)]">
-            每日按设定时间发送本地复习通知
-          </p>
-        </div>
-        <Switch checked={reminderEnabled} onChange={(c) => void handleToggleReminder(c)} />
-      </div>
+    <>
+      <label className="settings-row">
+        <span className="settings-label">
+          <SettingsIcon name="reminder" />
+          <span>
+            复习提醒
+            {!nativeApp && <span className="settings-note block">仅在手机 App 中提醒</span>}
+          </span>
+        </span>
+        <Switch key={deniedAttempts} checked={reminderEnabled} onChange={(checked) => void handleToggleReminder(checked)} />
+      </label>
 
       {nativeApp && permission === 'denied' && (
-        <div className="mt-3.5 flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-700 dark:text-amber-300">
+        <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-700 dark:text-amber-300">
           <span>系统通知权限已关闭，请前往系统设置开启通知权限。</span>
           {keepAliveStatus?.available && (
             <button
@@ -385,67 +383,51 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
         </div>
       )}
 
-      <CollapsibleSection open={reminderEnabled} className="-mx-4 sm:-mx-5 md:-mx-6">
-        <div className="px-4 sm:px-5 md:px-6 pt-3.5 pb-1">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3.5">
-            <span className="text-[13.5px] font-medium text-[var(--text-primary)]">
-              提醒时间
-            </span>
+      {reminderEnabled && (
+        <button
+          type="button"
+          className="settings-row"
+          aria-haspopup="dialog"
+          aria-label={`选择提醒时间，当前 ${dailyTime}`}
+          onClick={openPicker}
+        >
+          <span className="settings-label">
+            <SettingsIcon name="time" />
+            提醒时间
+          </span>
+          <span className="settings-summary tabular-nums">
+            {dailyTime}
+            <ChevronRight className="size-4 shrink-0" aria-hidden />
+          </span>
+        </button>
+      )}
 
-            <div className="flex items-center gap-2">
-              {glass ? (
-                <GlassButton
-                  size="sm"
-                  material="clear"
-                  icon={<Clock />}
-                  iconPosition="start"
-                  aria-haspopup="dialog"
-                  aria-label={`选择提醒时间，当前 ${dailyTime}`}
-                  onClick={openPicker}
-                  className="font-mono tabular-nums"
-                >
-                  {dailyTime}
-                </GlassButton>
-              ) : (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.96 }}
-                  aria-haspopup="dialog"
-                  aria-label={`选择提醒时间，当前 ${dailyTime}`}
-                  onClick={openPicker}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 font-mono text-[13px] font-semibold tabular-nums text-[var(--text-primary)] hover:border-[var(--accent)]/60 transition-colors cursor-pointer"
-                >
-                  <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
-                  <span className="text-trim">{dailyTime}</span>
-                </motion.button>
-              )}
-
-              {nativeApp &&
-                (glass ? (
-                  <GlassButton
-                    size="sm"
-                    material="clear"
-                    icon={<Send />}
-                    iconPosition="start"
-                    disabled={testing}
-                    onClick={() => void handleSendTest()}
-                    className="shrink-0"
-                  >
-                    {testing ? '预约中...' : '测试通知'}
-                  </GlassButton>
-                ) : (
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.96 }}
-                    disabled={testing}
-                    onClick={() => void handleSendTest()}
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
-                  >
-                    <Send className="h-3.5 w-3.5 shrink-0" />
-                    <span>{testing ? '预约中...' : '测试通知'}</span>
-                  </motion.button>
-                ))}
-            </div>
+      {reminderEnabled && nativeApp && (
+        <div className="pb-3.5">
+          <div className="flex justify-end">
+            {glass ? (
+              <GlassButton
+                size="sm"
+                material="clear"
+                icon={<Send />}
+                iconPosition="start"
+                disabled={testing}
+                onClick={() => void handleSendTest()}
+              >
+                {testing ? '预约中...' : '测试通知'}
+              </GlassButton>
+            ) : (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                disabled={testing}
+                onClick={() => void handleSendTest()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
+              >
+                <Send className="h-3.5 w-3.5 shrink-0" />
+                <span>{testing ? '预约中...' : '测试通知'}</span>
+              </motion.button>
+            )}
           </div>
 
           {keepAliveStatus?.available && (
@@ -486,7 +468,7 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
             </button>
           )}
         </div>
-      </CollapsibleSection>
+      )}
 
       {/* 时间选择弹窗 */}
       {glass ? (
@@ -507,7 +489,7 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
           >
             <GlassDialogTitle className="flex items-center justify-between gap-2">
               <span>选择提醒时间</span>
-              <span className="font-mono text-[15px] font-semibold tabular-nums text-[#0088ff] dark:text-[#0a84ff]">
+              <span className="font-mono text-[15px] font-semibold tabular-nums text-[var(--accent)]">
                 {draftTime}
               </span>
             </GlassDialogTitle>
@@ -543,6 +525,6 @@ export function AppExperienceCard({ settings, onUpdate }: AppExperienceCardProps
         onClose={handleCloseKeepAliveModal}
         onAfterSettingsReturn={() => void refreshNativeReminderStatuses()}
       />
-    </section>
+    </>
   );
 }

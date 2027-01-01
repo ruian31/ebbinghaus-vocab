@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SHORTCUTS,
+  SHORTCUT_PRESETS,
+  findShortcutPreset,
   assignShortcut,
   formatKeyCode,
   isReservedKeyCode,
@@ -8,6 +10,14 @@ import {
 } from '../ui/shortcuts';
 
 describe('keyboard shortcuts utilities', () => {
+  it('identifies a preset by its bindings and detects custom shortcuts', () => {
+    expect(findShortcutPreset()?.id).toBe('default');
+    for (const preset of SHORTCUT_PRESETS) {
+      expect(findShortcutPreset({ ...preset.map })).toBe(preset);
+    }
+    expect(findShortcutPreset({ ...DEFAULT_SHORTCUTS, roots: 'KeyA' })).toBeUndefined();
+  });
+
   it('formats KeyboardEvent codes into readable keycap labels', () => {
     expect(formatKeyCode('Space')).toBe('Space');
     expect(formatKeyCode('KeyR')).toBe('R');

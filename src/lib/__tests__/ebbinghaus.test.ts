@@ -21,6 +21,7 @@ import {
   isWordDirectlyMastered,
   isWordDueForStudy,
   markWordAsMastered,
+  parseReviewIntervals,
   reconcileActiveExtraQueue,
   restorePersistedExtraQueue,
   restoreWordProgressFromSnapshot,
@@ -53,6 +54,18 @@ function makeWord(overrides: Partial<WordItem> = {}): WordItem {
     ...overrides,
   };
 }
+
+describe('parseReviewIntervals', () => {
+  it('按小时排序，保留重复间隔，兼容中英文逗号、空格和省略单位的天数', () => {
+    expect(parseReviewIntervals(' 2，12H 1d, .5D\n1h, 1.5d ')).toEqual([1, 12, 12, 24, 36, 48]);
+  });
+
+  it('拒绝空列表、无效单位、过短间隔和不完整数字，不丢弃错误项后继续保存', () => {
+    for (const input of ['  ,，', '12h 1x 3d', '1d 0.5h', '2d -1d', '1.2.3d', '9'.repeat(310)]) {
+      expect(parseReviewIntervals(input)).toBeNull();
+    }
+  });
+});
 
 describe('Ebbinghaus adaptive scheduler', () => {
   const now = 1_700_000_000_000;

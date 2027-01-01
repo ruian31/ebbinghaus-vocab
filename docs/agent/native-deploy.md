@@ -66,7 +66,7 @@
   npm run android:install                      # 构建并 adb install -r + 启动真机离线应用
   ```
 - **Release 正式签名配置**：`android/app/build.gradle` 支持从环境变量（`ANDROID_KEYSTORE_FILE`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）或 `android/keystore.properties`（字段 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`，均已加入 `.gitignore`）读取签名信息；仅在四项齐全且证书文件存在时启用正式签名。
-- **Web 端安装 PWA 与下载 APK 入口**：`src/lib/platform/appInstall.ts` 与 `src/hooks/platform/usePwaInstall.ts` 在启动阶段捕获 `beforeinstallprompt` / `appinstalled`，并在 `AppShell`（仅 Web 未安装态）与 `SettingsPage`（「客户端与关于」卡片）提供 PWA 安装指引与 Android APK 下载入口；可通过 `VITE_ANDROID_APK_URL` 指定自定义 APK 直链（如 Cloudflare R2），留空默认跳转 GitHub Releases 最新版。
+- **Web 端安装 PWA 与下载 APK 入口**：`src/lib/platform/appInstall.ts` 与 `src/hooks/platform/usePwaInstall.ts` 在启动阶段捕获 `beforeinstallprompt` / `appinstalled`，并在 `AppShell`（仅 Web 未安装态）与「设置 → 关于与更新」（`/settings/about`）提供 PWA 安装指引与 Android APK 下载入口；可通过 `VITE_ANDROID_APK_URL` 指定自定义 APK 直链（如 Cloudflare R2），留空默认跳转 GitHub Releases 最新版。
 
 ---
 

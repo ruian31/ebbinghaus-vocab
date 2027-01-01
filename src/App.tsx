@@ -263,6 +263,7 @@ export function App() {
   const {
     activeTab,
     settingsSection,
+    settingsDepth,
     navigateToTab,
     navigateToSettingsSection,
     goBackContextual,
@@ -271,12 +272,11 @@ export function App() {
     onRestoreSnapshot: handleRestoreSnapshot,
   });
 
-  const handleManualTabChange = useCallback(
-    (tab: TabKey) => {
-      navigateToTab(tab);
-    },
-    [navigateToTab]
-  );
+  const handleSettingsBack = useCallback(() => {
+    if (!goBackContextual()) {
+      navigateToSettingsSection('plan', { replace: true });
+    }
+  }, [goBackContextual, navigateToSettingsSection]);
 
   const handleConsumeStatsRestorePreset = useCallback(() => {
     setStatsRestorePreset(null);
@@ -789,11 +789,11 @@ export function App() {
       if (dispatchBackIntercept()) {
         return;
       }
-      if (goBackContextual()) {
+      if (activeTab === 'settings' && settingsSection !== 'plan') {
+        handleSettingsBack();
         return;
       }
-      if (activeTab === 'settings' && settingsSection !== 'plan') {
-        navigateToSettingsSection('plan');
+      if (goBackContextual()) {
         return;
       }
       if (activeTab !== 'study') {
@@ -814,7 +814,7 @@ export function App() {
     settingsSection,
     goBackContextual,
     navigateToTab,
-    navigateToSettingsSection,
+    handleSettingsBack,
   ]);
 
   useEffect(() => {
@@ -841,7 +841,7 @@ export function App() {
             <AppShell
               key={glassModeKey}
               activeTab={activeTab}
-              onTabChange={handleManualTabChange}
+              onTabChange={navigateToTab}
               progressPercent={session.progressPercent}
               cloudSyncEnabled={settings.syncProvider !== 'none'}
               syncStatus={sync.status}
@@ -927,7 +927,14 @@ export function App() {
                     settings={settings}
                     auth={auth}
                     section={settingsSection}
+                    depth={settingsDepth}
                     onSectionChange={navigateToSettingsSection}
+                    onBack={handleSettingsBack}
+                    isDark={isDark}
+                    onToggleTheme={handleToggleTheme}
+                    onOpenGlobalSearch={openGlobalSearch}
+                    onSyncClick={handleSyncClick}
+                    syncConfigured={sync.isConfigured}
                     syncStatus={sync.status}
                     syncError={sync.errorMessage}
                     pendingLiquidGlass={glassTransition ? glassTransition.target : null}

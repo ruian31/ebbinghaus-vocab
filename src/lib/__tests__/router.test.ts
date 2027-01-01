@@ -35,6 +35,10 @@ describe('URL router utilities', () => {
       tab: 'settings',
       settingsSection: 'sync',
     });
+    expect(parseRoute('/settings/about')).toEqual({
+      tab: 'settings',
+      settingsSection: 'about',
+    });
     expect(parseRoute('/settings', '?section=sync')).toEqual({
       tab: 'settings',
       settingsSection: 'sync',
@@ -54,6 +58,7 @@ describe('URL router utilities', () => {
     expect(buildRoutePath('settings', 'ai')).toBe('/settings/ai');
     expect(buildRoutePath('settings', 'shortcuts')).toBe('/settings/shortcuts');
     expect(buildRoutePath('settings', 'sync')).toBe('/settings/sync');
+    expect(buildRoutePath('settings', 'about')).toBe('/settings/about');
   });
 
   it('canonicalizes alias/invalid URLs while preserving unrelated query params and hash', () => {
@@ -72,6 +77,12 @@ describe('URL router utilities', () => {
     expect(getCanonicalUrl('/settings', '?section=sync&utm=1', '#top')).toEqual({
       route: { tab: 'settings', settingsSection: 'sync' },
       url: '/settings/sync?utm=1#top',
+      needsReplace: true,
+    });
+
+    expect(getCanonicalUrl('/settings', '?section=about')).toEqual({
+      route: { tab: 'settings', settingsSection: 'about' },
+      url: '/settings/about',
       needsReplace: true,
     });
 
