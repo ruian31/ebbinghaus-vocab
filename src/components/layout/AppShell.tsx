@@ -585,7 +585,7 @@ export function AppShell({
                   <motion.span
                     layoutId="mobile-tab-indicator"
                     transition={SPRING_SNAPPY}
-                    className="absolute top-0 h-[2px] w-7 rounded-full bg-[var(--accent)]"
+                    className="absolute inset-x-0 top-0 mx-auto h-[2px] w-7 rounded-full bg-[var(--accent)]"
                   />
                 )}
                 <Icon className="h-[19px] w-[19px]" strokeWidth={active ? 2.1 : 1.75} />
@@ -921,7 +921,8 @@ export function AppShell({
               value={activeTab}
               onValueChange={onTabChange}
               options={mobileNavOptions}
-              highlightClassName="bg-white shadow-[0_2px_6px_rgba(15,23,42,0.12),0_0_0_0.5px_rgba(15,23,42,0.05)] dark:bg-[#323d52] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_2px_8px_rgba(0,0,0,0.3)]"
+              landingEffect="stable"
+              highlightClassName="bg-white shadow-[0_2px_6px_rgba(15,23,42,0.12),0_0_0_0.5px_rgba(15,23,42,0.05)] dark:bg-[#323d52] dark:shadow-[0_2px_8px_rgba(0,0,0,0.3)]"
               className="pointer-events-auto w-full max-w-[400px] !p-[5px] [&_[role=radio]]:flex-1 [&_[role=radio]]:h-9 [&_[role=radio]]:px-2 border border-white/80 !bg-[#e8edf5]/78 backdrop-blur-xl shadow-[0_10px_28px_-8px_rgba(15,23,42,0.16),0_2px_8px_-2px_rgba(15,23,42,0.06),0_0_0_0.5px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.92)] dark:border-white/[0.15] dark:!bg-[#161b26]/74 dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.58),0_2px_10px_-2px_rgba(0,0,0,0.34),inset_0_1px_0_rgba(255,255,255,0.16)]"
             />
           </nav>

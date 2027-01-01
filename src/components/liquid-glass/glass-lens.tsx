@@ -34,7 +34,7 @@ import { useEffect, useRef } from 'react'
 
 import { drawAround } from './dom-snapshot'
 import { GlassStyles } from './glass-layer'
-import { SPRINGS, clamp, getGlassEngine, lerp, stepSpring, surfaceColorOf, type GlassView, type Rgb, type Spring } from './engine'
+import { SPRINGS, clamp, getGlassEngine, lerp, smooth, stepSpring, surfaceColorOf, type GlassView, type Rgb, type Spring } from './engine'
 
 /** One option is designed 80 units tall; the optics are scaled to the slider's 120-unit lens. */
 const OPTION_UNITS = 80
@@ -85,7 +85,7 @@ const visible = (c: string) => !!c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/
  */
 function paintOptions(
   back: CanvasRenderingContext2D,
-  front: CanvasRenderingContext2D,
+  front: CanvasRenderingContext2D | null,
   root: HTMLElement,
   selectedColor: string,
   through: (own: string) => string,
@@ -106,7 +106,7 @@ function paintOptions(
     const x = r.left - o.left
     const y = r.top - o.top
     if (el instanceof SVGSVGElement) {
-      if (r.width < 1 || r.height < 1) return
+      if (!front || r.width < 1 || r.height < 1) return
       drawSvg(back, el, through(st.color), x, y, r.width, r.height, redraw)
       drawSvg(front, el, selectedColor, x, y, r.width, r.height, redraw)
       return
@@ -128,6 +128,8 @@ function paintOptions(
         back.stroke()
       }
     }
+    // 固定前景时只需画轨道本身，避免透镜里再次出现图标和文字。
+    if (!front) return
     for (const n of el.childNodes) {
       if (n instanceof Element) walk(n)
       else if (n.nodeType === Node.TEXT_NODE && n.textContent?.trim()) {
@@ -161,10 +163,13 @@ export type GlassLensProps = {
   value: string | number | null
   /** Drag axis. Omit to follow `aria-orientation` / `data-orientation` on the container, or the options' layout. */
   orientation?: 'horizontal' | 'vertical'
+  /** 默认落位时短暂提亮。stable 固定前景内容，只有下方的玻璃移动并收拢。 */
+  landingEffect?: 'glow' | 'stable'
   disabled?: boolean
 }
 
-export function GlassLens({ value, orientation, disabled = false }: GlassLensProps) {
+export function GlassLens({ value, orientation, landingEffect = 'glow', disabled = false }: GlassLensProps) {
+  const stable = landingEffect === 'stable'
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const syncRef = useRef<((slide: boolean) => void) | null>(null)
 
@@ -198,6 +203,9 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     let color: Rgb = [0, 0, 0]
     let surface: Rgb = [1, 1, 1]
     let selectedColor = 'white'
+    /** Border widths of `root`: `canvas` is positioned against its padding box, while measurements use its border box. */
+    let borderLeft = 0
+    let borderTop = 0
     /** The track the options sit on, as the clear lens shows it. */
     let track: Rgb = [1, 1, 1]
     const luminance = (c: readonly number[]) => {
@@ -272,7 +280,13 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       }
       return best
     }
+    const resetHandoff = () => {
+      if (!stable || !canvas.style.opacity) return
+      root.style.removeProperty('--glass-highlight-opacity')
+      canvas.style.removeProperty('opacity')
+    }
     const stop = () => {
+      resetHandoff()
       active = false
       press.x = press.v = 0
       apart = leaving = false
@@ -323,9 +337,11 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         const d = stepSpring(mh, goal.h, spring, dt)
         const f = goal.r !== null && stepSpring(mr, goal.r, spring, dt)
         // The lens stays clear until it is within 6 % of an option's size along its axis from its target.
-        const traveling = !dragging && Math.hypot(mx.x - goal.x, my.x - goal.y) > (vertical ? target.h : target.w) * 0.06
+        const distance = Math.hypot(mx.x - goal.x, my.x - goal.y)
+        const closeRange = (vertical ? target.h : target.w) * 0.06
+        const traveling = !dragging && distance > closeRange
         // A lens that arrives by itself is lit softly as it lands (the engine's rule, above GLOW).
-        if (wasTraveling && !traveling && !pressed && !apart && !leaving) engine.light(view, { brief: true })
+        if (!stable && wasTraveling && !traveling && !pressed && !apart && !leaving) engine.light(view, { brief: true })
         wasTraveling = traveling
         // Glass apart from the selection stays clear, on its way out too.
         const open = pressed || traveling || apart
@@ -338,6 +354,16 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
           return false
         }
         const moving = a || b || c || d || e || f || g
+        if (stable && !open && !leaving && !dragging) {
+          // 在收拢过程中完成交接，避免透镜停稳后再换一次轮廓。先显出下方的高亮，再淡出画布。
+          const remaining = Math.max(press.x, (distance - 0.5) / closeRange)
+          if (remaining <= 0) {
+            stop()
+            return false
+          }
+          root.style.setProperty('--glass-highlight-opacity', String(1 - smooth(0.35, 0.7, remaining)))
+          canvas.style.opacity = String(smooth(0, 0.4, remaining))
+        } else resetHandoff()
         // The lens has landed, and stays for as long as its light does: handed back to the flat
         // highlight sooner, the rest of the light would go out in one frame.
         if (!moving && !pressed && !apart && !engine.lit(view)) stop()
@@ -347,17 +373,26 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         if (!active || !target) return null
         // Glass that appears apart from the selection grows out of the press, whole and already
         // clear: the open lens, scaled about its centre.
-        const s = clamp(bud.x, 0, 1.15)
+        const s = clamp(bud.x, 0, stable ? 1 : 1.15)
         if (s < 0.02) return null
-        const p = clamp(press.x, -0.12, 1.15)
+        // 底栏收拢到静态尺寸即止。负的弹簧过冲会让上沿缩进，再反向弹回约一个像素。
+        const p = clamp(press.x, stable ? 0 : -0.12, 1.15)
         const pc = clamp(press.x)
         const frost = 1 - pc
-        const padX = 16
         // Room for the larger of the lens and its target: it may travel between sizes.
         const tall = Math.max(target.h, mh.x)
-        const padTop = Math.round(tall * 0.3 + 6)
-        const padBottom = Math.round(tall * 1.1 + 8)
         const box = root.getBoundingClientRect()
+        // 将画布左上角与尺寸对齐到设备像素网格：否则画布在小数像素位置（如 1.25x 缩放、容器 y=742.4）
+        // 被浏览器重采样，透镜落位时会比 CSS 静态高亮低/偏 1 个物理像素，交接瞬间出现“跳一下”。
+        const dpr = Math.min(window.devicePixelRatio || 1, 2)
+        const floorPx = (v: number) => Math.floor(v * dpr + 1e-4) / dpr
+        const ceilPx = (v: number) => Math.ceil(v * dpr - 1e-4) / dpr
+        const canvasX = floorPx(box.left - 16)
+        const canvasY = floorPx(box.top - Math.round(tall * 0.3 + 6))
+        const padX = box.left - canvasX
+        const padTop = box.top - canvasY
+        const canvasW = ceilPx(box.left + box.width + 16) - canvasX
+        const canvasH = ceilPx(box.top + box.height + Math.round(tall * 1.1 + 8)) - canvasY
         // The optics follow the lens's own height, so they scale as it changes size.
         const unit = (mh.x / OPTION_UNITS) * s
         const swell = 1 + TRAVEL_H * p
@@ -368,10 +403,11 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         // The highlight's corners, growing with the glass; a pill stays a pill.
         const radius = pill ? 999 : Math.min(mr.x * swell * s, hx, hy)
         return {
-          left: -padX,
-          top: -padTop,
-          width: root.offsetWidth + 2 * padX,
-          height: root.offsetHeight + padTop + padBottom,
+          // The canvas is placed against the padding box; the lens is measured on the border box.
+          left: -padX - borderLeft,
+          top: -padTop - borderTop,
+          width: canvasW,
+          height: canvasH,
           unit,
           cx: padX + mx.x,
           cy: padTop + my.x,
@@ -394,7 +430,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
             paint: (back, front) => {
               back.translate(padX, padTop)
               front.translate(padX, padTop)
-              paintOptions(back, front, root, selectedColor, through, () => {
+              paintOptions(back, stable ? null : front, root, selectedColor, through, () => {
                 view.dirty = true
                 engine.wake()
               })
@@ -412,7 +448,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
           reflection: {
             height: tall,
             paint: (around, reach) => {
-              drawAround(around, document.body, { left: box.left - padX, top: box.top - padTop, width: root.offsetWidth + 2 * padX, height: root.offsetHeight + padTop + padBottom }, reach, {
+              drawAround(around, document.body, { left: canvasX, top: canvasY, width: canvasW, height: canvasH }, reach, {
                 skip: (el) => el === canvas || el.hasAttribute('data-glass-skip'),
                 onStale: () => {
                   view.dirty = true
@@ -452,7 +488,10 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       color = [c[0], c[1], c[2]]
       const s = engine.resolveColor(surfaceColorOf(root.parentElement))
       surface = [s[0], s[1], s[2]]
-      const t = engine.resolveColor(getComputedStyle(root).backgroundColor)
+      const rootStyle = getComputedStyle(root)
+      borderLeft = parseFloat(rootStyle.borderLeftWidth) || root.clientLeft
+      borderTop = parseFloat(rootStyle.borderTopWidth) || root.clientTop
+      const t = engine.resolveColor(rootStyle.backgroundColor)
       track = [lerp(s[0], t[0], t[3]), lerp(s[1], t[1], t[3]), lerp(s[2], t[2], t[3])]
       const st = getComputedStyle(el)
       if (!active) selectedColor = st.color
@@ -618,7 +657,16 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     io.observe(root)
     const ro = new ResizeObserver(() => {
       syncOrientation()
-      if (!active) sync(false)
+      if (!active) {
+        sync(false)
+      } else {
+        const next = measure()
+        if (next) {
+          target = next
+          view.dirty = true
+          engine.wake()
+        }
+      }
     })
     ro.observe(root)
     engine.add(view)
@@ -638,12 +686,13 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       clearTimeout(holdTimer)
       clearTimeout(graceTimer)
       fade?.cancel()
+      resetHandoff()
       root.style.touchAction = touchAction
       syncRef.current = null
       delete root.dataset.glassMoving
       delete root.dataset.glassTraveling
     }
-  }, [disabled, orientation])
+  }, [disabled, orientation, stable])
 
   useEffect(() => {
     syncRef.current?.(true)
@@ -655,7 +704,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       <canvas
         ref={canvasRef}
         aria-hidden
-        style={{ position: 'absolute', zIndex: 30, maxWidth: 'none', pointerEvents: 'none', width: 0, height: 0 }}
+        style={{ position: 'absolute', zIndex: stable ? 10 : 30, maxWidth: 'none', pointerEvents: 'none', width: 0, height: 0 }}
       />
     </>
   )

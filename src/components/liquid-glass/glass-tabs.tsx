@@ -18,7 +18,20 @@
 import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import type { ReactNode } from 'react'
 
-import { GlassLens } from './glass-lens'
+import { GlassLens, type GlassLensProps } from './glass-lens'
+
+// 仅在键盘操作时显示焦点环：鼠标/触摸点击后，@ui-sdk 的 roving focus 会以脚本方式聚焦新选中项，
+// 浏览器可能判定为 :focus-visible，透镜动画结束、画布移除后蓝色焦点环冒出来，看起来像高亮“跳了一下”。
+if (typeof window !== 'undefined' && !document.documentElement.dataset.glassInput) {
+  const set = (mode: 'keyboard' | 'pointer') => {
+    if (document.documentElement.dataset.glassInput !== mode) document.documentElement.dataset.glassInput = mode
+  }
+  set('pointer')
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' || e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') set('keyboard')
+  }, true)
+  window.addEventListener('pointerdown', () => set('pointer'), true)
+}
 
 export type GlassTabOption<T extends string> = { value: T; label: ReactNode; icon?: ReactNode; 'aria-label'?: string }
 
@@ -32,6 +45,7 @@ export type GlassTabsProps<T extends string> = {
   /** Submits the selected value under this name with the form around it. */
   name?: string
   size?: 'sm' | 'md' | 'lg'
+  landingEffect?: GlassLensProps['landingEffect']
   /** Classes of the selected (resting) pill; its background colour is the lens colour. */
   highlightClassName?: string
   className?: string
@@ -57,6 +71,7 @@ export function GlassTabs<T extends string>({
   orientation = 'horizontal',
   name,
   size = 'md',
+  landingEffect,
   highlightClassName = 'bg-white dark:bg-neutral-700',
   className = '',
   ...aria
@@ -75,7 +90,7 @@ export function GlassTabs<T extends string>({
       data-glass-host=""
       className={`relative isolate inline-flex ${vertical ? 'flex-col items-stretch' : 'items-center'} gap-1 ${corners} bg-black/[0.05] p-1 dark:bg-white/[0.08] ${className}`}
     >
-      <GlassLens value={value} orientation={orientation} />
+      <GlassLens value={value} orientation={orientation} landingEffect={landingEffect} />
       {options.map((o) => {
         const selected = o.value === value
         return (
@@ -83,7 +98,7 @@ export function GlassTabs<T extends string>({
             key={o.value}
             value={o.value}
             aria-label={o['aria-label']}
-            className={`relative inline-flex cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap transition-colors duration-200 outline-none [[data-glass-moving]_&]:transition-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] [&_svg]:shrink-0 ${sizes[size]} ${
+            className={`relative inline-flex cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap transition-colors duration-200 outline-none [[data-glass-moving]_&]:transition-none select-none [html[data-glass-input=keyboard]_&:focus-visible]:ring-2 focus-visible:ring-[#3291FF] [&_svg]:shrink-0 ${sizes[size]} ${
               selected
                 ? 'text-neutral-900 dark:text-white [[data-glass-traveling]_&]:text-neutral-500 dark:[[data-glass-traveling]_&]:text-neutral-400'
                 : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'
@@ -93,7 +108,7 @@ export function GlassTabs<T extends string>({
               <span
                 aria-hidden
                 data-glass-highlight=""
-                className={`absolute inset-0 rounded-full [[data-glass-moving]_&]:opacity-0 ${highlightClassName}`}
+                className={`absolute inset-0 rounded-full [[data-glass-moving]_&]:opacity-[var(--glass-highlight-opacity,0)] ${highlightClassName}`}
               />
             )}
             {o.icon && <span className="relative z-20 flex">{o.icon}</span>}
