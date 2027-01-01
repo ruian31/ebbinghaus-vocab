@@ -28,9 +28,9 @@
 // release to select. While the lens is visible the container carries:
 //   data-glass-moving     — hide the flat highlight:  [[data-glass-moving]_&]:opacity-0
 //   data-glass-traveling  — paint the selected label as unselected, so it reads under clear glass
-// Without WebGL2 or with reduced motion the highlight simply jumps. COPY VERBATIM. MIT.
+// Reduced motion skips travel. Without WebGL2, stable tabs slide the CSS highlight. MIT.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
 import { drawAround } from './dom-snapshot'
 import { GlassStyles } from './glass-layer'
@@ -178,10 +178,56 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
     const root = canvas?.parentElement
     const ctx = canvas?.getContext('2d')
     const engine = disabled ? null : getGlassEngine()
-    if (!canvas || !root || !ctx || !engine) return
+    if (!canvas || !root || disabled) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+    if (!ctx || !engine) {
+      if (!stable) return
+      // WebGL 不可用时让静态胶囊从旧项滑到新项，跨按钮拖动按松手位置选择。
+      const highlight = () => root.querySelector<HTMLElement>('[data-glass-highlight]')
+      let item = highlight()?.parentElement
+      const touchAction = root.style.touchAction
+      root.style.touchAction = orientation === 'vertical' ? 'pan-x' : 'pan-y'
+      let pressedItem: Element | null = null
+      const selector = '[role="radio"], [role="tab"]'
+      const onDown = (event: PointerEvent) => {
+        if (!event.isPrimary || event.button !== 0) return
+        pressedItem = event.target instanceof Element ? event.target.closest(selector) : null
+      }
+      const onUp = (event: PointerEvent) => {
+        if (!event.isPrimary || !pressedItem) return
+        const from = pressedItem
+        pressedItem = null
+        if (event.type === 'pointercancel') return
+        const to = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>(selector)
+        if (to && to !== from && root.contains(to)) to.click()
+      }
+      root.addEventListener('pointerdown', onDown)
+      window.addEventListener('pointerup', onUp)
+      window.addEventListener('pointercancel', onUp)
+      syncRef.current = () => {
+        const next = highlight()
+        if (next && item?.isConnected && !reduced.matches) {
+          const from = item.getBoundingClientRect()
+          const to = next.getBoundingClientRect()
+          next.animate(
+            [{ translate: `${from.left - to.left}px ${from.top - to.top}px` }, { translate: '0px 0px' }],
+            { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+          )
+        }
+        item = next?.parentElement
+      }
+      return () => {
+        syncRef.current = null
+        root.style.touchAction = touchAction
+        root.removeEventListener('pointerdown', onDown)
+        window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('pointercancel', onUp)
+      }
+    }
 
     let target: Box | null = null
+    // 按住另一项只预览移动，直到点击确认才更新 target。取消手势时仍可滑回原项。
+    let preview: Box | null = null
     let active = false
     let vertical = false
     let pressed = false
@@ -285,8 +331,15 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
       root.style.removeProperty('--glass-highlight-opacity')
       canvas.style.removeProperty('opacity')
     }
+    let pendingHighlight: HTMLElement | null = null
+    const releaseHighlight = () => {
+      pendingHighlight?.style.removeProperty('translate')
+      pendingHighlight = null
+    }
     const stop = () => {
       resetHandoff()
+      releaseHighlight()
+      preview = null
       active = false
       press.x = press.v = 0
       apart = leaving = false
@@ -321,8 +374,8 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
           stop()
           return false
         }
-        let goal: Box = target
-        const dragging = dragX !== null || dragY !== null
+        let goal: Box = preview ?? target
+        const dragging = !preview && (dragX !== null || dragY !== null)
         if (dragging) {
           const all = options()
           const px = dragX ?? mx.x
@@ -344,7 +397,7 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
         if (!stable && wasTraveling && !traveling && !pressed && !apart && !leaving) engine.light(view, { brief: true })
         wasTraveling = traveling
         // Glass apart from the selection stays clear, on its way out too.
-        const open = pressed || traveling || apart
+        const open = pressed || traveling || apart || preview !== null
         if (!open || leaving) delete root.dataset.glassTraveling
         else if ('glassMoving' in root.dataset) root.dataset.glassTraveling = ''
         const e = stepSpring(press, open ? 1 : 0, SPRINGS.press, dt)
@@ -366,7 +419,7 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
         } else resetHandoff()
         // The lens has landed, and stays for as long as its light does: handed back to the flat
         // highlight sooner, the rest of the light would go out in one frame.
-        if (!moving && !pressed && !apart && !engine.lit(view)) stop()
+        if (!moving && !open && !engine.lit(view)) stop()
         return moving
       },
       lens: () => {
@@ -378,7 +431,8 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
         // 底栏收拢到静态尺寸即止。负的弹簧过冲会让上沿缩进，再反向弹回约一个像素。
         const p = clamp(press.x, stable ? 0 : -0.12, 1.15)
         const pc = clamp(press.x)
-        const frost = 1 - pc
+        // 底栏滑动时保留部分选中色，在纯色轨道上也能看清胶囊经过的位置。
+        const frost = 1 - pc * (stable ? 0.55 : 1)
         // Room for the larger of the lens and its target: it may travel between sizes.
         const tall = Math.max(target.h, mh.x)
         const box = root.getBoundingClientRect()
@@ -464,6 +518,7 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
       // The flat highlight hides only once the lens has drawn its first frame.
       drawn: () => {
         if (!active || 'glassMoving' in root.dataset) return
+        releaseHighlight()
         root.dataset.glassMoving = ''
         root.dataset.glassTraveling = ''
       },
@@ -515,6 +570,10 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
         Math.abs(next.h - old.h) < 0.5 &&
         next.r === old.r
       if (same) return
+      if (preview) {
+        clearTimeout(graceTimer)
+        preview = null
+      }
       // Glass that appeared under the press is the selection's lens from here on: it settles.
       if (apart) {
         apart = leaving = false
@@ -522,13 +581,21 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
         fade?.cancel()
         fade = null
       }
-      if (!slide || byKey || !next || !old || !view.visible || reduced.matches) {
+      if (!slide || (byKey && !stable) || !next || !old || !view.visible || reduced.matches) {
         target = next
         if (active && !pressed) stop()
         return
       }
       selectedColor = keepColor
       start()
+      if (stable) {
+        resetHandoff()
+        // React 已把高亮挂到新项。画布首帧绘制前先留在原处，避免先闪到终点。
+        if (!('glassMoving' in root.dataset)) {
+          pendingHighlight = root.querySelector<HTMLElement>('[data-glass-highlight]')
+          if (pendingHighlight) pendingHighlight.style.translate = `${mx.x - next.x}px ${my.x - next.y}px`
+        }
+      }
       target = next
       engine.wake()
     }
@@ -577,6 +644,8 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
       const x = localX(e)
       const y = localY(e)
       if (!moved && Math.abs(vertical ? y - downY : x - downX) < 4) return
+      // 轻微移动仍在按下的选项内时保持滑行动画，跨出该项后再跟随手指。
+      if (preview && (vertical ? Math.abs(y - preview.y) >= preview.h / 2 : Math.abs(x - preview.x) >= preview.w / 2)) preview = null
       moved = true
       if (vertical) dragY = y
       else dragX = x
@@ -596,6 +665,13 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
       clearTimeout(holdTimer)
       holdTimer = 0
       pressed = false
+      // 触摸松手和浏览器派发 click 之间可能隔一帧。等待选中值确认，避免中途折返。
+      if (preview && !moved && e.type === 'pointerup') {
+        graceTimer = window.setTimeout(() => {
+          preview = null
+          engine.wake()
+        }, GRACE)
+      } else preview = null
       if (moved && (dragX !== null || dragY !== null) && e.type === 'pointerup') {
         const near = nearest(dragX ?? mx.x, dragY ?? my.x)
         if (near && !near.el.querySelector('[data-glass-highlight]')) {
@@ -619,6 +695,7 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
       if (!option) return
       clearTimeout(holdTimer)
       clearTimeout(graceTimer)
+      preview = null
       // A new press ends glass that was on its way out.
       if (leaving) stop()
       syncOrientation()
@@ -630,9 +707,16 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
       // The glass opens where the press lands. On the selected option the lens opens in place,
       // at once. On another, a quick click sends the lens travelling as ever; held (HOLD) or
       // dragged, the press has glass appear under it.
-      const other = !active && !option.querySelector('[data-glass-highlight]') && !option.matches(':disabled, [aria-disabled="true"], [data-disabled]')
-      if (other) holdTimer = window.setTimeout(appear, HOLD)
-      else start()
+      const other = !option.querySelector('[data-glass-highlight]') && !option.matches(':disabled, [aria-disabled="true"], [data-disabled]')
+      if (other && !stable && !active) holdTimer = window.setTimeout(appear, HOLD)
+      else {
+        // 底栏始终沿用当前透镜，长按和轻微拖动也不在按下处另起一个。
+        if (stable && other) {
+          const hit = options().find(({ el }) => el === option)
+          if (hit) preview = { ...hit, r: target.r }
+        }
+        start()
+      }
       addEventListener('pointermove', onMove)
       addEventListener('pointerup', onUp)
       addEventListener('pointercancel', onUp)
@@ -687,6 +771,7 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
       clearTimeout(graceTimer)
       fade?.cancel()
       resetHandoff()
+      releaseHighlight()
       root.style.touchAction = touchAction
       syncRef.current = null
       delete root.dataset.glassMoving
@@ -694,7 +779,7 @@ export function GlassLens({ value, orientation, landingEffect = 'glow', disabled
     }
   }, [disabled, orientation, stable])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     syncRef.current?.(true)
   }, [value])
 
